@@ -62,12 +62,12 @@ const mountSecurity = (app) => {
     })
   );
 
-  app.use(
-    bodyLimit({
-      maxSize: 16 * 1024,
-      onError: (c) => c.text('Request body too large', 413)
-    })
-  );
+  const limitBody = bodyLimit({
+    maxSize: 16 * 1024,
+    onError: (c) => c.text('Request body too large', 413)
+  });
+  // GET/HEAD bodies are dropped anyway; skipping avoids building a full Request each time.
+  app.use((c, next) => (c.req.method === 'GET' || c.req.method === 'HEAD' ? next() : limitBody(c, next)));
 };
 
 export default mountSecurity;
