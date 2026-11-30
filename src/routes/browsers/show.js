@@ -112,12 +112,10 @@ const listSuspendedPages = async (browser) =>
     : [];
 
 const configRows = ({ os, config }) => {
-  const guest = OSES[os]?.guest;
-  const app = guest === 'windows' ? 'Microsoft Edge' : BROWSER_APPS[config.browser]?.label;
   const screen = config.screenResolution;
   return [
     { label: 'Operating system', value: OSES[os]?.label ?? os },
-    { label: 'Browser', value: app },
+    { label: 'Browser', value: BROWSER_APPS[config.browser]?.label },
     { label: 'Screen', value: screen && `${screen.width}×${screen.height}` },
     { label: 'Screen scale', value: config.screenScale && `${config.screenScale}%` },
     { label: 'WebGL', value: typeof config.webgl === 'boolean' ? (config.webgl ? 'On' : 'Off') : null },

@@ -39,14 +39,6 @@ The GPU (`virtio-gpu-pci`) pads each row to 16 pixels, so the black strip is up 
 
 Check it in the VM's root shell with `XDG_RUNTIME_DIR=/run/display WAYLAND_DISPLAY=wayland-0 wlr-randr`, or `journalctl -u screen-resolution -u display`.
 
-### Windows
-
-1. The app writes the size into `C:\ProgramData\remotebrowser\screen-resolution`.
-2. `screen-resolution.ps1` runs in the session of the `browser` account, since only that session can change its screen. It watches the file, and sets the size with `viogpures.exe`, from the virtio-win ISO. Unlike Windows itself, it takes any size.
-3. Edge runs maximized, so its window follows the new screen.
-
-The GPU driver pads each row to 32 pixels, so the black strip is up to 31 pixels wide. With no file, the screen is 1920×1080.
-
 ## Screen scale
 
 The browser can also scale its pages and its own controls, like a desktop set to 125%. By default, the scale is 150%. The launch page has a slider from 100% to 200%, in steps of 25%.
@@ -70,12 +62,3 @@ The app writes the scale, such as `150`, or `default`, as one line into a file i
 3. Chromium runs natively on Wayland, and follows the new scale at once, through the fractional scale protocol. labwc forgets the scale when it restarts, so `display.service` sets it again.
 
 Check it with `wlr-randr`, as above, or `journalctl -u screen-scale`.
-
-### Windows
-
-1. The app writes the scale into `C:\ProgramData\remotebrowser\screen-scale`.
-2. `screen-scale.ps1` runs in the session of the `browser` account, since the scale belongs to that session. It sets the scale as the Settings app does, so Windows and its apps follow at once, without a sign-out.
-
-Windows offers 100%, 125%, 150%, 175%, 200%, 225%, 250%, and 300%, but no 275%, so that scale leaves the screen as it is. Windows also caps the scale by the screen size. For a scale above that cap, the screen gets the largest one Windows offers for its size. For example, at 1920×1080, the largest is 175%, so a scale of 200% gives 175%. At 2560×1440, it gives 200%.
-
-Windows keeps the scale as a step up or down from the one it recommends for the screen size, so a new size could change it. The script sets the scale again every second, so the screen keeps the scale that the host asked for.

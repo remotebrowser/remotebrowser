@@ -640,18 +640,6 @@ test('GET /browsers/:browserId/status keeps the previews empty once the browser 
   assert.doesNotMatch(body, /hx-get/);
 });
 
-// Windows runs Edge, so it shows its pages over CDP, as Linux does.
-test('GET /browsers/:browserId shows the pages of a running Windows browser, not its VM screen', async () => {
-  const workspaceId = await makeUser();
-  const browserPublicId = await makeBrowser(workspaceId, { internalBrowserId: 'br-windows' });
-  const cookie = makeSessionCookie();
-  const res = await setupApp().request(`/browsers/${browserPublicId}`, { headers: { cookie: `session=${cookie}` } });
-  const body = await res.text();
-  assert.match(body, new RegExp(`id="screenshot-page0"\\s+src="/browsers/${browserPublicId}/pages/page0/view`));
-  assert.doesNotMatch(body, /id="screenshot-screen"/);
-  assert.match(body, /id="playground-panel"/);
-});
-
 // Linux has no CDP yet while its browser starts, but its VM already runs.
 test('GET /browsers/:browserId shows the VM screen while the browser starts, with the starting panel', async () => {
   const workspaceId = await makeUser();
@@ -694,15 +682,14 @@ test('GET /browsers/:browserId shows the configuration the browser was launched 
 
 test('GET /browsers/:browserId shows only the known configuration of an older browser', async () => {
   const workspaceId = await makeUser();
-  const browserPublicId = await makeBrowser(workspaceId, { os: 'windows-11' });
+  const browserPublicId = await makeBrowser(workspaceId, { os: 'fedora-44' });
   const cookie = makeSessionCookie();
   const res = await setupApp().request(`/browsers/${browserPublicId}`, { headers: { cookie: `session=${cookie}` } });
   const body = await res.text();
   const config = body.match(/<details class="browser-panel browser-config">[\s\S]*?<\/details>/)?.[0] ?? '';
   const rows = [...config.matchAll(/<dt>([^<]*)<\/dt>\s*<dd>([^<]*)<\/dd>/g)].map(([, label, value]) => [label, value]);
   assert.deepEqual(rows, [
-    ['Operating system', 'Windows 11'],
-    ['Browser', 'Microsoft Edge'],
+    ['Operating system', 'Fedora 44'],
     ['Proxy', 'None']
   ]);
 });

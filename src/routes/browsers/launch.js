@@ -122,8 +122,7 @@ const renderBrowserLaunch = async (c, data = {}) => {
     description: '',
     enableWebgl: true,
     notReady: false,
-    // Windows always runs Edge, so it offers no browser choice.
-    oses: oses.map((os) => ({ value: os, label: OSES[os].label, browserChoice: OSES[os].guest !== 'windows' })),
+    oses: oses.map((os) => ({ value: os, label: OSES[os].label })),
     os: defaultOsChoice(oses),
     browserApps: Object.entries(BROWSER_APPS).map(([value, { label }]) => ({ value, label })),
     browserApp: DEFAULT_BROWSER_APP,

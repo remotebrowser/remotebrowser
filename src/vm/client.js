@@ -10,7 +10,7 @@ import { fetchWebSocketDebuggerUrl, rewriteWsUrl } from './cdp.js';
 import * as host from './host.js';
 import { continueIncoming, setGuestClock } from './incoming.js';
 import { osLayout, vmLayout } from './layout.js';
-import { DEFAULT_OS, OSES, guestOf, isOs, machineOs } from './os.js';
+import { DEFAULT_OS, OSES, isOs, machineOs } from './os.js';
 import { ARCHES, buildQemuArgs, detectAccel, hostArch } from './qemu.js';
 import {
   DEFAULT_SCREEN_RESOLUTION,
@@ -21,7 +21,7 @@ import {
 import { normalizeScreenScale, writeGuestScreenScale } from './screen-scale.js';
 import { normalizeProxyUrl, writeGuestProxy } from './proxy.js';
 import { writeGuestWebgl } from './webgl.js';
-import { DEFAULT_BROWSER_APP, isBrowserApp, startGuestBrowser, writeGuestBrowserApp } from './browser-app.js';
+import { DEFAULT_BROWSER_APP, isBrowserApp, writeGuestBrowserApp } from './browser-app.js';
 import {
   readAnyScreenshot,
   readScreenshot,
@@ -215,35 +215,31 @@ const createVmClient = ({
       }
       // Its screen can be read from now on, long before the browser is up.
       onVmStarted?.();
-      const guest = guestOf(os);
       // Before the browser starts, so the one picked starts, its first
       // request already takes this route, its window fills this screen at
       // this scale, and it starts with WebGL on.
       if (app !== DEFAULT_BROWSER_APP) {
-        await writeGuestBrowserApp({ dir, app, connectQmp, guest });
+        await writeGuestBrowserApp({ dir, app, connectQmp });
       }
       if (webgl) {
-        await writeGuestWebgl({ dir, connectQmp, guest });
+        await writeGuestWebgl({ dir, connectQmp });
       }
       if (proxy) {
-        await writeGuestProxy({ dir, proxy, connectQmp, guest });
+        await writeGuestProxy({ dir, proxy, connectQmp });
       }
       if (screenResolution) {
-        await writeGuestScreenResolution({ dir, screenResolution, connectQmp, guest });
-        await waitForScreenResolution(started.vncHostPort, screenResolution, guest);
+        await writeGuestScreenResolution({ dir, screenResolution, connectQmp });
+        await waitForScreenResolution(started.vncHostPort, screenResolution);
         await keepScreenResolution(dir, screenResolution);
       }
-      // After the size, since the largest scale Windows offers depends on it.
       if (screenScale) {
-        await writeGuestScreenScale({ dir, screenScale, connectQmp, guest });
+        await writeGuestScreenScale({ dir, screenScale, connectQmp });
       }
       // The guest clock stopped when the snapshot was saved. The browser is
       // not in the snapshot, and starts only after this, so it gets the right
-      // time and randomness of its own. On Linux, the clock change starts it
-      // (see chromium-start.timer in vm/linux/files); Windows waits for the
-      // host to say so.
-      await setGuestClock({ dir, name, connectQmp, guest });
-      await startGuestBrowser({ dir, connectQmp, guest });
+      // time and randomness of its own. The clock change starts it (see
+      // chromium-start.timer in vm/linux/files).
+      await setGuestClock({ dir, name, connectQmp });
       await waitForBrowser(started.cdpHostPort);
     } catch (error) {
       kill(started.pid, 'SIGKILL');
@@ -259,8 +255,8 @@ const createVmClient = ({
 
   // The guest sets the screen size a moment after the host writes it, and a
   // change while it sets one would be missed, so wait until it shows.
-  const waitForScreenResolution = async (port, mode, guest = 'linux') => {
-    const { width, height } = vncScreenSize(mode, guest);
+  const waitForScreenResolution = async (port, mode) => {
+    const { width, height } = vncScreenSize(mode);
     const deadline = Date.now() + browserStartTimeoutMs;
     let seen = 'no answer';
     while (Date.now() < deadline) {
@@ -453,8 +449,7 @@ const createVmClient = ({
     if (!(await browserIsRunning(browserId))) {
       throw new Error(`${name} is not running`);
     }
-    const guest = guestOf(await vmOs(browserId));
-    await writeGuestProxy({ dir: vmDir(browserId), proxy: upstreamProxy, connectQmp, guest });
+    await writeGuestProxy({ dir: vmDir(browserId), proxy: upstreamProxy, connectQmp });
     // Never the URL itself, which may hold a password.
     consola.log(`QEMU ${upstreamProxy ? 'set' : 'cleared'} the upstream proxy of browser VM ${name}`, {
       'event.domain': 'qemu',
@@ -580,9 +575,8 @@ const createVmClient = ({
     if (!Number.isInteger(vncPort)) {
       throw new Error(`VNC port not found for ${name}`);
     }
-    const guest = guestOf(await vmOs(browserId));
-    await writeGuestScreenResolution({ dir, screenResolution: resolution, connectQmp, guest });
-    await waitForScreenResolution(vncPort, resolution ?? DEFAULT_SCREEN_RESOLUTION, guest);
+    await writeGuestScreenResolution({ dir, screenResolution: resolution, connectQmp });
+    await waitForScreenResolution(vncPort, resolution ?? DEFAULT_SCREEN_RESOLUTION);
     await keepScreenResolution(dir, resolution ?? DEFAULT_SCREEN_RESOLUTION);
     consola.log(`QEMU set the screen resolution of browser VM ${name}`, {
       'event.domain': 'qemu',
@@ -605,8 +599,7 @@ const createVmClient = ({
     if (!(await browserIsRunning(browserId))) {
       throw new Error(`${name} is not running`);
     }
-    const os = await vmOs(browserId);
-    await writeGuestScreenScale({ dir, screenScale: scale, connectQmp, guest: guestOf(os) });
+    await writeGuestScreenScale({ dir, screenScale: scale, connectQmp });
     consola.log(`QEMU set the screen scale of browser VM ${name}`, {
       'event.domain': 'qemu',
       'rb.runtime': 'qemu',
@@ -687,7 +680,7 @@ const createVmClient = ({
   const browserOs = async (browserId) => (isWellFormedBrowserId(browserId) ? vmOs(browserId) : null);
 
   // The VM's screen as a JPEG, from QEMU's VNC server. It needs no browser in
-  // the VM, so it works on Windows, which has none yet.
+  // the VM, so it works before the browser is up.
   const captureScreen = async (browserId) => {
     if (!isWellFormedBrowserId(browserId)) {
       throw new Error('Invalid browser id');

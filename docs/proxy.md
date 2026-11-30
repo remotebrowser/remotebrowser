@@ -1,6 +1,6 @@
 # Proxy
 
-All of the browser's traffic goes through a local proxy that runs inside each VM, on `127.0.0.1:8119`. The browser finds it through its `--proxy-server` flag. Linux runs [tinyproxy](https://tinyproxy.github.io), and Windows runs [3proxy](https://3proxy.org). See [VM](vm.md) for what else runs in the VM.
+All of the browser's traffic goes through a local proxy that runs inside each VM, on `127.0.0.1:8119`. The browser finds it through its `--proxy-server` flag. It is [tinyproxy](https://tinyproxy.github.io). See [VM](vm.md) for what else runs in the VM.
 
 ## Upstream proxy
 
@@ -45,15 +45,3 @@ Every time tinyproxy starts or reloads, `/usr/local/bin/tinyproxy-filter` turns 
 3. Before tinyproxy starts, `/usr/local/bin/tinyproxy-config` builds its config, `/run/tinyproxy.conf`, from `/etc/tinyproxy/tinyproxy.conf` plus an `Upstream` line for that URL. With a file that is not valid, tinyproxy does not start.
 
 Check it in the VM's root shell with `journalctl -u tinyproxy`, which logs `Added upstream` when it starts.
-
-## Windows
-
-3proxy runs as a Windows service, from `C:\Program Files\3proxy`. The app downloads `3proxy-1.0.2-x64.zip` to `iso/` in the data directory the first time, and `remotebrowser-setup.ps1` installs `3proxy.exe` from it while the image is built. 3proxy has no denylist.
-
-### How the upstream proxy is set
-
-1. The app writes the URL into `C:\ProgramData\remotebrowser\proxy`.
-2. `proxy.ps1` runs as SYSTEM at each logon, and watches that file. It turns the line into `C:\Program Files\3proxy\3proxy.cfg`, with a `parent` line for the upstream proxy and its user and password, and restarts the 3proxy service when the config changes. With a file that is not valid, the `parent` line points at a port where nothing listens.
-3. Once 3proxy runs with the proxy that the file names, `proxy.ps1` writes the same text into `C:\ProgramData\remotebrowser\proxy-applied`. At launch, `browser.ps1` starts Edge only once that file matches.
-
-Check it in the guest with `Get-Service 3proxy`, and in `C:\Program Files\3proxy\3proxy.cfg`.
