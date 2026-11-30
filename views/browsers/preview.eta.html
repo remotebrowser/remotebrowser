@@ -2,9 +2,8 @@
 to date out of band (see status.eta.html), picking up opened and closed pages. screencast.js streams any new canvas, and
 screenshot-refresh keeps the running ones. */ %>
 <div id="browser-preview" class="browser-preview">
-  <% if (it.showScreen) { %> <% /* The browser is still starting, CDP lists no page yet, or the VM has no browser, as on
-  Windows, so its whole screen, read over VNC, and black until it can be read. It fetches new frames on its own
-  (screen-refresh.eta.html). */ %>
+  <% if (it.showScreen) { %> <% /* The browser is still starting, or CDP lists no page yet, so its whole screen, read
+  over VNC, and black until it can be read. It fetches new frames on its own (screen-refresh.eta.html). */ %>
   <img
     class="browser-screenshot"
     id="screenshot-screen"

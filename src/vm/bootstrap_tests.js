@@ -15,14 +15,14 @@ const captureLogs = () => {
   return { lines, restore: () => Object.assign(consola, saved) };
 };
 
-test('the VM bootstrap builds each OS it can, and logs each build before and after, with its duration', async () => {
+test('the VM bootstrap builds each OS, and logs each build before and after, with its duration', async () => {
   const logs = captureLogs();
   const built = [];
   try {
     const build = async ({ os }) => {
       built.push(os);
     };
-    assert.equal(await bootstrapVm({ build, oses: async () => ['debian-13'] }), true);
+    assert.equal(await bootstrapVm({ build, oses: ['debian-13'] }), true);
   } finally {
     logs.restore();
   }
@@ -35,28 +35,13 @@ test('the VM bootstrap builds each OS it can, and logs each build before and aft
   assert.equal(typeof done.attributes['rb.duration_ms'], 'number');
 });
 
-test('the VM bootstrap skips an OS that cannot be built here', async () => {
-  const logs = captureLogs();
-  const built = [];
-  try {
-    const build = async ({ os }) => {
-      built.push(os);
-    };
-    assert.equal(await bootstrapVm({ build, oses: async () => [] }), true);
-  } finally {
-    logs.restore();
-  }
-  assert.deepEqual(built, []);
-  assert.equal(logs.lines[0].message, 'QEMU skipping Debian 13, which cannot be built here');
-});
-
 test('a failed build is logged, and does not reject', async () => {
   const logs = captureLogs();
   try {
     const build = async () => {
       throw new Error('no docker');
     };
-    assert.equal(await bootstrapVm({ build, oses: async () => ['debian-13'] }), false);
+    assert.equal(await bootstrapVm({ build, oses: ['debian-13'] }), false);
   } finally {
     logs.restore();
   }

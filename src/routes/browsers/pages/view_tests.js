@@ -20,7 +20,7 @@ setVmClient({
   saveScreenshot: async () => {},
   readSavedScreenshot: async () => null,
   readAnySavedScreenshot: async () => null,
-  captureScreen: async (browserId) => (['br-windows', 'br-linux'].includes(browserId) ? VNC_JPEG : null)
+  captureScreen: async (browserId) => (browserId === 'br-linux' ? VNC_JPEG : null)
 });
 
 const FAKE_JPEG = Buffer.from('not a real jpeg, just something to round-trip', 'utf8');
@@ -288,7 +288,7 @@ test('GET /browsers/:browserId/pages/:pageId/view redirects to / and clears a st
 test('GET /browsers/:browserId/screen serves the VM screen of a running browser, and black before its VM runs', async () => {
   const workspaceId = await makeUser();
   const cookie = makeSessionCookie();
-  const running = await makeBrowser(workspaceId, { internalBrowserId: 'br-windows', status: 'running' });
+  const running = await makeBrowser(workspaceId, { internalBrowserId: 'br-linux', status: 'running' });
   const res = await setupApp().request(`/browsers/${running}/screen`, { headers: { cookie: `session=${cookie}` } });
   assert.match(res.headers.get('cache-control'), /no-store/);
   await assertScreen(res);
@@ -305,7 +305,7 @@ test('GET /browsers/:browserId/screen serves the VM screen of a running browser,
 
 test('GET /browsers/:browserId/view shows the VM screen of a running browser with no page frame yet', async () => {
   const workspaceId = await makeUser();
-  const publicId = await makeBrowser(workspaceId, { internalBrowserId: 'br-windows', status: 'running' });
+  const publicId = await makeBrowser(workspaceId, { internalBrowserId: 'br-linux', status: 'running' });
   const res = await setupApp().request(`/browsers/${publicId}/view`, {
     headers: { cookie: `session=${makeSessionCookie()}` }
   });
@@ -315,7 +315,7 @@ test('GET /browsers/:browserId/view shows the VM screen of a running browser wit
 test('GET /browsers/:browserId/screen shrinks the VM screen to the viewer, never enlarging it', async () => {
   const workspaceId = await makeUser();
   const cookie = makeSessionCookie();
-  const publicId = await makeBrowser(workspaceId, { internalBrowserId: 'br-windows', status: 'running' });
+  const publicId = await makeBrowser(workspaceId, { internalBrowserId: 'br-linux', status: 'running' });
   const small = await setupApp().request(`/browsers/${publicId}/screen?w=16&dpr=2`, {
     headers: { cookie: `session=${cookie}` }
   });

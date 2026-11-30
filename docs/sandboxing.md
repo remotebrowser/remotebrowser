@@ -4,7 +4,7 @@ Remote Browser runs each browser in its own [QEMU](https://www.qemu.org) virtual
 
 ## Behind the scenes
 
-Each browser runs on one of several guest OSes, such as Debian 13, the default, or Windows 11, chosen on the launch page. See [VM](vm.md) for each OS, and for what runs inside its VM. The launch page offers an OS once its snapshot is ready. The app keeps an image and a snapshot per OS, so a host can run browsers of each at once.
+Each browser runs on one of several guest OSes, such as Debian 13, the default, or Fedora 44, chosen on the launch page. See [VM](vm.md) for each OS, and for what runs inside its VM. The launch page offers an OS once its snapshot is ready. The app keeps an image and a snapshot per OS, so a host can run browsers of each at once.
 
 At startup, in the background, the app prepares two things for each OS, all OSes at once. The server does not wait for them, and it logs each step with `event.domain` set to `qemu`.
 
@@ -53,14 +53,11 @@ The app keeps everything for the VMs in one directory, `.data/vm` by default. Se
 │   │       ├── chromium.kernel
 │   │       └── chromium.initrd
 │   ├── ubuntu-26.04/
-│   ├── fedora-44/
-│   └── windows-11/
+│   └── fedora-44/
 ├── snapshots/
 │   ├── debian-13/
 │   ├── ubuntu-26.04/
-│   ├── fedora-44/
-│   └── windows-11/
-├── iso/
+│   └── fedora-44/
 ├── machines/
 │   └── <id>/
 └── run/
@@ -68,13 +65,12 @@ The app keeps everything for the VMs in one directory, `.data/vm` by default. Se
 
 - **`images`** holds the builds of each OS's image. A build is named after its architecture and a hash of its sources, such as `vm/debian-13/Dockerfile` and `vm/linux/files` for Debian 13. When those change, the next build goes to a new directory. A build never changes after it is written, because a VM's disk records only its changes to that exact image. The app deletes a build when it is out of date, and neither a snapshot nor any VM uses it.
 - **`snapshots`** holds the snapshot of each OS that new browsers start from: its disk (`overlay.qcow2`), its memory (`vm.state`), and `machine.json`, which names the OS and the image build it runs on. While the app saves a new snapshot, it works in `snapshots/<os>.new.<pid>` and replaces `snapshots/<os>` only when it is done.
-- **`iso`** holds what the Windows image is installed from; see [VM](vm.md#windows).
 - **`machines`** holds one directory per browser, as described in [Lifecycle](#lifecycle).
 - **`run`** holds the VM that `vm/scripts/run.js` starts, as described in [Manual test](#manual-test).
 
 QEMU talks to the app over Unix sockets in these directories, and Linux limits a socket path to 107 characters (macOS to 103). If `VM_DATA_DIR` is too long for that, the app refuses to start.
 
-In the container, the app can build a Linux image only with the host's Docker socket, since it has no Docker of its own. [Getting Started](getting-started.md) gives the server the socket, for a quick try. The socket gives full control of the host, and the server runs untrusted pages, so do not do this for a server that others use. Instead, build the image in a separate container, as [VM image](self-hosting.md#vm-image) shows. The image build does not use bind mounts, so it works from a container.
+In the container, the app can build an image only with the host's Docker socket, since it has no Docker of its own. [Getting Started](getting-started.md) gives the server the socket, for a quick try. The socket gives full control of the host, and the server runs untrusted pages, so do not do this for a server that others use. Instead, build the image in a separate container, as [VM image](self-hosting.md#vm-image) shows. The image build does not use bind mounts, so it works from a container.
 
 To share the data directory between the container and the scripts in `vm/scripts` on the host, mount it at the same path in the container, and set `VM_DATA_DIR` to that path. The snapshot and the VMs refer to their image build by its full path, so the path must be the same on both sides.
 
@@ -87,16 +83,16 @@ npm install
 vm/build-image.sh
 ```
 
-It runs `vm/build-debian-13.sh`, `vm/build-ubuntu-26.04.sh`, and `vm/build-fedora-44.sh`, each of which builds one OS, and `vm/build-windows-11.sh` when the Windows ISO is there.
+It runs `vm/build-debian-13.sh`, `vm/build-ubuntu-26.04.sh`, and `vm/build-fedora-44.sh`, each of which builds one OS.
 
 To start a VM from the snapshot of an OS:
 
 ```bash
 vm/scripts/run.js               # Debian 13
-vm/scripts/run.js windows-11    # or any other OS
+vm/scripts/run.js fedora-44     # or any other OS
 ```
 
-The VM's console is your terminal; on Linux, it has a root shell, and you may need to press Enter for a prompt. In another terminal, check that the browser answers, and open a page:
+The VM's console is your terminal, with a root shell, and you may need to press Enter for a prompt. In another terminal, check that the browser answers, and open a page:
 
 ```bash
 curl http://127.0.0.1:9222/json/version

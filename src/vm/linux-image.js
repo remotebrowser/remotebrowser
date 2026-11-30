@@ -180,8 +180,6 @@ const buildImage = async ({ os, image, arch }) => {
 
 // The builder of the image of `os`, for build.js.
 const linuxImage = (os) => ({
-  missingSource: async () => null,
-  prepareSource: async () => {},
   imageStatus: async ({ imagesDir, arch }) => {
     const image = imageIn(buildDir(imagesDir, arch, await imageSourceHash(os)));
     if (await hasImageFiles(image)) {
