@@ -22,9 +22,8 @@
     if (!button || !navigator.clipboard) {
       return;
     }
-    // The displayed code hides the CDP URL (see src/routes/browsers/
-    // code-sample.js), so textContent alone would copy the masked text. The
-    // full, real source lives in data-copy-value; use that instead.
+    // The displayed text may differ from what should be copied (an API key
+    // starts masked), so the real value lives in data-copy-value.
     const block = button.closest('.instruction-block');
     const code = block.dataset.copyValue || block.querySelector('code').textContent;
     // Each button goes back to its own label (Copy instructions, Copy, ...).
