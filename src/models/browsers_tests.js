@@ -18,8 +18,7 @@ const {
   setBrowserInstanceConfig,
   deleteOldBrowserLaunches,
   listStuckStartingBrowserInstances,
-  MAX_BROWSER_LAUNCHES_PER_MINUTE,
-  browserIdForHandle
+  MAX_BROWSER_LAUNCHES_PER_MINUTE
 } = await import('./browsers.js');
 const { findOrCreateUser } = await import('./users.js');
 const { createWorkspace, deleteWorkspace, getCollaborator } = await import('./workspaces.js');
@@ -35,9 +34,6 @@ const makeWorkspace = async () => {
   const workspace = await createWorkspace({ name: 'Team', ownerId });
   return { workspaceId: workspace.data.workspaceId, ownerId };
 };
-
-// The shape src/handle.js issues, checked by the schema too.
-const HANDLE_PATTERN = /^H[23456789abcdefghijkmnpqrstuvwxyz]{36}$/;
 
 test('launchBrowserInstance writes a starting instance and getBrowserInstance reads it back', async () => {
   const { workspaceId, ownerId } = await makeWorkspace();
@@ -66,7 +62,6 @@ test('launchBrowserInstance writes a starting instance and getBrowserInstance re
   assert.equal(fetched.data.browserName, 'calm-otter');
   assert.equal(fetched.data.status, 'starting');
   assert.equal(fetched.data.internalBrowserId, '');
-  assert.match(fetched.data.browserHandle, HANDLE_PATTERN);
 
   assert.deepEqual(await getBrowserInstance({ workspaceId, browserInstanceId: 999999 }), { data: null });
   assert.deepEqual(await getBrowserInstanceByPublicId({ workspaceId, publicId: 'Bzzzzzz' }), { data: null });
@@ -114,9 +109,7 @@ test('launchBrowserInstance regenerates the public id when the drawn one is take
   assert.notEqual(await browserPublicId(workspaceId, second.data.browserInstanceId), taken);
 });
 
-test('recordProvisionedBrowser records the internal id, and browserIdForHandle resolves the launch handle', async () => {
-  // Mirrors src/routes/browsers/launch.js: the handle is issued with the row,
-  // so the CDP relay resolves it from there once provisioning finishes.
+test('recordProvisionedBrowser records the internal id', async () => {
   const { workspaceId, ownerId } = await makeWorkspace();
   const launched = await launchBrowserInstance({
     workspaceId,
@@ -125,7 +118,6 @@ test('recordProvisionedBrowser records the internal id, and browserIdForHandle r
     browserDescription: ''
   });
   const browserInstanceId = launched.data.browserInstanceId;
-  const browserHandle = (await getBrowserInstance({ workspaceId, browserInstanceId })).data.browserHandle;
 
   const recorded = await recordProvisionedBrowser({
     workspaceId,
@@ -137,8 +129,6 @@ test('recordProvisionedBrowser records the internal id, and browserIdForHandle r
 
   const fetched = await getBrowserInstance({ workspaceId, browserInstanceId });
   assert.equal(fetched.data.internalBrowserId, 'internal-1');
-  assert.equal(fetched.data.browserHandle, browserHandle);
-  assert.deepEqual(await browserIdForHandle({ handle: browserHandle }), { data: 'internal-1' });
 });
 
 test('recordProvisionedBrowser refuses an internal id that is not a safe path segment', async () => {
@@ -248,33 +238,6 @@ test('listBrowserInstancesByWorkspace and getBrowserInstance repair a missing pe
   assert.deepEqual(list, { data: [] });
   // repairPersonalWorkspace recreates the workspace and seats the owner.
   assert.equal((await getCollaborator({ workspaceId, userId: ownerId })).data.role, 'Owner');
-});
-
-test('browserIdForHandle rejects malformed input and stops resolving a deleted browser', async () => {
-  const { workspaceId, ownerId } = await makeWorkspace();
-  const launched = await launchBrowserInstance({
-    workspaceId,
-    userId: ownerId,
-    browserName: 'calm-otter',
-    browserDescription: ''
-  });
-  const browserInstanceId = launched.data.browserInstanceId;
-  const browserHandle = (await getBrowserInstance({ workspaceId, browserInstanceId })).data.browserHandle;
-  await recordProvisionedBrowser({
-    workspaceId,
-    browserInstanceId,
-    internalBrowserId: 'internal-1',
-    userId: ownerId
-  });
-
-  assert.deepEqual(await browserIdForHandle({ handle: 'nope' }), { data: null });
-  assert.deepEqual(await browserIdForHandle({ handle: 'has/slash' }), { data: null });
-  assert.deepEqual(await browserIdForHandle({ handle: '' }), { data: null });
-  assert.deepEqual(await browserIdForHandle({ handle: null }), { data: null });
-
-  // Deleting the instance removes the handle with it.
-  assert.deepEqual(await deleteBrowserInstance({ workspaceId, browserInstanceId }), { data: true });
-  assert.deepEqual(await browserIdForHandle({ handle: browserHandle }), { data: null });
 });
 
 test('listProvisionedBrowserInstances returns only browsers that have an internal id', async () => {

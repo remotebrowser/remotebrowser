@@ -28,7 +28,6 @@ const {
   recordProvisionedBrowser,
   getBrowserInstance,
   getBrowserInstanceByPublicId,
-  browserIdForHandle,
   listBrowserInstancesByWorkspace,
   deleteBrowserInstance
 } = await import('../../models/browsers.js');
@@ -143,7 +142,7 @@ const captureErrors = () => {
   };
 };
 
-test('startBrowser records the assigned id and a fresh handle, then indexes the handle', async () => {
+test('startBrowser records the assigned id', async () => {
   const workspaceId = await makeUser();
   const browserInstanceId = await makeLaunchedInstance({ workspaceId });
   const launches = fakeVms();
@@ -153,11 +152,6 @@ test('startBrowser records the assigned id and a fresh handle, then indexes the 
   const fetched = await getBrowserInstance({ workspaceId, browserInstanceId });
   assert.equal(fetched.data.internalBrowserId, 'foobar');
   assert.equal(fetched.data.status, 'running');
-  const handle = fetched.data.browserHandle;
-  assert.match(handle, /^H[23456789abcdefghijkmnpqrstuvwxyz]{36}$/, `not a handle: ${handle}`);
-
-  // Index entry must name the same handle, or the CDP relay could never resolve it.
-  assert.deepEqual(await browserIdForHandle({ handle }), { data: 'foobar' });
 });
 
 // navigate is injected, not dialed: the call is fire-and-forget.
@@ -266,34 +260,11 @@ test('startBrowser still records the browser when navigation fails', async () =>
       navigate: async () => ({ error: 'CONNECT_TIMEOUT' })
     });
     const fetched = await getBrowserInstance({ workspaceId, browserInstanceId });
-    assert.notEqual(fetched.data.internalBrowserId, '', 'the handle should still be recorded');
+    assert.notEqual(fetched.data.internalBrowserId, '', 'the internal id should still be recorded');
     assert.match(errors.messages.join('\n'), new RegExp(browserInstanceId));
     assert.match(errors.messages.join('\n'), /CONNECT_TIMEOUT/);
   } finally {
     errors.restore();
-  }
-});
-
-// A handle is a credential. The browser id is fine to log; the handle is not.
-test('startBrowser never writes the handle to the log', async () => {
-  const workspaceId = await makeUser();
-  const browserInstanceId = await makeLaunchedInstance({ workspaceId });
-  const logged = [];
-  const originals = { log: consola.log, error: consola.error, warn: consola.warn };
-  for (const level of ['log', 'error', 'warn']) {
-    consola[level] = (...args) => logged.push(args.map(String).join(' '));
-  }
-  try {
-    await startBrowser({ workspaceId, browserInstanceId, userId });
-    const fetched = await getBrowserInstance({ workspaceId, browserInstanceId });
-    const handle = fetched.data.browserHandle;
-    const output = logged.join('\n');
-    assert.ok(!output.includes(handle), `the handle leaked into the log: ${output}`);
-    assert.match(output, new RegExp(browserInstanceId), 'the browser instance id is still worth logging');
-  } finally {
-    for (const [level, fn] of Object.entries(originals)) {
-      consola[level] = fn;
-    }
   }
 });
 

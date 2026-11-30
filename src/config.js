@@ -47,7 +47,8 @@ const buildConfig = (env) => {
     );
   }
 
-  // Separate from SESSION_SECRET: handle MAC must not be forgeable via cookie leak.
+  // Separate from SESSION_SECRET: a leaked session secret must not also let
+  // anyone forge the MAC of an API key or CLI token.
   if (
     isProduction &&
     env.RESOURCE_HMAC_SECRET &&

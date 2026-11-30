@@ -1,7 +1,6 @@
 import { getDatabase } from '../db/database.js';
 import { generateShortId } from '../id.js';
 import { workspaceExists, repairPersonalWorkspace } from './workspaces.js';
-import { generateBrowserHandle } from '../handle.js';
 import { isWellFormedBrowserId } from '../vms.js';
 import { DEFAULT_OS } from '../vm/os.js';
 
@@ -16,7 +15,6 @@ const map = (r) => ({
   browserName: r.browser_name,
   browserDescription: r.browser_description,
   status: r.status,
-  browserHandle: r.browser_handle,
   internalBrowserId: r.internal_browser_id,
   creatorUserId: r.user_id,
   // The guest OS it was launched on, e.g. 'debian-13' (src/vm/os.js).
@@ -105,16 +103,13 @@ const launchBrowserInstance = async ({
           (await checkStarting(tx, { maxStarting, now })) ??
           (await checkLaunchRate(tx, { workspaceId, launchesPerMinute, now }));
         if (refused) return refused;
-        // Issued before the insert so the row always names a valid browser.
-        const browserHandle = generateBrowserHandle();
         const r = await tx.query(
-          `INSERT INTO browser_instances(workspace_id,browser_name,browser_description,status,user_id,internal_browser_id,browser_handle,config,public_id,os,creation_timestamp) VALUES($1,$2,$3,'starting',$4,'',$5,$7::jsonb,$6,$8,$9) RETURNING id, public_id`,
+          `INSERT INTO browser_instances(workspace_id,browser_name,browser_description,status,user_id,internal_browser_id,config,public_id,os,creation_timestamp) VALUES($1,$2,$3,'starting',$4,'',$6::jsonb,$5,$7,$8) RETURNING id, public_id`,
           [
             workspaceId,
             browserName,
             browserDescription || '',
             userId,
-            browserHandle,
             generateId(),
             config ? JSON.stringify(config) : null,
             os,
@@ -287,14 +282,6 @@ const getBrowserInstanceByPublicId = async ({ workspaceId, publicId, personalWor
   return { data: r.rows[0] ? map(r.rows[0]) : null };
 };
 
-const browserIdForHandle = async ({ handle }) => {
-  if (typeof handle !== 'string' || !handle || /[/?#%]/.test(handle)) return { data: null };
-  const r = await (
-    await db()
-  ).query('SELECT internal_browser_id FROM browser_instances WHERE browser_handle=$1', [handle]);
-  return { data: r.rows[0]?.internal_browser_id || null };
-};
-
 export {
   MAX_BROWSER_LAUNCHES_PER_MINUTE,
   STARTING_WINDOW_MS,
@@ -309,6 +296,5 @@ export {
   listBrowserInstancesByWorkspace,
   listProvisionedBrowserInstances,
   getBrowserInstance,
-  getBrowserInstanceByPublicId,
-  browserIdForHandle
+  getBrowserInstanceByPublicId
 };

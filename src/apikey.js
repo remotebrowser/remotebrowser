@@ -3,18 +3,17 @@ import { config } from './config.js';
 import { generateShortId, FRIENDLY_CHARS } from './id.js';
 import { encodeBase32 } from './base32.js';
 
-// Built like a browser handle (see src/handle.js): a random nonce plus a short
-// HMAC keyed by RESOURCE_HMAC_SECRET. The nonce is the secret part; the HMAC only
-// rejects junk before a database lookup.
+// A random nonce plus a short HMAC keyed by RESOURCE_HMAC_SECRET. The nonce is
+// the secret part; the HMAC only rejects junk before a database lookup.
 //
-// The HMAC input is tagged, so a handle cannot pass as a key, or a key as a handle.
+// The HMAC input is tagged, so a CLI token (src/cli.js) cannot pass as a key.
 //
 // A key is a credential: never log it, and store only its SHA-256 digest.
 
 // Versioned, so a later key format can be told apart from this one.
 const API_KEY_PREFIX = 'sk-rb-v1-';
 
-// Same sizes as a browser handle: 120 bits of nonce, 60 bits of MAC.
+// 120 bits of nonce, 60 bits of MAC.
 const NONCE_LENGTH = 24;
 const MAC_LENGTH = 12;
 const API_KEY_LENGTH = API_KEY_PREFIX.length + NONCE_LENGTH + MAC_LENGTH;
