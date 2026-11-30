@@ -71,8 +71,9 @@ console.log(result.value);`
   }
 ];
 
-// Same origin over websocket; http:/https: becomes ws:/wss:.
-const cdpUrlFor = (c, browserHandle) => `${absoluteOrigin(c).replace(/^http/, 'ws')}/cdp/${browserHandle}`;
+// Same origin over websocket; http:/https: becomes ws:/wss:. The relay checks
+// the session cookie, so the URL holds no secret.
+const cdpUrlFor = (c, publicId) => `${absoluteOrigin(c).replace(/^http/, 'ws')}/cdp/${publicId}`;
 
 const findBrowser = async (c) => {
   const user = c.get('user');
@@ -135,8 +136,7 @@ const statusBarData = (c, browser) => {
     workspace,
     csrfToken: createCsrfToken(c),
     canTerminate,
-    // Handle presence isn't enough; status gates the controls too.
-    isConnectable: browser.status === 'running' && Boolean(browser.browserHandle),
+    isConnectable: browser.status === 'running',
     statusUrl: `/browsers/${browser.publicId}/status`
   };
 };
@@ -149,11 +149,8 @@ const renderBrowser = async (c, { error = null } = {}) => {
   if (!browser) {
     return null;
   }
-  // Handle presence isn't enough; status gates connection info.
-  const isRunning = browser.status === 'running';
-  const handle = isRunning ? browser.browserHandle : null;
-  const cdpUrl = handle ? cdpUrlFor(c, handle) : null;
-  const isConnectable = Boolean(cdpUrl);
+  const isConnectable = browser.status === 'running';
+  const cdpUrl = isConnectable ? cdpUrlFor(c, browser.publicId) : null;
   const instruction = isConnectable ? codingInstruction(absoluteOrigin(c), browser.publicId) : null;
   const pages = await listPreviewPages(browser);
   // Read once, so the preamble and the examples agree.

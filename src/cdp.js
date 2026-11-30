@@ -1,15 +1,19 @@
 import { consola } from 'consola/basic';
 import { WebSocket, WebSocketServer } from 'ws';
 import { browserCdpUrl, browserExists } from './vms.js';
-import { isWellFormedBrowserHandle } from './handle.js';
-import { browserIdForHandle as resolveBrowserHandle, getBrowserInstanceByPublicId } from './models/browsers.js';
+import { config } from './config.js';
+import { getBrowserInstanceByPublicId } from './models/browsers.js';
 import { authenticateApiKey } from './middleware/apikey.js';
+import { readSessionCookieHeader } from './auth/session.js';
+import { userForSession } from './middleware/auth.js';
+import { activeWorkspaceFor } from './middleware/workspace.js';
 import { onRecheckApiSessions } from './routes/api/sessions.js';
 
 // Not a Hono route: a websocket upgrade needs the raw socket from the server's 'upgrade' event.
 
-// Matches only the path shape; the segment stays unvalidated so callers can tell a bad handle (400) from a wrong path (404).
-const CDP_PATH_PATTERN = /^\/cdp\/([^/]+)$/;
+// The web app's CDP endpoint names a browser by its public id and needs the
+// session cookie. The playground's worker uses it.
+const SESSION_CDP_PATH_PATTERN = /^\/cdp\/([^/]+)$/;
 
 // The REST API's CDP endpoint names a browser by its public id and needs a Bearer API key.
 const API_CDP_PATH_PATTERN = /^\/api\/v1\/browsers\/([^/]+)\/cdp$/;
@@ -18,12 +22,13 @@ const API_CDP_PATH_PATTERN = /^\/api\/v1\/browsers\/([^/]+)\/cdp$/;
 // accepted, then closed with this code.
 const UNREACHABLE_CLOSE_CODE = 4502;
 
-// Closes an open API session whose key no longer works: deleted, expired, or
-// its creator left the workspace. Like HTTP 401.
+// Closes an open session whose credential no longer works: an API key that was
+// deleted or expired, a signed-out session, or a user who left the workspace.
+// Like HTTP 401.
 const REVOKED_CLOSE_CODE = 4401;
 
 // A minute keeps revocation prompt without a database check on every message.
-const API_SESSION_CHECK_INTERVAL = 60 * 1000;
+const SESSION_CHECK_INTERVAL = 60 * 1000;
 
 // Cap frames at 32 MB: enough for base64 screenshots and large DOM/network payloads,
 // while rejecting an oversized frame before ws buffers it whole (a client could otherwise OOM the process).
@@ -42,10 +47,10 @@ const CDP_TIMEOUT = 10000;
 // Reserved codes that may not go in a close frame; forward those drops as codeless closes instead.
 const UNSENDABLE_CLOSE_CODES = new Set([1005, 1006]);
 
-/** Extracts the browser handle from a CDP upgrade URL. @param {string} requestUrl raw req.url, query string and all @returns {string | null} the raw path segment, or null if not a CDP path */
-const cdpBrowserHandle = (requestUrl) => {
+/** Extracts the public browser id from a web app CDP upgrade URL. @param {string} requestUrl raw req.url, query string and all @returns {string | null} */
+const sessionCdpBrowserId = (requestUrl) => {
   const [pathname] = String(requestUrl).split(/[?#]/, 1);
-  const match = CDP_PATH_PATTERN.exec(pathname);
+  const match = SESSION_CDP_PATH_PATTERN.exec(pathname);
   return match ? match[1] : null;
 };
 
@@ -63,6 +68,34 @@ const authorizeApiBrowser = async ({ authorization, publicId }) => {
   const browser = await getBrowserInstanceByPublicId({ workspaceId: authenticated.data.workspace.id, publicId });
   if (browser.error) return { error: browser.error };
   return { data: browser.data ? browser.data.internalBrowserId || null : null };
+};
+
+// The web app path's lookup: a live session, and the browser in its active
+// workspace, the same as the browser's own page checks.
+const authorizeSessionBrowser = async ({ cookie, publicId }) => {
+  const session = readSessionCookieHeader(cookie);
+  if (!session) return { error: 'UNAUTHORIZED' };
+  const user = await userForSession(session);
+  if (user.error) return { error: user.error };
+  if (!user.data) return { error: 'UNAUTHORIZED' };
+  const workspace = await activeWorkspaceFor(user.data);
+  if (!workspace) return { error: 'UNAUTHORIZED' };
+  const browser = await getBrowserInstanceByPublicId({ workspaceId: workspace.id, publicId });
+  return { data: browser.data ? browser.data.internalBrowserId || null : null };
+};
+
+// Browsers send the session cookie with a websocket from any site, so only the
+// app's own pages may use it. Production pins the origin; development has no
+// fixed hostname, so it matches the Host header.
+const isOwnOrigin = (req) => {
+  const origin = req.headers.origin;
+  if (!origin) return false;
+  if (config.publicOrigin) return origin === config.publicOrigin;
+  try {
+    return new URL(origin).host === req.headers.host;
+  } catch {
+    return false;
+  }
 };
 
 // Replies with a real status line before the handshake is accepted; after a 101 only an opaque close code is possible.
@@ -121,14 +154,14 @@ const forward = (from, to) => {
   from.on('error', () => {});
 };
 
-/** Relays a CDP websocket to a browser in a local VM; `server` is typed narrowly because @hono/node-server's serve() returns a union covering an HTTP/2 server too. @param {{server: {on: (event: 'upgrade', listener: (req: import('node:http').IncomingMessage, socket: import('node:stream').Duplex, head: Buffer) => void) => unknown}, cdpUrlFor?: (params: {browserId: string}) => string | null | Promise<string | null>, browserIdForHandle?: (params: {handle: string}) => Promise<{data?: string | null, error?: string}>, browserExists?: (params: {browserId: string}) => Promise<{data?: boolean, error?: string}>}} params @returns {{close: () => Promise<void>}} */
+/** Relays a CDP websocket to a browser in a local VM; `server` is typed narrowly because @hono/node-server's serve() returns a union covering an HTTP/2 server too. @param {{server: {on: (event: 'upgrade', listener: (req: import('node:http').IncomingMessage, socket: import('node:stream').Duplex, head: Buffer) => void) => unknown}, cdpUrlFor?: (params: {browserId: string}) => string | null | Promise<string | null>, browserExists?: (params: {browserId: string}) => Promise<{data?: boolean, error?: string}>}} params @returns {{close: () => Promise<void>}} */
 const mountCdpRelay = ({
   server,
   cdpUrlFor = browserCdpUrl,
-  browserIdForHandle = resolveBrowserHandle,
   browserExists: checkBrowserExists = browserExists,
   authorizeApiBrowser: authorizeApi = authorizeApiBrowser,
-  apiSessionCheckInterval = API_SESSION_CHECK_INTERVAL
+  authorizeSessionBrowser: authorizeSession = authorizeSessionBrowser,
+  sessionCheckInterval = SESSION_CHECK_INTERVAL
 }) => {
   const wss = new WebSocketServer({ noServer: true, ...RELAY_SOCKET_OPTIONS });
   /** @type {Set<WebSocket>} */
@@ -139,22 +172,22 @@ const mountCdpRelay = ({
     socket.once('close', () => sockets.delete(socket));
   };
 
-  // A session can run for hours, so it checks its key again with the header it opened with.
-  /** @type {Set<{client: WebSocket, upstream: WebSocket, authorization: string | undefined, publicId: string, browserId: string}>} */
-  const apiSessions = new Set();
+  // A session can run for hours, so it checks its credential again, as sent when it opened.
+  /** @type {Set<{client: WebSocket, upstream: WebSocket, browserId: string, authorize: () => Promise<{data?: string | null, error?: string}>}>} */
+  const sessions = new Set();
 
-  const checkApiSession = async (session) => {
+  const checkSession = async (session) => {
     /** @type {{data?: string | null, error?: string}} */
     let authorized;
     try {
-      authorized = await authorizeApi({ authorization: session.authorization, publicId: session.publicId });
+      authorized = await session.authorize();
     } catch (error) {
       authorized = { error: String(error) };
     }
     if (authorized.error && authorized.error !== 'UNAUTHORIZED') {
-      // A failed check is not a revoked key: keep the session, and try again next time.
-      consola.warn('API could not check the key of a CDP session', {
-        'event.domain': 'api',
+      // A failed check is not a revoked credential: keep the session, and try again next time.
+      consola.warn('CDP relay could not check the credential of a session', {
+        'event.domain': 'cdp',
         'rb.browser_id': session.browserId,
         'error.type': String(authorized.error)
       });
@@ -163,12 +196,12 @@ const mountCdpRelay = ({
     if (authorized.data === session.browserId) {
       return;
     }
-    apiSessions.delete(session);
-    consola.info('API closed a CDP session whose key no longer works', {
-      'event.domain': 'api',
+    sessions.delete(session);
+    consola.info('CDP relay closed a session whose credential no longer works', {
+      'event.domain': 'cdp',
       'rb.browser_id': session.browserId
     });
-    session.client.close(REVOKED_CLOSE_CODE, 'API key no longer valid');
+    session.client.close(REVOKED_CLOSE_CODE, 'Credential no longer valid');
     // Not left to the close handshake: nothing more may reach the browser.
     session.upstream.terminate();
   };
@@ -176,23 +209,23 @@ const mountCdpRelay = ({
   // One check at a time; a request that comes in during one runs right after it.
   let checking = null;
   let checkAgain = false;
-  const checkApiSessions = () => {
+  const checkSessions = () => {
     if (checking) {
       checkAgain = true;
       return checking;
     }
-    checking = Promise.all([...apiSessions].map(checkApiSession)).finally(() => {
+    checking = Promise.all([...sessions].map(checkSession)).finally(() => {
       checking = null;
       if (checkAgain) {
         checkAgain = false;
-        void checkApiSessions();
+        void checkSessions();
       }
     });
     return checking;
   };
-  const checkTimer = setInterval(() => void checkApiSessions(), apiSessionCheckInterval);
+  const checkTimer = setInterval(() => void checkSessions(), sessionCheckInterval);
   checkTimer.unref();
-  const stopListening = onRecheckApiSessions(() => void checkApiSessions());
+  const stopListening = onRecheckApiSessions(() => void checkSessions());
 
   // For the API path: the client gets the documented close code instead of a status line.
   const closeAsUnreachable = (req, socket, head) => {
@@ -201,9 +234,10 @@ const mountCdpRelay = ({
     });
   };
 
-  // apiSession is set for the REST API path: { authorization, publicId }.
-  const relay = ({ req, socket, head, browserId, upstreamUrl, apiSession = null }) => {
-    const closeCodeOnFailure = Boolean(apiSession);
+  // authorize checks the credential again while the session is open. viaApi
+  // picks the REST API's way of failing: a close code, not a status line.
+  const relay = ({ req, socket, head, browserId, upstreamUrl, authorize, viaApi }) => {
+    const closeCodeOnFailure = viaApi;
     const upstream = new WebSocket(upstreamUrl, {
       ...RELAY_SOCKET_OPTIONS,
       handshakeTimeout: CDP_TIMEOUT
@@ -256,11 +290,9 @@ const mountCdpRelay = ({
         socket.off('close', abortDial);
         socket.off('error', abortDial);
         track(client);
-        if (apiSession) {
-          const session = { client, upstream, browserId, ...apiSession };
-          apiSessions.add(session);
-          client.once('close', () => apiSessions.delete(session));
-        }
+        const session = { client, upstream, browserId, authorize };
+        sessions.add(session);
+        client.once('close', () => sessions.delete(session));
         forward(client, upstream);
         forward(upstream, client);
         upstream.resume();
@@ -292,30 +324,31 @@ const mountCdpRelay = ({
     upstream.once('close', () => giveUp('closed before the handshake completed'));
   };
 
-  // The handle path: an unguessable handle in the URL is the only credential.
-  // Returns the internal browser id, or null once the upgrade has been refused.
-  const resolveHandle = async (socket, handle) => {
-    // The public path carries an unguessable handle, never the bare id; the local MAC check rejects foreign handles with no database read.
-    if (!isWellFormedBrowserHandle(handle)) {
-      refuseUpgrade(socket, 400, 'Bad Request');
+  // The web app path: the session cookie, sent from the app's own page.
+  const resolveSessionBrowser = async (req, socket, publicId) => {
+    if (!isOwnOrigin(req)) {
+      refuseUpgrade(socket, 403, 'Forbidden');
       return null;
     }
-    const resolved = await browserIdForHandle({ handle });
-    if (resolved.error) {
-      consola.warn('CDP relay could not resolve a browser handle', {
+    const authorized = await authorizeSession({ cookie: req.headers.cookie, publicId });
+    if (authorized.error === 'UNAUTHORIZED') {
+      refuseUpgrade(socket, 401, 'Unauthorized');
+      return null;
+    }
+    if (authorized.error) {
+      consola.warn('CDP relay could not check a session', {
         'event.domain': 'cdp',
-        'error.type': String(resolved.error)
+        'error.type': String(authorized.error)
       });
       refuseUpgrade(socket, 503, 'Service Unavailable');
       return null;
     }
-    // A valid MAC means this app issued the handle, so a missing mapping was
-    // revoked: answer 410, the same as for a handle that never existed.
-    if (!resolved.data) {
-      refuseUpgrade(socket, 410, 'Gone');
+    // Not in this workspace, or not provisioned yet: either way there is nothing to reach.
+    if (!authorized.data) {
+      refuseUpgrade(socket, 404, 'Not Found');
       return null;
     }
-    return resolved.data;
+    return authorized.data;
   };
 
   // The REST API path: a Bearer API key, and a browser in that key's workspace.
@@ -344,16 +377,16 @@ const mountCdpRelay = ({
   const startRelay = async (req, socket, head, hasClientGone) => {
     // Nothing catches throws inside an 'upgrade' listener; fail only the one bad upgrade, never the whole server.
     try {
-      const handle = cdpBrowserHandle(req.url);
-      const apiBrowserId = handle === null ? apiCdpBrowserId(req.url) : null;
-      if (handle === null && apiBrowserId === null) {
+      const sessionBrowserId = sessionCdpBrowserId(req.url);
+      const apiBrowserId = sessionBrowserId === null ? apiCdpBrowserId(req.url) : null;
+      if (sessionBrowserId === null && apiBrowserId === null) {
         refuseUpgrade(socket, 404, 'Not Found');
         return;
       }
       const viaApi = apiBrowserId !== null;
       const browserId = viaApi
         ? await resolveApiBrowser(req, socket, apiBrowserId)
-        : await resolveHandle(socket, handle);
+        : await resolveSessionBrowser(req, socket, sessionBrowserId);
       if (browserId === null) {
         return;
       }
@@ -373,12 +406,7 @@ const mountCdpRelay = ({
           'event.domain': 'cdp',
           'rb.browser_id': browserId
         });
-        // The REST API answers 404 for any browser that does not exist.
-        if (viaApi) {
-          refuseUpgrade(socket, 404, 'Not Found');
-        } else {
-          refuseUpgrade(socket, 410, 'Gone');
-        }
+        refuseUpgrade(socket, 404, 'Not Found');
         return;
       }
       // The awaits above let the client leave; hasClientGone() sees half-closed sockets that destroyed/writable checks miss.
@@ -407,7 +435,10 @@ const mountCdpRelay = ({
         head,
         browserId,
         upstreamUrl,
-        apiSession: viaApi ? { authorization: req.headers.authorization, publicId: apiBrowserId } : null
+        viaApi,
+        authorize: viaApi
+          ? () => authorizeApi({ authorization: req.headers.authorization, publicId: apiBrowserId })
+          : () => authorizeSession({ cookie: req.headers.cookie, publicId: sessionBrowserId })
       });
     } catch (error) {
       consola.error('CDP relay failed to start', {
@@ -437,7 +468,7 @@ const mountCdpRelay = ({
     close: async () => {
       clearInterval(checkTimer);
       stopListening();
-      apiSessions.clear();
+      sessions.clear();
       for (const socket of sockets) {
         socket.terminate();
       }
@@ -451,7 +482,7 @@ const mountCdpRelay = ({
 
 // --- A CDP client for driving a browser directly ------------------------------
 // Unlike the relay above, which only forwards bytes, this speaks the protocol
-// itself, using the internal browserId (never the public handle).
+// itself, using the internal browserId (never the public one).
 
 const openCdpConnection = (url) =>
   new Promise((resolve, reject) => {
@@ -672,7 +703,8 @@ const checkCdpConnection = async ({ browserId, cdpUrlFor = browserCdpUrl }) => {
 };
 
 export {
-  cdpBrowserHandle,
+  sessionCdpBrowserId,
+  authorizeSessionBrowser,
   apiCdpBrowserId,
   UNREACHABLE_CLOSE_CODE,
   REVOKED_CLOSE_CODE,

@@ -3,29 +3,46 @@ import { readSessionCookieFrom, clearSessionCookie, sessionNeedsTouch, setSessio
 import { getUserByPublicId } from '../models/users.js';
 import { ensurePersonalWorkspace } from '../models/workspaces.js';
 
+// The account a session names, or null when it names nobody or was revoked.
+// Also used by the CDP relay, which has no Hono context.
+const userForSession = async (session) => {
+  // The cookie names the account by its public id; the numeric key is resolved
+  // here and never leaves the server.
+  const profile = await getUserByPublicId({ publicId: session.publicId });
+  if (profile.error) {
+    return { error: profile.error };
+  }
+  // No row means the account is gone (for example the database was reset).
+  if (!profile.data || session.issuedAt < profile.data.sessionExpirationTimestamp) {
+    return { data: null };
+  }
+  return {
+    data: {
+      id: profile.data.id,
+      publicId: profile.data.publicId,
+      email: profile.data.email,
+      personalWorkspaceId: profile.data.personalWorkspaceId,
+      // The workspace this session is working on. Absent means "none chosen yet", which
+      // src/middleware/workspace.js resolves to the visitor's own workspace.
+      activeWorkspaceId: session.activeWorkspaceId || null
+    }
+  };
+};
+
 const currentUser = async (c) => {
   const session = readSessionCookieFrom(c);
   if (!session) {
     return null;
   }
-
-  // The cookie names the account by its public id; the numeric key is resolved
-  // here and never leaves the server.
-  const profile = await getUserByPublicId({ publicId: session.publicId });
-  if (profile.error) {
-    consola.error('currentUser: could not read the user row:', profile.error);
+  const user = await userForSession(session);
+  if (user.error) {
+    consola.error('currentUser: could not read the user row:', user.error);
     return null;
   }
-  if (!profile.data) {
-    // The account is gone (for example the database was reset), so the cookie
-    // names nobody. Sign out now rather than fail later when creating a
-    // workspace for a missing owner.
-    consola.debug('currentUser: no user row for the session, clearing session');
-    clearSessionCookie(c);
-    return null;
-  }
-  if (session.issuedAt < profile.data.sessionExpirationTimestamp) {
-    consola.debug('currentUser: session predates the revocation marker, clearing session');
+  if (!user.data) {
+    // Sign out now rather than fail later, e.g. when creating a workspace for
+    // a missing owner.
+    consola.debug('currentUser: the session names nobody or was revoked, clearing session');
     clearSessionCookie(c);
     return null;
   }
@@ -35,15 +52,7 @@ const currentUser = async (c) => {
     setSessionCookie(c, { ...session, lastActiveAt: Date.now() });
   }
 
-  return {
-    id: profile.data.id,
-    publicId: profile.data.publicId,
-    email: profile.data.email,
-    personalWorkspaceId: profile.data.personalWorkspaceId,
-    // The workspace this session is working on. Absent means "none chosen yet", which
-    // src/middleware/workspace.js resolves to the visitor's own workspace.
-    activeWorkspaceId: session.activeWorkspaceId || null
-  };
+  return user.data;
 };
 
 // The default guard for any signed-in page.
@@ -75,4 +84,4 @@ const requireGuest = async (c, next) => {
   await next();
 };
 
-export { currentUser, requireUser, requireGuest };
+export { userForSession, currentUser, requireUser, requireGuest };
