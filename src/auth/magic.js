@@ -35,8 +35,6 @@ const inviteMessage = ({ link, origin, inviterEmail, workspaceName }) => {
   };
 };
 
-// Sign-in and invite emails carry the same kind of one-time link; only the
-// message around it differs.
 const sendLink = async (email, continueUrl, buildMessage) => {
   const normalized = email.toLowerCase();
   const { token, expires, nonce } = createNonce(normalized);
