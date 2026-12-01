@@ -19,30 +19,76 @@ h2 {
   font-size: 1.25em;
 }
 
+h1,
+h2,
+h3 {
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+}
+
 html {
   font-family: 'Figtree', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, sans-serif;
-  line-height: 1.15;
+  line-height: 1.5;
   -webkit-text-size-adjust: 100%;
   tab-size: 4;
 }
 
+/* Use these tokens instead of raw values, so new UI matches the rest. Text
+   colors meet WCAG AA (4.5:1) on --bg and --surface in both themes. */
 :root {
   color-scheme: light dark;
+
+  /* Surfaces and lines */
   --bg: light-dark(#fafafa, #141414);
   --surface: light-dark(#fff, #1e1e1e);
   --surface-2: light-dark(#fcfcfc, #232323);
-  --text: light-dark(#333, #e4e4e4);
-  --text-muted: light-dark(#555, #b0b0b0);
-  --text-faint: light-dark(#999, #777);
   --border: light-dark(#e0e0e0, #3a3a3a);
   --border-strong: light-dark(#c0c0c0, #555);
   --fill: light-dark(#d9d9d9, #3a3a3a);
   --fill-hover: light-dark(#c4c4c4, #4a4a4a);
-  --fill-disabled: light-dark(#b0b0b0, #444);
   --fill-soft: light-dark(#ededed, #2c2c2c);
-  --warn-bg: light-dark(#fff3cd, #4a3f1a);
+
+  /* Text */
+  --text: light-dark(#333, #e4e4e4);
+  --text-muted: light-dark(#555, #b0b0b0);
+  --text-faint: light-dark(#707070, #8c8c8c);
+  --link: light-dark(#0070d0, #6cb4ff);
+
+  /* Actions. White on --accent is 4.9:1; the old #0088f6 was 3.5:1. */
+  --accent: #0070d0;
+  --accent-hover: #005bb0;
+  --on-accent: #fcfcfc;
+  --danger: #d93025;
+  --danger-hover: #b1271b;
+  --danger-disabled: #e0a5a0;
+  --fill-disabled: light-dark(#ededed, #2a2a2a);
+  --on-disabled: light-dark(#707070, #8c8c8c);
+  /* Outlines of form controls need 3:1. */
+  --input-border: light-dark(#8f8f8f, #858585);
+
+  /* Messages and status. A dot or bar always comes with words. */
   --danger-bg: light-dark(#fdecea, #4a2220);
-  --danger-border: light-dark(#f5c2c0, #7a3733);
+  --danger-text: light-dark(#b1271b, #f28b82);
+  --warn-bg: light-dark(#fff3cd, #4a3f1a);
+  --warn-text: light-dark(#8a6100, #e8c15a);
+  --success: light-dark(#1e8e3e, #5bb974);
+
+  /* Shape: images and code, controls, panels, pills. */
+  --radius-sm: 0.25rem;
+  --radius: 0.375rem;
+  --radius-lg: 0.5rem;
+  --radius-pill: 999px;
+}
+
+a {
+  color: var(--link);
+  text-underline-offset: 0.2em;
+}
+
+:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
 }
 
 /* No-JS fallback: the checkbox flips whatever the system theme is. */
@@ -74,7 +120,7 @@ html {
   width: 2.75rem;
   height: 1.5rem;
   background: light-dark(#c8c8c8, #4a4a4a);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   cursor: pointer;
   transition: background-color 0.2s;
 }
@@ -146,7 +192,7 @@ html {
 }
 
 .theme-toggle:has(.theme-input:focus-visible) {
-  outline: 2px solid light-dark(#0088f6, #fff);
+  outline: 2px solid var(--link);
   outline-offset: 2px;
 }
 
@@ -201,6 +247,28 @@ input {
   width: 100%;
 }
 
+/* One look for every text field; checkboxes, radios and sliders keep the
+   native control in the accent color. */
+input:where([type='text'], [type='email'], [type='url'], [type='password'], [type='search'], [type='number']),
+textarea {
+  padding: 0.5rem 0.75rem;
+  color: var(--text);
+  background-color: var(--surface);
+  border: 1px solid var(--input-border);
+  border-radius: var(--radius);
+}
+
+input:where([type='text'], [type='email'], [type='url'], [type='password']):disabled {
+  color: var(--text-faint);
+  background-color: var(--fill-soft);
+  border-color: var(--border);
+}
+
+input[type='checkbox'],
+input[type='radio'] {
+  accent-color: var(--accent);
+}
+
 .field-label {
   align-self: start;
   text-align: right;
@@ -238,7 +306,7 @@ input {
 
 .field-slider input[type='range'] {
   flex: 1;
-  accent-color: #0088f6;
+  accent-color: var(--accent);
 }
 
 .field-slider output {
@@ -254,7 +322,7 @@ button {
 footer {
   margin-top: 2rem;
   padding-top: 0.75rem;
-  border-top: 1px solid lightgray;
+  border-top: 1px solid var(--border);
   font-size: 0.95rem;
   color: var(--text-muted);
 }
@@ -324,8 +392,8 @@ footer {
 .signin-form input {
   padding: 0.9rem 1rem;
   font-size: 1.05rem;
-  border: 1px solid var(--border-strong);
-  border-radius: 0;
+  border: 1px solid var(--input-border);
+  border-radius: var(--radius);
   background-color: var(--surface);
 }
 
@@ -333,6 +401,7 @@ footer {
   margin: 0.5rem 0 0;
   padding: 0.9rem 1rem;
   font-size: 1.05rem;
+  border-radius: var(--radius);
 }
 
 .signin-spinner {
@@ -361,6 +430,7 @@ footer {
 }
 
 button.signin-submit[disabled] {
+  color: var(--on-disabled);
   background-color: var(--fill-disabled);
   cursor: default;
 }
@@ -418,7 +488,7 @@ button.signin-submit[disabled] {
   margin: 0;
   padding: 0.75rem 1.25rem;
   background-color: var(--fill);
-  border-radius: 0.25rem;
+  border-radius: var(--radius-sm);
   color: var(--text);
   font-weight: 600;
   overflow-wrap: anywhere;
@@ -472,22 +542,31 @@ button.signin-submit[disabled] {
   gap: 0.375rem;
 }
 
-.btn-primary {
-  background-color: #0088f6;
-  color: #fcfcfc;
-  border: none;
-  padding: 0.375rem 0.75rem;
+/* All buttons share one size and shape; the variants only change color. */
+.btn-primary,
+.btn-secondary,
+.btn-danger {
+  padding: 0.5rem 1rem;
   font-size: 1rem;
+  font-weight: 500;
+  line-height: 1.25;
+  color: var(--on-accent);
+  border: none;
+  border-radius: var(--radius);
   cursor: pointer;
 }
 
-a.btn-primary {
+a:is(.btn-primary, .btn-secondary, .btn-danger) {
   display: inline-block;
   text-decoration: none;
 }
 
+.btn-primary {
+  background-color: var(--accent);
+}
+
 .btn-primary:hover {
-  background-color: #0069d9;
+  background-color: var(--accent-hover);
 }
 
 /* A disabled "Launch a browser" is a <span>, not an <a> with no href - an
@@ -495,59 +574,44 @@ a.btn-primary {
    href would sit there inert with no visual cue why. */
 .btn-primary[aria-disabled='true'],
 .btn-primary[disabled] {
+  color: var(--on-disabled);
   background-color: var(--fill-disabled);
   cursor: not-allowed;
 }
 
 .btn-danger {
-  background-color: #d93025;
-  color: #fcfcfc;
-  border: none;
-  padding: 0.375rem 0.75rem;
-  font-size: 1rem;
-  cursor: pointer;
-}
-
-a.btn-danger {
-  display: inline-block;
-  text-decoration: none;
+  background-color: var(--danger);
 }
 
 .btn-danger:hover {
-  background-color: #b1271b;
+  background-color: var(--danger-hover);
 }
 
 .btn-danger:disabled {
-  background-color: #e0a5a0;
+  background-color: var(--danger-disabled);
   cursor: not-allowed;
-}
-
-.danger {
-  background-color: var(--danger-bg);
-  color: #b1271b;
-  border: 1px solid var(--danger-border);
-  padding: 0.75rem 1rem;
-  margin: 1rem 0;
 }
 
 /* The border is subtracted from the padding so a secondary button lines up
    with a borderless primary one sitting next to it. */
 .btn-secondary {
-  background-color: var(--surface-2);
+  padding: calc(0.5rem - 1px) calc(1rem - 1px);
   color: var(--text);
+  background-color: var(--surface-2);
   border: 1px solid var(--border-strong);
-  padding: calc(0.375rem - 1px) calc(0.75rem - 1px);
-  font-size: 1rem;
-  cursor: pointer;
-}
-
-a.btn-secondary {
-  display: inline-block;
-  text-decoration: none;
 }
 
 .btn-secondary:hover {
   background-color: var(--fill-soft);
+}
+
+/* A tinted block with an accent bar reads as a message, not a box. */
+.danger {
+  margin: 1rem 0;
+  padding: 0.75rem 1rem;
+  color: var(--danger-text);
+  background-color: var(--danger-bg);
+  border-left: 3px solid var(--danger-text);
 }
 
 /* The Suspend, Resume, and Terminate controls on a browser's page; Resume is
@@ -623,39 +687,45 @@ a.btn-secondary {
   white-space: nowrap;
 }
 
-/* A phone is too narrow for a label column, so each label sits above its field. */
-@media (max-width: 40rem) {
-  .page-form {
-    grid-template-columns: 1fr;
-    gap: 0.5rem;
-  }
+/* Labels sit above their fields at every width: calmer than a right-aligned
+   label column, and the same layout works on a phone. */
+.page-form {
+  grid-template-columns: 1fr;
+  gap: 0.5rem;
+}
 
-  .page-form label,
-  .page-form .field-label {
-    text-align: left;
-  }
+.page-form label,
+.page-form .field-label {
+  text-align: left;
+}
 
-  .page-form input + label,
-  .page-form input + .field-label,
-  .page-form .field-radios + label,
-  .page-form .field-radios + .field-label {
-    margin-top: 0.5rem;
-  }
+/* Field names only; radio and checkbox choices stay regular weight. */
+.page-form > label:not(.checkbox-label),
+.page-form > .field-label {
+  font-weight: 500;
+}
 
-  .page-form .field-checkbox,
-  .page-form .field-checkbox-input,
-  .page-form button {
-    grid-column: 1;
-    margin-top: 0.5rem;
-  }
+.page-form input + label,
+.page-form input + .field-label,
+.page-form .field-radios + label,
+.page-form .field-radios + .field-label {
+  margin-top: 0.75rem;
+}
 
-  .page-form .field-break {
-    height: 1rem;
-  }
+.page-form .field-checkbox,
+.page-form .field-checkbox-input,
+.page-form .form-actions,
+.page-form button {
+  grid-column: 1;
+  margin-top: 0.5rem;
+}
 
-  .page-form .field-break + * {
-    margin-top: 0;
-  }
+.page-form .field-break {
+  height: 1rem;
+}
+
+.page-form .field-break + * {
+  margin-top: 0;
 }
 
 .icon-caret-right {
@@ -675,7 +745,7 @@ a.btn-secondary {
 }
 
 .topnav-brand {
-  font-weight: bold;
+  font-weight: 600;
   font-size: 1.125rem;
 }
 
@@ -692,8 +762,9 @@ a.btn-secondary {
   border: none;
   padding: 0;
   margin: 0;
-  color: #0088f6;
+  color: var(--link);
   text-decoration: underline;
+  text-underline-offset: 0.2em;
   cursor: pointer;
   font: inherit;
   grid-column: auto;
@@ -701,7 +772,20 @@ a.btn-secondary {
 }
 
 .link-button:hover {
-  color: #0069d9;
+  color: var(--text);
+}
+
+/* Page chrome stays quiet so the page content leads; links show on hover. */
+.topnav-account .link-button,
+.breadcrumbs a {
+  color: var(--text-muted);
+  text-decoration: none;
+}
+
+.topnav-account .link-button:hover,
+.breadcrumbs a:hover {
+  color: var(--text);
+  text-decoration: underline;
 }
 
 .roster-table {
@@ -720,8 +804,60 @@ a.btn-secondary {
 .roster-table th,
 .roster-table td {
   text-align: left;
-  padding: 0.375rem 0.75rem;
+  padding: 0.625rem 0.75rem;
   border-bottom: 1px solid var(--border);
+}
+
+.roster-table th {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+/* Names read as text; the row is the link, so no underline until hover. */
+.roster-table a {
+  font-weight: 500;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.roster-table a:hover {
+  text-decoration: underline;
+}
+
+/* The dot repeats the word, so color is never the only cue. */
+.browser-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5em;
+}
+
+.browser-status::before {
+  content: '';
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background-color: var(--status-color, var(--text-faint));
+}
+
+.browser-status[data-status='running'] {
+  --status-color: var(--success);
+}
+
+.browser-status[data-status='starting'] {
+  --status-color: var(--link);
+}
+
+.browser-status[data-status='suspended'] {
+  --status-color: var(--warn-text);
+}
+
+.browser-status[data-status='error'] {
+  --status-color: var(--danger-text);
+}
+
+.browser-status[data-status='terminated'] {
+  color: var(--text-muted);
 }
 
 .browser-table-actions {
@@ -880,8 +1016,8 @@ a.btn-secondary {
   width: 100%;
   padding: 0.75rem 1rem;
   font-size: 1.05rem;
-  border: 1px solid var(--border-strong);
-  border-radius: 0;
+  border: 1px solid var(--input-border);
+  border-radius: var(--radius);
   background-color: var(--surface);
   color: var(--text);
 }
@@ -905,9 +1041,7 @@ a.btn-secondary {
   align-items: center;
   flex-wrap: wrap;
   gap: 0.375rem;
-  margin-bottom: 1.5rem;
-  padding-bottom: 0.75rem;
-  border-bottom: 1px solid var(--border);
+  margin-bottom: 2rem;
   font-size: 0.9rem;
   color: var(--text-muted);
 }
@@ -932,9 +1066,14 @@ a.btn-secondary {
   padding: 0;
   margin: 0;
   font: inherit;
-  color: #0088f6;
-  text-decoration: underline;
+  color: var(--text-muted);
+  text-decoration: none;
   cursor: pointer;
+}
+
+.breadcrumb-switcher-trigger:hover {
+  color: var(--text);
+  text-decoration: underline;
 }
 
 .breadcrumb-switcher-menu {
@@ -981,7 +1120,8 @@ a.btn-secondary {
   justify-content: center;
   margin-left: 0.25rem;
   padding: 0 0.25rem;
-  color: #0088f6;
+  font-size: 0.7em;
+  color: var(--text-muted);
   cursor: pointer;
 }
 
@@ -1002,7 +1142,7 @@ a.btn-secondary {
   display: block;
   width: 100%;
   padding: 0.4rem 0.75rem;
-  color: #0088f6;
+  color: var(--link);
   text-decoration: underline;
   text-align: left;
   background: none;
@@ -1105,7 +1245,7 @@ a.btn-secondary {
   max-width: 100%;
   height: auto;
   aspect-ratio: auto 16 / 9;
-  border-radius: 0.25rem;
+  border-radius: var(--radius-sm);
   box-shadow:
     0 0 0 1px var(--border-strong),
     0 1px 3px rgba(0, 0, 0, 0.15);
@@ -1118,7 +1258,7 @@ a.btn-secondary {
 .browser-preview-placeholder {
   aspect-ratio: 16 / 9;
   background-color: var(--border);
-  border-radius: 0.25rem;
+  border-radius: var(--radius-sm);
   box-shadow: 0 0 0 1px var(--border-strong);
 }
 
@@ -1159,7 +1299,7 @@ a.btn-secondary {
   color: var(--text);
   background-color: var(--surface);
   border: 1px solid var(--border-strong);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
 }
 
 /* Black, like the screen before it, until the first frame comes. */
@@ -1212,7 +1352,7 @@ a.btn-secondary {
      before the image has loaded, then defers to its real intrinsic ratio. */
   aspect-ratio: auto 16 / 9;
   border: 1px solid var(--border);
-  border-radius: 0.25rem;
+  border-radius: var(--radius-sm);
 }
 
 /* The live view fills the layout width, so the width the page asks the server
@@ -1297,7 +1437,7 @@ a.btn-secondary {
   color: var(--text);
   background-color: var(--surface);
   border: 1px solid var(--border-strong);
-  border-radius: 0.375rem;
+  border-radius: var(--radius);
   cursor: pointer;
 }
 
@@ -1327,11 +1467,11 @@ a.btn-secondary {
 }
 
 .view-toggle button:first-child {
-  border-radius: 0.375rem 0 0 0.375rem;
+  border-radius: var(--radius) 0 0 var(--radius);
 }
 
 .view-toggle button:last-child {
-  border-radius: 0 0.375rem 0.375rem 0;
+  border-radius: 0 var(--radius) var(--radius) 0;
 }
 
 .view-toggle button[aria-pressed='true'] {
@@ -1397,7 +1537,7 @@ pre {
   overflow-x: auto;
   background-color: var(--surface-2);
   border: 1px solid var(--border);
-  border-radius: 0.25rem;
+  border-radius: var(--radius-sm);
 }
 
 .browser-config {
@@ -1432,7 +1572,7 @@ pre {
   padding: 1rem 1.25rem;
   background-color: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 0.5rem;
+  border-radius: var(--radius-lg);
   /* Holds a floated action inside the panel when the text is short. */
   display: flow-root;
 }
@@ -1669,7 +1809,7 @@ footer {
 .instruction-box {
   background-color: var(--surface-2);
   border: 1px solid var(--border);
-  border-radius: 0.25rem;
+  border-radius: var(--radius-sm);
 }
 
 .instruction-preamble {
@@ -2479,7 +2619,7 @@ footer {
   color: var(--text);
   background-color: var(--surface-2);
   border: 1px solid var(--border);
-  border-radius: 0.25rem;
+  border-radius: var(--radius-sm);
 }
 
 /* Spaced from the previews above it like they are from each other. */
@@ -2503,7 +2643,7 @@ footer {
   font-size: 0.8rem;
   background-color: var(--surface-2);
   border: 1px solid var(--border);
-  border-radius: 0.25rem;
+  border-radius: var(--radius-sm);
 }
 
 .playground-line {
@@ -2513,11 +2653,11 @@ footer {
 }
 
 .playground-warn {
-  color: light-dark(#8a6100, #e8c15a);
+  color: var(--warn-text);
 }
 
 .playground-error {
-  color: light-dark(#b1271b, #ff8a80);
+  color: var(--danger-text);
 }
 
 .playground-empty {
