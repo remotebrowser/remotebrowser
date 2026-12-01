@@ -29,7 +29,8 @@ const {
   getBrowserInstance,
   getBrowserInstanceByPublicId,
   browserIdForHandle,
-  listBrowserInstancesByWorkspace
+  listBrowserInstancesByWorkspace,
+  deleteBrowserInstance
 } = await import('../../models/browsers.js');
 const { closeDatabase } = await import('../../db/database.js');
 const { setVmClient, createVmClient } = await import('../../vm/index.js');
@@ -39,6 +40,7 @@ const { setVmClient, createVmClient } = await import('../../vm/index.js');
 const fakeVms = ({
   maxStarts,
   launchBrowser = async () => ({ browserId: 'foobar' }),
+  stopBrowser = async () => {},
   canLaunchBrowser = async () => true,
   launchableOses = async () => ((await canLaunchBrowser()) ? ['debian-13'] : [])
 } = {}) => {
@@ -54,6 +56,8 @@ const fakeVms = ({
       return launchBrowser(options);
     },
     browserIsRunning: async () => true,
+    browserExists: async () => true,
+    stopBrowser,
     resolveCdpUrl: async () => null
   });
   return launches;
@@ -216,6 +220,38 @@ test('startBrowser marks the browser terminated when its VM ran but the launch f
   assert.equal(fetched.data.internalBrowserId, 'foobar');
   assert.equal(fetched.data.status, 'terminated');
 });
+
+const terminateWhileStarting = deleteBrowserInstance;
+
+for (const when of ['before', 'after']) {
+  test(`startBrowser stops its VM when the browser was terminated ${when} the VM id was recorded`, async () => {
+    const workspaceId = await makeUser();
+    const browserInstanceId = await makeLaunchedInstance({ workspaceId });
+    const stopped = [];
+    fakeVms({
+      launchBrowser: async ({ onVmStarted }) => {
+        if (when === 'after') {
+          onVmStarted({ browserId: 'foobar' });
+          await settle(
+            async () => (await getBrowserInstance({ workspaceId, browserInstanceId })).data.internalBrowserId
+          );
+        }
+        await terminateWhileStarting({ workspaceId, browserInstanceId });
+        return { browserId: 'foobar' };
+      },
+      stopBrowser: async (browserId) => {
+        stopped.push(browserId);
+      }
+    });
+    const errors = captureErrors();
+    try {
+      await startBrowser({ workspaceId, browserInstanceId, userId });
+    } finally {
+      errors.restore();
+    }
+    assert.deepEqual(stopped, ['foobar']);
+  });
+}
 
 // Failed navigation is best-effort; must not stop the browser from being recorded.
 test('startBrowser still records the browser when navigation fails', async () => {

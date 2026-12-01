@@ -302,6 +302,8 @@ test('only the creator, an Admin, or the Owner may suspend or resume a browser',
   // Nor do they see the controls.
   const page = await (await request(`/browsers/${running.publicId}`, 'GET')).text();
   assert.doesNotMatch(page, />Suspend</);
+  const suspendedPage = await (await request(`/browsers/${suspended.publicId}`, 'GET')).text();
+  assert.doesNotMatch(suspendedPage, /\/terminate"/);
 });
 
 test("a running browser's page offers Suspend and Terminate", async () => {
@@ -341,8 +343,12 @@ test("a suspended browser's page says so, and offers Resume and Terminate", asyn
   assert.match(panel[1], /<button type="submit" class="btn-primary">Resume</);
   assert.match(panel[1], /This browser is suspended/);
   assert.match(panel[1], /Until then, remote access is\s+unavailable\./);
-  // The sidebar shows only the status.
-  assert.match(body, /<div id="browser-actions" class="browser-actions">\s*<\/div>/);
+  assert.match(
+    body,
+    new RegExp(
+      `<div id="browser-actions" class="browser-actions">\\s*<a href="/browsers/${publicId}/terminate" class="btn-danger">Terminate</a>\\s*</div>`
+    )
+  );
   // No pictures were kept, so a paused box holds the previews' place.
   assert.match(body, /class="browser-preview-placeholder browser-preview-paused"/);
   // Under it, what comes back on resume, dimmed and out of reach.
