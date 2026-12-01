@@ -30,14 +30,14 @@ test('launching a browser answers right away, then records the id of its VM', as
   // Still mid-flight: the page is already rendered while the VM is starting, which is what "returns immediately" has to mean. The panel is
   // always present now and shows the starting placeholder; the instruction
   // block only replaces it once recordProvisionedBrowser() has filled in the
-  // internal browser id and handle, so its absence here proves provisioning did
+  // internal browser id and the browser is running, so its absence here proves provisioning did
   // not block the response.
   const connectionInfo = page.locator('#browser-connection-info');
   await expect(connectionInfo).toContainText('This browser is starting.');
   expect(await connectionInfo.locator('.instruction-block').count()).toBe(0);
 
-  // The instruction block appearing proves the browser id and handle were
-  // recorded once the VM started; the status poll refreshes the panel.
+  // The instruction block appearing proves the browser id was recorded once
+  // the VM started; the status poll refreshes the panel.
   await expect(connectionInfo.locator('.instruction-block')).toBeVisible({ timeout: BOOT_TIMEOUT });
 });
 
@@ -116,7 +116,7 @@ test("clicking a code sample's Copy button copies its plain-text source to the c
   const browserInstanceId = await launchBrowser(page, 'e2e-copy-otter');
 
   // Provisioning finishes once the VM has started. The panel is always present; wait
-  // for the instruction block it swaps in once browser_handle lands, which the
+  // for the instruction block it swaps in once the browser is running, which the
   // page's own status poll picks up - no manual reload needed, and this also
   // exercises the Copy button surviving that outerHTML swap.
   await expect(page.locator('#browser-connection-info .instruction-block')).toBeVisible({ timeout: BOOT_TIMEOUT });
@@ -203,7 +203,7 @@ test('the Copy button stays hidden without JavaScript, even once the browser is 
 
     // No htmx without JavaScript, so nothing here auto-refreshes the way the
     // other tests rely on - reload and check for the Copy button until the
-    // handle has landed and a fresh server-rendered snapshot has it.
+    // browser is running and a fresh server-rendered snapshot has it.
     await expect
       .poll(
         async () => {

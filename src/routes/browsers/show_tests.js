@@ -68,11 +68,12 @@ after(() => new Promise((resolve) => cdpStub.close(resolve)));
 const { createSessionCookie } = await import('../../auth/session.js');
 const { routes, PLAYGROUND_TEMPLATES } = await import('./show.js');
 const { checkLlm, stopChecker } = await import('../../llm/harness.js');
-const { findOrCreateUser } = await import('../../models/users.js');
+const { findOrCreateUser, revokeSessions } = await import('../../models/users.js');
 const { createWorkspace, createCollaborator, ensurePersonalWorkspace } = await import('../../models/workspaces.js');
-const { launchBrowserInstance, recordProvisionedBrowser, updateBrowserInstanceStatus, getBrowserInstanceByPublicId } =
+const { launchBrowserInstance, recordProvisionedBrowser, updateBrowserInstanceStatus } =
   await import('../../models/browsers.js');
 const { closeDatabase } = await import('../../db/database.js');
+const { authorizeSessionBrowser } = await import('../../cdp.js');
 
 test.afterEach(async () => closeDatabase());
 
@@ -120,7 +121,7 @@ const makeSharedWorkspace = async ({ workspaceId, role = 'User' } = {}) => {
   });
 };
 
-// Seeds a browser in the given status, with a handle/internal id recorded
+// Seeds a browser in the given status, with an internal id recorded
 // (except when 'starting', which mirrors a browser whose VM has not started
 // yet, unless `vmStarted` says it has).
 const makeBrowser = async (
@@ -162,7 +163,6 @@ test('GET /browsers/:browserId redirects an unauthenticated visitor to /signin',
 test("GET /browsers/:browserId renders the status in the visitor's own workspace", async () => {
   const workspaceId = await makeUser();
   const browserPublicId = await makeBrowser(workspaceId, { internalBrowserId: 'br-happy' });
-  const handle = (await getBrowserInstanceByPublicId({ workspaceId, publicId: browserPublicId })).data.browserHandle;
 
   const app = setupApp();
   const cookie = makeSessionCookie();
@@ -227,7 +227,7 @@ test("GET /browsers/:browserId renders the status in the visitor's own workspace
         '<pre id="instruction-block-cli"><code>Act as my Remote Browser operator'
     )
   );
-  assert.ok(!body.slice(body.indexOf('id="coding-panel"')).includes(handle), 'only the playground gets the handle');
+  assert.doesNotMatch(body.slice(body.indexOf('id="coding-panel"')), /\/cdp\//);
   // The instruction starts collapsed behind a toggle in the box's bottom left,
   // with Copy in the bottom right; both stay hidden until JS enables them.
   assert.match(
@@ -249,7 +249,6 @@ test("GET /browsers/:browserId renders the status in the visitor's own workspace
 test('GET /browsers/:browserId renders the playground for a running browser', async () => {
   const workspaceId = await makeUser();
   const browserPublicId = await makeBrowser(workspaceId);
-  const handle = (await getBrowserInstanceByPublicId({ workspaceId, publicId: browserPublicId })).data.browserHandle;
 
   const cookie = makeSessionCookie();
   const res = await setupApp().request(`/browsers/${browserPublicId}`, { headers: { cookie: `session=${cookie}` } });
@@ -259,11 +258,11 @@ test('GET /browsers/:browserId renders the playground for a running browser', as
   assert.match(body, /<section id="playground-panel" class="browser-panel hidden" aria-label="Playground">/);
   assert.match(body, /<\/main>\s*<script nonce="test-nonce-value">\s*revealPlayground\(\);\s*<\/script>/);
   assert.match(body, /'htmx:afterSettle', revealPlayground/);
-  // The worker dials the relay with the handle.
+  // The worker dials the relay by the public id; the relay checks the session cookie.
   assert.match(
     body,
     new RegExp(
-      `<div\\s+id="playground"\\s+data-cdp-url="ws://localhost/cdp/${handle}"\\s+data-pages-url="/browsers/${browserPublicId}/pages"\\s+data-harness-url="/browsers/${browserPublicId}/harness"\\s*>`
+      `<div\\s+id="playground"\\s+data-cdp-url="ws://localhost/cdp/${browserPublicId}"\\s+data-pages-url="/browsers/${browserPublicId}/pages"\\s+data-harness-url="/browsers/${browserPublicId}/harness"\\s*>`
     )
   );
   assert.match(body, /<textarea\s+id="playground-editor"/);
@@ -429,7 +428,7 @@ test('GET /browsers/:browserId/status keeps the VM screen until CDP lists a page
   assert.doesNotMatch(body, /screencast-/);
 });
 
-// Handle presence isn't enough (never cleared); status gates connection info.
+// Status gates the connection info.
 test('GET /browsers/:browserId shows a distinct notice and reverts the preview when the browser has errored', async () => {
   const workspaceId = await makeUser();
   const browserPublicId = await makeBrowser(workspaceId, { status: 'error' });
@@ -446,7 +445,7 @@ test('GET /browsers/:browserId shows a distinct notice and reverts the preview w
   assert.doesNotMatch(body, /browser-starting-notice/);
   assert.doesNotMatch(body, /connectOverCDP/);
   assert.doesNotMatch(body, /browser-screenshot/);
-  // Revert the preview so a stale handle can't keep polling a dead browser.
+  // Revert the preview so it can't keep polling a dead browser.
   assert.match(body, /<div id="browser-preview" class="browser-preview">\s*<\/div>/, 'the preview column stays, empty');
 });
 
@@ -688,4 +687,29 @@ test('GET /browsers/:browserId shows only the known configuration of an older br
     ['Operating system', 'Fedora 44'],
     ['Proxy', 'None']
   ]);
+});
+
+// The playground's worker dials /cdp/<public id> with the page's own cookie,
+// so the relay must reach a browser exactly when its page can show it.
+test('the CDP relay lets a session reach the browsers of its active workspace only', async () => {
+  const workspaceId = await makeUser();
+  const browserPublicId = await makeBrowser(workspaceId, { internalBrowserId: 'br-happy' });
+  const cookie = `session=${makeSessionCookie()}`;
+  assert.deepEqual(await authorizeSessionBrowser({ cookie, publicId: browserPublicId }), { data: 'br-happy' });
+  assert.deepEqual(await authorizeSessionBrowser({ cookie, publicId: 'Bzzzzzz' }), { data: null });
+
+  // With another workspace active, this browser is out of reach.
+  await makeSharedWorkspace({ workspaceId: 2222 });
+  const shared = `session=${makeSessionCookie({ activeWorkspaceId: 2222 })}`;
+  assert.deepEqual(await authorizeSessionBrowser({ cookie: shared, publicId: browserPublicId }), { data: null });
+
+  // A workspace the user is not in, a bad cookie, a revoked session: no session at all.
+  const stranger = `session=${makeSessionCookie({ activeWorkspaceId: 3333 })}`;
+  const revoked = `session=${makeSessionCookie({ issuedAt: Date.now() - 60 * 1000 })}`;
+  await revokeSessions({ id: userId });
+  for (const bad of [undefined, '', 'session=junk', `other=${makeSessionCookie()}`, stranger, revoked]) {
+    assert.deepEqual(await authorizeSessionBrowser({ cookie: bad, publicId: browserPublicId }), {
+      error: 'UNAUTHORIZED'
+    });
+  }
 });

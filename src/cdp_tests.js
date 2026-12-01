@@ -3,32 +3,22 @@ import assert from 'node:assert/strict';
 
 const { describe } = test;
 
-const { cdpBrowserHandle } = await import('./cdp.js');
+const { sessionCdpBrowserId } = await import('./cdp.js');
 const { recheckApiSessions } = await import('./routes/api/sessions.js');
-const { generateBrowserHandle } = await import('./handle.js');
 
-// The path segment is a browser handle, not an id, and the two are unrelated now
-// that the mapping is stored rather than derived. HANDLE is what a client sends;
-// UPSTREAM_ID is what the stubbed lookup resolves it to and what the relay must dial.
-const HANDLE = generateBrowserHandle();
+// BROWSER_ID is the public id a client sends; UPSTREAM_ID is what the stubbed
+// check resolves it to and what the relay must dial.
+const BROWSER_ID = 'Babc234';
 const UPSTREAM_ID = 'br-42';
-const CDP_PATH = `/cdp/${HANDLE}`;
+const CDP_PATH = `/cdp/${BROWSER_ID}`;
 
-describe('cdpBrowserHandle', () => {
-  test('returns the handle from a CDP upgrade path', () => {
-    assert.equal(cdpBrowserHandle(CDP_PATH), HANDLE);
+describe('sessionCdpBrowserId', () => {
+  test('returns the browser id from a CDP upgrade path', () => {
+    assert.equal(sessionCdpBrowserId(CDP_PATH), BROWSER_ID);
   });
 
   test('ignores a query string', () => {
-    assert.equal(cdpBrowserHandle(`${CDP_PATH}?token=x`), HANDLE);
-  });
-
-  // The relay answers 400 for a malformed handle and 404 for a path that was
-  // never ours, so the shape match has to succeed here and leave the verdict on
-  // the handle itself to the caller.
-  test('returns the raw segment even when it is not a valid handle', () => {
-    assert.equal(cdpBrowserHandle('/cdp/..%2f..%2fetc'), '..%2f..%2fetc');
-    assert.equal(cdpBrowserHandle(`/cdp/${'x'.repeat(400)}`), 'x'.repeat(400));
+    assert.equal(sessionCdpBrowserId(`${CDP_PATH}?x=1`), BROWSER_ID);
   });
 
   test('returns null for any path that is not a CDP upgrade path', () => {
@@ -36,14 +26,14 @@ describe('cdpBrowserHandle', () => {
       `${CDP_PATH}/`,
       `${CDP_PATH}/extra`,
       '/cdp/',
-      `/cdp/a/${HANDLE}`,
-      `/CDP/${HANDLE}`,
-      `/api/v1/browsers/${HANDLE}/cdp`,
+      `/cdp/a/${BROWSER_ID}`,
+      `/CDP/${BROWSER_ID}`,
+      `/api/v1/browsers/${BROWSER_ID}/cdp`,
       '/cdp',
       '/',
       ''
     ]) {
-      assert.equal(cdpBrowserHandle(path), null, `for ${JSON.stringify(path)}`);
+      assert.equal(sessionCdpBrowserId(path), null, `for ${JSON.stringify(path)}`);
     }
   });
 });
@@ -110,10 +100,14 @@ const startUpstream = (onConnection) =>
     );
   });
 
-// Stands in for the database read. Injected so relay tests stay socket-only:
-// resolving a handle is the model's job and is covered in
-// src/models/browsers_tests.js.
-const defaultLookup = async ({ handle }) => ({ data: handle === HANDLE ? UPSTREAM_ID : null });
+// Stands in for the session check and the workspace lookup, which are covered
+// in src/middleware/auth_tests.js and src/middleware/workspace_tests.js. Only
+// SESSION_COOKIE may reach BROWSER_ID.
+const SESSION_COOKIE = 'session=test-session';
+const defaultAuthorizeSession = async ({ cookie, publicId }) => {
+  if (cookie !== SESSION_COOKIE) return { error: 'UNAUTHORIZED' };
+  return { data: publicId === BROWSER_ID ? UPSTREAM_ID : null };
+};
 
 // Stands in for the VM existence check. Injected so relay tests stay
 // socket-only; the check is covered in src/vms_tests.js.
@@ -128,14 +122,14 @@ const defaultAuthorizeApi = async ({ authorization, publicId }) => {
   return { data: publicId === API_BROWSER_ID ? UPSTREAM_ID : null };
 };
 
-// Records every lookup the relay attempts, so a test can assert that a handle
-// failing the local MAC check never reaches the database at all.
-const recordingLookup = (respond = defaultLookup) => {
-  const lookups = [];
+// Records every session check the relay attempts, so a test can assert that a
+// foreign origin never reaches the database at all.
+const recordingAuthorizeSession = (respond = defaultAuthorizeSession) => {
+  const checks = [];
   return {
-    lookups,
-    browserIdForHandle: async (params) => {
-      lookups.push(params.handle);
+    checks,
+    authorizeSessionBrowser: async (params) => {
+      checks.push(params.publicId);
       return respond(params);
     }
   };
@@ -145,20 +139,20 @@ const recordingLookup = (respond = defaultLookup) => {
 // it points at the stub's ephemeral port rather than at a VM.
 const startRelay = ({
   cdpUrlFor,
-  browserIdForHandle = defaultLookup,
   browserExists = defaultBrowserExists,
   authorizeApiBrowser = defaultAuthorizeApi,
-  apiSessionCheckInterval
+  authorizeSessionBrowser = defaultAuthorizeSession,
+  sessionCheckInterval
 }) =>
   new Promise((resolve) => {
     const server = http.createServer((_req, res) => res.writeHead(426).end());
     const relay = mountCdpRelay({
       server,
       cdpUrlFor,
-      browserIdForHandle,
       browserExists,
       authorizeApiBrowser,
-      apiSessionCheckInterval
+      authorizeSessionBrowser,
+      sessionCheckInterval
     });
     server.listen(0, '127.0.0.1', () =>
       resolve({
@@ -176,11 +170,18 @@ const upstreamUrlFor =
   ({ browserId }) =>
     `ws://127.0.0.1:${port}/api/v1/browsers/${browserId}/cdp`;
 
+// What the app's own page sends: its origin and the session cookie.
+const pageHeaders = (port) => ({ origin: `http://127.0.0.1:${port}`, cookie: SESSION_COOKIE });
+
 // Resolves with the open socket, or rejects with the HTTP status the relay
-// answered the upgrade with.
+// answered the upgrade with. Sent as if from the app's own page.
 const connect = (port, path) =>
   new Promise((resolve, reject) => {
-    const socket = new WebSocket(`ws://127.0.0.1:${port}${path}`, { perMessageDeflate: false, maxPayload: 0 });
+    const socket = new WebSocket(`ws://127.0.0.1:${port}${path}`, {
+      perMessageDeflate: false,
+      maxPayload: 0,
+      headers: pageHeaders(port)
+    });
     socket.once('open', () => resolve(socket));
     socket.once('unexpected-response', (_req, res) => {
       res.resume();
@@ -189,7 +190,8 @@ const connect = (port, path) =>
     socket.once('error', reject);
   });
 
-// Like connect, with headers, so a test can send an API key.
+// Like connect, with only the given headers, so a test can send an API key, or
+// a foreign origin.
 const connectWithHeaders = (port, path, headers) =>
   new Promise((resolve, reject) => {
     const socket = new WebSocket(`ws://127.0.0.1:${port}${path}`, { perMessageDeflate: false, maxPayload: 0, headers });
@@ -211,7 +213,7 @@ const nextClose = (socket) =>
 // down; a socket left open would keep the test process alive.
 const withRelay = async (
   run,
-  { onUpstreamConnection, browserIdForHandle, browserExists, authorizeApiBrowser } = {}
+  { onUpstreamConnection, browserExists, authorizeApiBrowser, authorizeSessionBrowser } = {}
 ) => {
   const upstream = await startUpstream(onUpstreamConnection);
   const opened = [];
@@ -223,9 +225,9 @@ const withRelay = async (
   try {
     relay = await startRelay({
       cdpUrlFor: upstreamUrlFor(upstream.port),
-      browserIdForHandle,
       browserExists,
-      authorizeApiBrowser
+      authorizeApiBrowser,
+      authorizeSessionBrowser
     });
     await run({
       upstream,
@@ -255,8 +257,8 @@ const upstreamSocket = () => {
 };
 
 describe('mountCdpRelay', () => {
-  // Handle resolved to upstream id; id confirmed; then upstream dialed.
-  test('resolves the handle, verifies the browser exists, and dials the upstream id it names', async () => {
+  // Session checked and id resolved; existence confirmed; then upstream dialed.
+  test('checks the session, verifies the browser exists, and dials the upstream id', async () => {
     const checked = [];
     await withRelay(
       async ({ upstream, connect }) => {
@@ -273,13 +275,13 @@ describe('mountCdpRelay', () => {
     );
   });
 
-  // Handle resolves to stopped browser; probe turns opaque close into 410.
-  test('answers 410 and does not dial when the browser no longer exists', async () => {
+  // The probe turns an opaque close for a stopped browser into a status line.
+  test('answers 404 and does not dial when the browser no longer exists', async () => {
     const checked = [];
     await withRelay(
       async ({ upstream, relay }) => {
         await assert.rejects(connect(relay.port, CDP_PATH), (error) => {
-          assert.equal(error.statusCode, 410);
+          assert.equal(error.statusCode, 404);
           return true;
         });
         assert.deepEqual(checked, [UPSTREAM_ID]);
@@ -307,54 +309,62 @@ describe('mountCdpRelay', () => {
     );
   });
 
-  // Whole point of handle: short upstream id alone cannot reach a browser.
-  test('refuses a bare upstream browser id in place of a handle', async () => {
+  // The internal id is not a public id, and a browser elsewhere is out of reach.
+  test('answers 404 for a browser the session cannot reach', async () => {
     await withRelay(async ({ upstream, relay }) => {
-      for (const segment of [UPSTREAM_ID, 'foobar', 'B7k2m']) {
+      for (const segment of [UPSTREAM_ID, 'Bother2', '..%2f..%2fetc', 'x'.repeat(400)]) {
         await assert.rejects(
           connect(relay.port, `/cdp/${segment}`),
           (error) => {
-            assert.equal(error.statusCode, 400, `for ${segment}`);
+            assert.equal(error.statusCode, 404, `for ${segment}`);
             return true;
           },
           `for ${segment}`
         );
       }
-      assert.deepEqual(upstream.dialed, [], 'nothing without a valid handle may reach the upstream');
-    });
-  });
-
-  // Valid MAC = this app issued it; missing mapping = revoked; answer 410.
-  test('answers 410 for a well-formed handle that no longer resolves', async () => {
-    await withRelay(async ({ upstream, relay }) => {
-      const stranger = generateBrowserHandle();
-      await assert.rejects(connect(relay.port, `/cdp/${stranger}`), (error) => {
-        assert.equal(error.statusCode, 410);
-        return true;
-      });
       assert.deepEqual(upstream.dialed, []);
     });
   });
 
-  // MAC exists to reject junk without a database read; proving skip is the point.
-  test('does not look anything up when the MAC check fails', async () => {
-    const recorder = recordingLookup();
+  test('answers 401, and dials nothing, without a valid session cookie', async () => {
+    await withRelay(async ({ upstream, relay }) => {
+      const origin = `http://127.0.0.1:${relay.port}`;
+      for (const headers of [{ origin }, { origin, cookie: 'session=wrong' }]) {
+        await assert.rejects(connectWithHeaders(relay.port, CDP_PATH, headers), (error) => {
+          assert.equal(error.statusCode, 401);
+          return true;
+        });
+      }
+      assert.deepEqual(upstream.dialed, []);
+    });
+  });
+
+  // Browsers send the cookie with a websocket from any site, so another site
+  // must not be able to ride on it.
+  test('answers 403, and checks nothing, for a missing or foreign origin', async () => {
+    const recorder = recordingAuthorizeSession();
     await withRelay(
-      async ({ relay }) => {
-        for (const segment of ['foobar', UPSTREAM_ID, `${HANDLE.slice(0, -1)}${HANDLE.at(-1) === 'a' ? 'b' : 'a'}`]) {
-          await assert.rejects(connect(relay.port, `/cdp/${segment}`), (error) => {
-            assert.equal(error.statusCode, 400, `for ${segment}`);
-            return true;
-          });
+      async ({ upstream, relay }) => {
+        for (const origin of [undefined, 'https://evil.example', `http://127.0.0.1:${relay.port + 1}`, 'null']) {
+          const headers = origin ? { origin, cookie: SESSION_COOKIE } : { cookie: SESSION_COOKIE };
+          await assert.rejects(
+            connectWithHeaders(relay.port, CDP_PATH, headers),
+            (error) => {
+              assert.equal(error.statusCode, 403, `for ${origin}`);
+              return true;
+            },
+            `for ${origin}`
+          );
         }
-        assert.deepEqual(recorder.lookups, [], 'no handle should have reached the lookup');
+        assert.deepEqual(recorder.checks, [], 'no session check for a foreign origin');
+        assert.deepEqual(upstream.dialed, []);
       },
-      { browserIdForHandle: recorder.browserIdForHandle }
+      { authorizeSessionBrowser: recorder.authorizeSessionBrowser }
     );
   });
 
-  // Resolve is first await; client can leave mid-lookup; catch early to avoid ghost dials.
-  test('does not dial or crash when the client disappears during the handle lookup', async () => {
+  // The session check is the first await; the client can leave during it.
+  test('does not dial or crash when the client disappears during the session check', async () => {
     let lookupStarted = false;
     let release;
     const gate = new Promise((resolve) => {
@@ -362,9 +372,9 @@ describe('mountCdpRelay', () => {
     });
     await withRelay(
       async ({ upstream, relay }) => {
-        const socket = new WebSocket(`ws://127.0.0.1:${relay.port}${CDP_PATH}`);
+        const socket = new WebSocket(`ws://127.0.0.1:${relay.port}${CDP_PATH}`, { headers: pageHeaders(relay.port) });
         socket.on('error', () => {});
-        assert.ok(await waitUntil(() => lookupStarted), 'the lookup should have started');
+        assert.ok(await waitUntil(() => lookupStarted), 'the session check should have started');
         socket.terminate();
         await settle(50);
         release();
@@ -377,7 +387,7 @@ describe('mountCdpRelay', () => {
         });
       },
       {
-        browserIdForHandle: async () => {
+        authorizeSessionBrowser: async () => {
           lookupStarted = true;
           await gate;
           return { data: UPSTREAM_ID };
@@ -386,7 +396,7 @@ describe('mountCdpRelay', () => {
     );
   });
 
-  test('answers 503 when the handle lookup itself fails', async () => {
+  test('answers 503 when the session check itself fails', async () => {
     await withRelay(
       async ({ upstream, relay }) => {
         await assert.rejects(connect(relay.port, CDP_PATH), (error) => {
@@ -395,19 +405,8 @@ describe('mountCdpRelay', () => {
         });
         assert.deepEqual(upstream.dialed, []);
       },
-      { browserIdForHandle: async () => ({ error: 'NETWORK' }) }
+      { authorizeSessionBrowser: async () => ({ error: 'NETWORK' }) }
     );
-  });
-
-  test('refuses a handle whose MAC has been tampered with', async () => {
-    await withRelay(async ({ upstream, relay }) => {
-      const tampered = `${HANDLE.slice(0, -1)}${HANDLE.at(-1) === 'a' ? 'b' : 'a'}`;
-      await assert.rejects(connect(relay.port, `/cdp/${tampered}`), (error) => {
-        assert.equal(error.statusCode, 400);
-        return true;
-      });
-      assert.deepEqual(upstream.dialed, []);
-    });
   });
 
   test('relays a text message from the client to the browser unchanged', async () => {
@@ -623,22 +622,6 @@ describe('mountCdpRelay', () => {
     }
   });
 
-  test('answers 400 for a handle that is malformed', async () => {
-    await withRelay(async ({ upstream, relay }) => {
-      for (const handle of ['..%2f..%2fetc', 'foo%20bar', 'x'.repeat(400), 'foo%3Fx%3D1', HANDLE.toUpperCase()]) {
-        await assert.rejects(
-          connect(relay.port, `/cdp/${handle}`),
-          (error) => {
-            assert.equal(error.statusCode, 400, `for ${handle}`);
-            return true;
-          },
-          `for ${handle}`
-        );
-      }
-      assert.deepEqual(upstream.dialed, [], 'a malformed handle must never reach the upstream');
-    });
-  });
-
   test('answers 503 when no upstream URL can be built', async () => {
     const relay = await startRelay({ cdpUrlFor: () => null });
     try {
@@ -651,8 +634,8 @@ describe('mountCdpRelay', () => {
     }
   });
 
-  // Low-cardinality body with identifier as attribute; handle (a credential) never logged.
-  test('logs the resolved browser id as an attribute, and never the handle', async () => {
+  // Low-cardinality body with identifier as attribute; the cookie (a credential) never logged.
+  test('logs the resolved browser id as an attribute, and never the cookie', async () => {
     const browser = upstreamSocket();
     const calls = [];
     const original = consola.log;
@@ -680,7 +663,7 @@ describe('mountCdpRelay', () => {
     for (const [message, attributes] of calls) {
       assert.ok(!message.includes(UPSTREAM_ID), `the id must not be in the message body: ${message}`);
       const serialized = `${message} ${JSON.stringify(attributes)}`;
-      assert.ok(!serialized.includes(HANDLE), `the handle is a credential and must never be logged: ${serialized}`);
+      assert.ok(!serialized.includes(SESSION_COOKIE), `the cookie must never be logged: ${serialized}`);
     }
   });
 
@@ -706,7 +689,7 @@ describe('mountCdpRelay', () => {
 
   test('answers 404 for a path that is not the CDP endpoint', async () => {
     await withRelay(async ({ relay }) => {
-      await assert.rejects(connect(relay.port, `/browsers/${HANDLE}`), (error) => {
+      await assert.rejects(connect(relay.port, `/browsers/${BROWSER_ID}`), (error) => {
         assert.equal(error.statusCode, 404);
         return true;
       });
@@ -727,9 +710,9 @@ describe('apiCdpBrowserId', () => {
   });
 });
 
-// An open session checks its key again, so deleting a key, its expiry, or its
-// creator leaving the workspace ends what the key already opened.
-describe('mountCdpRelay closing API sessions whose key stopped working', () => {
+// An open session checks its credential again, so deleting a key, its expiry,
+// signing out, or leaving the workspace ends what the credential already opened.
+describe('mountCdpRelay closing sessions whose credential stopped working', () => {
   const API_PATH = '/api/v1/browsers/Bapi234/cdp';
   const AUTH = { authorization: `Bearer ${API_KEY}` };
 
@@ -748,14 +731,14 @@ describe('mountCdpRelay closing API sessions whose key stopped working', () => {
   };
 
   // A relay with a stub upstream, and an API client already connected through it.
-  const withApiSession = async (run, { apiSessionCheckInterval } = {}) => {
+  const withApiSession = async (run, { sessionCheckInterval } = {}) => {
     const browser = upstreamSocket();
     const upstream = await startUpstream(browser.onUpstreamConnection);
     const auth = switchableAuthorize();
     const relay = await startRelay({
       cdpUrlFor: upstreamUrlFor(upstream.port),
       authorizeApiBrowser: auth.authorizeApiBrowser,
-      apiSessionCheckInterval
+      sessionCheckInterval
     });
     const client = await connectWithHeaders(relay.port, API_PATH, AUTH);
     try {
@@ -811,22 +794,25 @@ describe('mountCdpRelay closing API sessions whose key stopped working', () => {
         const { code } = await closed;
         assert.equal(code, REVOKED_CLOSE_CODE);
       },
-      { apiSessionCheckInterval: 20 }
+      { sessionCheckInterval: 20 }
     );
   });
 
-  test('leaves sessions opened with a browser handle alone', async () => {
-    const auth = switchableAuthorize();
-    auth.state.outcome = 'revoked';
+  test(`closes a cookie session with ${REVOKED_CLOSE_CODE} once its session no longer works`, async () => {
+    let signedOut = false;
     await withRelay(
       async ({ connect }) => {
         const client = await connect(CDP_PATH);
+        const closed = nextClose(client);
+        signedOut = true;
         recheckApiSessions();
-        await settle(50);
-        assert.equal(client.readyState, WebSocket.OPEN);
-        assert.equal(auth.state.checks, 0, 'a handle session has no key to check');
+        const { code } = await closed;
+        assert.equal(code, REVOKED_CLOSE_CODE);
       },
-      { authorizeApiBrowser: auth.authorizeApiBrowser }
+      {
+        authorizeSessionBrowser: async (params) =>
+          signedOut ? { error: 'UNAUTHORIZED' } : defaultAuthorizeSession(params)
+      }
     );
   });
 });

@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
+import { parse as parseCookieHeader } from 'hono/utils/cookie';
 import { config } from '../config.js';
 import { cookieName } from './cookies.js';
 import { sign, signatureMatches } from './signing.js';
@@ -116,6 +117,10 @@ const readSessionCookie = (token) => {
 
 const readSessionCookieFrom = (c) => readSessionCookie(getCookie(c, SESSION_COOKIE));
 
+// For the CDP relay, which sees a raw upgrade request and has no Hono context.
+const readSessionCookieHeader = (header) =>
+  readSessionCookie(parseCookieHeader(String(header ?? ''), SESSION_COOKIE)[SESSION_COOKIE]);
+
 const setSessionCookie = (c, session) => {
   setCookie(c, SESSION_COOKIE, createSessionCookie(session), {
     httpOnly: true,
@@ -222,6 +227,7 @@ export {
   createSessionCookie,
   readSessionCookie,
   readSessionCookieFrom,
+  readSessionCookieHeader,
   sessionRemainingSeconds,
   sessionNeedsTouch,
   setSessionCookie,

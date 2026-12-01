@@ -23,8 +23,8 @@ const canManageApiKey = (apiKey, workspace, user) => hasAdminRole(workspace.role
 // The same rule for CLI sessions, which also act for their creator.
 const canManageCliSession = canManageApiKey;
 
-const loadActiveWorkspace = async (c) => {
-  const user = c.get('user');
+// Also used by the CDP relay, which has no Hono context.
+const activeWorkspaceFor = async (user) => {
   // The session's choice, else the workspace every user has, so a session that
   // never switched still resolves to something.
   const workspaceId = user.activeWorkspaceId || user.personalWorkspaceId;
@@ -38,6 +38,8 @@ const loadActiveWorkspace = async (c) => {
   }
   return { id: workspaceId, role: collaborator.data.role, isPersonal: false, name: collaborator.data.workspaceName };
 };
+
+const loadActiveWorkspace = (c) => activeWorkspaceFor(c.get('user'));
 
 // All collaborator workspaces, personal first; a read error empties the menu.
 const loadWorkspaceSwitcherItems = async (c) => {
@@ -152,6 +154,7 @@ export {
   canTerminateBrowser,
   canManageApiKey,
   canManageCliSession,
+  activeWorkspaceFor,
   loadActiveWorkspace,
   loadWorkspaceSwitcherItems,
   requireWorkspaceRole,
