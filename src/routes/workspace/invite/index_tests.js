@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Hono } from 'hono';
+import { consola } from 'consola/basic';
 
 process.env.PGLITE_DATA_DIR = 'memory://';
 
@@ -88,7 +89,9 @@ test('POST /workspace/invite requires Admin or Owner', async () => {
   assert.equal(res.status, 403);
 });
 
-test('POST /workspace/invite creates a User invitation, issues a sign-in link, and redirects to the sent page', async () => {
+test('POST /workspace/invite creates a User invitation, issues an invite link, and redirects to the sent page', async (t) => {
+  // Without SMTP the email is logged with its subject instead of being sent.
+  const info = t.mock.method(consola, 'info', () => {});
   await makeCollaborator({ role: 'Owner' });
   const csrfId = 'a'.repeat(32);
   const res = await setupApp().request('/workspace/invite', {
@@ -112,6 +115,11 @@ test('POST /workspace/invite creates a User invitation, issues a sign-in link, a
   assert.equal(created.role, 'User');
   assert.equal(created.workspaceName, 'Acme Corp');
   assert.ok(latestSignInCode('new@example.com'), 'a sign-in link must be issued for the invited email');
+  const logged = info.mock.calls.map((call) => String(call.arguments[0]));
+  assert.ok(
+    logged.some((line) => line.includes('"user@example.com invited you to Acme Corp on Remote Browser"')),
+    'the invite email, not the sign-in email, must be sent'
+  );
 });
 
 test('POST /workspace/invite rejects a missing email', async () => {

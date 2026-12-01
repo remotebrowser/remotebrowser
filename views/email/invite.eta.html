@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Join <%= it.workspaceName %> on Remote Browser</title>
+  </head>
+  <body style="margin: 0; padding: 24px; background-color: #fcfcfc; color: #333; font-family: sans-serif">
+    <p style="margin: 0 0 16px">
+      <%= it.inviterEmail %> invited you to join the <strong><%= it.workspaceName %></strong> workspace on Remote
+      Browser.
+    </p>
+    <p style="margin: 0 0 16px">
+      <a
+        href="<%= it.link %>"
+        style="
+          display: inline-block;
+          background-color: #0088f6;
+          color: #fcfcfc;
+          padding: 0.375rem 0.75rem;
+          font-size: 1rem;
+          text-decoration: none;
+        "
+        >Join workspace</a
+      >
+    </p>
+    <p style="margin: 0 0 16px; font-size: 0.875rem">
+      This link expires in 5 minutes. Having trouble? <a href="<%= it.link %>">Use this link</a>.
+    </p>
+    <p style="margin: 0 0 16px; font-size: 0.875rem">
+      After that, sign in at <a href="<%= it.signinUrl %>"><%= it.signinUrl %></a> with this email address. The invite
+      will still be waiting for you.
+    </p>
+    <p style="margin: 0; color: #555; font-size: 0.875rem">Not expecting this? You can ignore it.</p>
+  </body>
+</html>

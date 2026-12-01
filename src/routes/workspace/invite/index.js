@@ -11,7 +11,7 @@ import {
   loadWorkspaceSwitcherItems
 } from '../../../middleware/workspace.js';
 import { createInvitation } from '../../../models/workspaces.js';
-import { sendSignInLink } from '../../../auth/magic.js';
+import { sendInviteLink } from '../../../auth/magic.js';
 import { formString } from '../../../form.js';
 import { isEmailAddress } from '../../../email.js';
 import { absoluteOrigin } from '../../../origin.js';
@@ -75,9 +75,13 @@ routes.post(
       'workspace.name': workspace.name,
       'collaborator.email': email
     });
-    const sent = await sendSignInLink(email, `${absoluteOrigin(c)}/continue`);
+    const sent = await sendInviteLink(email, {
+      origin: absoluteOrigin(c),
+      inviterEmail: user.email,
+      workspaceName: workspace.name
+    });
     if (sent.error) {
-      consola.error('sendSignInLink (invite) failed:', sent.error);
+      consola.error('sendInviteLink failed:', sent.error);
     }
     // Confirmation URL so a reload never re-sends; email is in the query string.
     return c.redirect(`/workspace/invite/sent?email=${encodeURIComponent(email)}`, 303);
