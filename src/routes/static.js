@@ -28,6 +28,7 @@ const playgroundWorkerPolicy = (c) =>
 export const routes = new Hono();
 
 routes.get('/style.css', serveFile('style.css', 'text/css'));
+routes.get('/refined.css', serveFile('refined.css', 'text/css'));
 routes.get('/fonts/figtree-variable.woff2', serveFile('fonts/figtree-variable.woff2', 'font/woff2'));
 routes.get('/robots.txt', serveFile('robots.txt'));
 routes.get('/favicon.ico', serveFile('favicon.ico', 'image/x-icon'));

@@ -15,7 +15,7 @@
     <% it.browsers.forEach(function(browser) { %>
     <tr>
       <td><a href="/browsers/<%= browser.publicId %>"><%= browser.browserName %></a></td>
-      <td><%= browser.status %></td>
+      <td><span class="browser-status" data-status="<%= browser.status %>"><%= browser.status %></span></td>
     </tr>
     <% }) %>
   </tbody>

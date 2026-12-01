@@ -1,0 +1,246 @@
+/* Refined look, loaded after style.css. It changes no markup except the status
+   label in browser tables, so the current look comes back by removing one
+   <link>. Kept apart while we compare; merge into style.css once agreed. */
+
+:root {
+  /* White text on #0088f6 is 3.5:1, below AA. This blue gives 4.9:1. */
+  --accent: #0070d0;
+  --accent-hover: #005bb0;
+  --link: light-dark(#0070d0, #6cb4ff);
+  /* #999 on --bg is 2.7:1, too faint for real content such as the CLI hint. */
+  --text-faint: light-dark(#707070, #8c8c8c);
+  --fill-disabled: light-dark(#ededed, #2a2a2a);
+  --on-disabled: light-dark(#707070, #8c8c8c);
+  --input-border: light-dark(#8f8f8f, #858585);
+  /* .danger hard-codes #b1271b, which is 2:1 on the dark --danger-bg. */
+  --danger-text: light-dark(#b1271b, #f28b82);
+  --danger-accent: light-dark(#d93025, #f28b82);
+  --radius: 6px;
+  --status-running: light-dark(#1e8e3e, #5bb974);
+  --status-starting: light-dark(#0070d0, #6cb4ff);
+  --status-suspended: light-dark(#b06000, #fdd663);
+  --status-error: light-dark(#d93025, #f28b82);
+  --status-stopped: light-dark(#707070, #8c8c8c);
+}
+
+html {
+  line-height: 1.5;
+}
+
+h1,
+h2,
+h3 {
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+}
+
+a {
+  color: var(--link);
+  text-underline-offset: 0.2em;
+}
+
+:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
+}
+
+/* Page chrome: quiet text, so the page content leads. */
+.topnav-brand {
+  font-weight: 600;
+}
+
+.topnav-account .link-button,
+.breadcrumbs a,
+.breadcrumb-switcher-trigger,
+.breadcrumb-switcher-toggle {
+  color: var(--text-muted);
+  text-decoration: none;
+}
+
+.breadcrumb-switcher-toggle {
+  font-size: 0.7em;
+}
+
+.topnav-account .link-button:hover,
+.breadcrumbs a:hover,
+.breadcrumb-switcher-trigger:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.breadcrumbs {
+  margin-bottom: 2rem;
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+footer {
+  border-top: 1px solid var(--border);
+}
+
+/* Controls: one size and one radius for buttons, inputs and selects. */
+.btn-primary,
+.btn-secondary,
+.btn-danger {
+  padding: 0.5rem 1rem;
+  font-weight: 500;
+  line-height: 1.25;
+  border-radius: var(--radius);
+}
+
+.btn-secondary {
+  padding: calc(0.5rem - 1px) calc(1rem - 1px);
+}
+
+.btn-primary {
+  background-color: var(--accent);
+}
+
+.btn-primary:hover {
+  background-color: var(--accent-hover);
+}
+
+.btn-primary[aria-disabled='true'],
+.btn-primary[disabled],
+button.signin-submit[disabled] {
+  color: var(--on-disabled);
+  background-color: var(--fill-disabled);
+}
+
+input:where([type='text'], [type='email'], [type='url'], [type='password'], [type='search'], [type='number']),
+textarea {
+  padding: 0.5rem 0.75rem;
+  color: var(--text);
+  background-color: var(--surface);
+  border: 1px solid var(--input-border);
+  border-radius: var(--radius);
+}
+
+input:where([type='text'], [type='email'], [type='url'], [type='password']):disabled {
+  color: var(--text-faint);
+  background-color: var(--fill-soft);
+  border-color: var(--border);
+}
+
+.signin-form input,
+.signin-form button,
+.status-filter select,
+.view-toggle {
+  border-radius: var(--radius);
+}
+
+.signin-form input {
+  border-color: var(--input-border);
+}
+
+input[type='checkbox'],
+input[type='radio'],
+.field-slider input[type='range'] {
+  accent-color: var(--accent);
+}
+
+/* Labels sit above their fields at every width, which reads calmer than a
+   right-aligned label column. Same rules style.css uses on phones. */
+.page-form {
+  grid-template-columns: 1fr;
+  gap: 0.5rem;
+}
+
+.page-form label,
+.page-form .field-label {
+  text-align: left;
+}
+
+/* Field names only; radio and checkbox choices stay regular weight. */
+.page-form > label:not(.checkbox-label),
+.page-form > .field-label {
+  font-weight: 500;
+}
+
+.page-form input + label,
+.page-form input + .field-label,
+.page-form .field-radios + label,
+.page-form .field-radios + .field-label {
+  margin-top: 0.75rem;
+}
+
+.page-form .field-checkbox,
+.page-form .field-checkbox-input,
+.page-form .form-actions,
+.page-form button {
+  grid-column: 1;
+  margin-top: 0.5rem;
+}
+
+.page-form .field-break {
+  height: 1rem;
+}
+
+.page-form .field-break + * {
+  margin-top: 0;
+}
+
+/* Alerts: a tinted block with an accent bar, not a boxed border. */
+.danger {
+  color: var(--danger-text);
+  border: none;
+  border-left: 3px solid var(--danger-accent);
+}
+
+/* Browser tables: quiet headers, names as text, and one status pattern. */
+.roster-table th {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.roster-table th,
+.roster-table td {
+  padding: 0.625rem 0.75rem;
+}
+
+.roster-table a {
+  font-weight: 500;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.roster-table a:hover {
+  text-decoration: underline;
+}
+
+/* The dot repeats the word, so color is never the only cue. */
+.browser-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5em;
+}
+
+.browser-status::before {
+  content: '';
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background-color: var(--status-color, var(--status-stopped));
+}
+
+.browser-status[data-status='running'] {
+  --status-color: var(--status-running);
+}
+
+.browser-status[data-status='starting'] {
+  --status-color: var(--status-starting);
+}
+
+.browser-status[data-status='suspended'] {
+  --status-color: var(--status-suspended);
+}
+
+.browser-status[data-status='error'] {
+  --status-color: var(--status-error);
+}
+
+.browser-status[data-status='terminated'] {
+  color: var(--text-muted);
+}
