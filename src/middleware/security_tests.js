@@ -64,6 +64,17 @@ test('bodyLimit allows a body at the 16 KB boundary', async () => {
   assert.equal(res.status, 200);
 });
 
+test('bodyLimit does not read the body of a GET', async () => {
+  const app = setupApp();
+  class BodylessRequest extends Request {
+    get body() {
+      throw new Error('the body of a GET was read');
+    }
+  }
+  const res = await app.request(new BodylessRequest('http://localhost/health'));
+  assert.equal(res.status, 200);
+});
+
 test('Permissions-Policy denies sensitive browser features', async () => {
   const app = setupApp();
   const res = await app.request('/health');
