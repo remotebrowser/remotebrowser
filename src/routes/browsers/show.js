@@ -13,7 +13,7 @@ import { getBrowserInstanceByPublicId } from '../../models/browsers.js';
 import { absoluteOrigin } from '../../origin.js';
 import { listBrowserPages } from '../../cdp.js';
 import { listSuspendedPreviews } from '../../vms.js';
-import { INSTRUCTION_PREAMBLE, fullInstructionSource, playwrightJavascriptDisplaySource } from './code-sample.js';
+import { codingInstruction } from './instruction.js';
 import { isLlmWorking } from '../../llm/harness.js';
 import { BROWSER_APPS, OSES } from '../../vm/index.js';
 
@@ -154,10 +154,7 @@ const renderBrowser = async (c, { error = null } = {}) => {
   const handle = isRunning ? browser.browserHandle : null;
   const cdpUrl = handle ? cdpUrlFor(c, handle) : null;
   const isConnectable = Boolean(cdpUrl);
-  // No masked URL reaches the visible blocks: the code sample masks the whole
-  // CDP URL on screen (see code-sample.js), so only fullInstruction - the Copy
-  // payload - carries the real one.
-  const fullInstruction = cdpUrl ? fullInstructionSource(cdpUrl, handle) : null;
+  const instruction = isConnectable ? codingInstruction(absoluteOrigin(c), browser.publicId) : null;
   const pages = await listPreviewPages(browser);
   // Read once, so the preamble and the examples agree.
   const naturalLanguage = isLlmWorking();
@@ -170,12 +167,8 @@ const renderBrowser = async (c, { error = null } = {}) => {
     // Gates the code sample and the preview column; the URL itself never
     // reaches the view.
     isConnectable,
-    // Full value for clipboard copy (data-copy-value)
-    fullInstruction,
-    // Prose preamble the page lays out as a flowing paragraph; the fenced code
-    // itself is playwrightJavascriptExample below.
-    instructionPreamble: isConnectable ? INSTRUCTION_PREAMBLE : null,
-    // Only the playground's worker reads it; the Copy payload above has it too.
+    instruction,
+    // Only the playground's worker reads it.
     cdpUrl,
     naturalLanguage,
     templates: PLAYGROUND_TEMPLATES.map(({ key, label, text, code }) => ({
@@ -197,8 +190,7 @@ const renderBrowser = async (c, { error = null } = {}) => {
     screenshotCacheBust: Math.floor(Date.now() / 1000),
     // Only htmx asks with this header, so JavaScript is on and the previews
     // can stream; the first load keeps static screenshots for no-JS visitors.
-    live: c.req.header('HX-Request') === 'true',
-    playwrightJavascriptExample: isConnectable ? playwrightJavascriptDisplaySource() : null
+    live: c.req.header('HX-Request') === 'true'
   });
 };
 

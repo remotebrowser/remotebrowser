@@ -113,7 +113,7 @@ test("clicking a code sample's Copy button copies its plain-text source to the c
   await signIn(page, COPY_BUTTON_OWNER_EMAIL);
   await expect(page).toHaveURL('/');
 
-  await launchBrowser(page, 'e2e-copy-otter');
+  const browserInstanceId = await launchBrowser(page, 'e2e-copy-otter');
 
   // Provisioning finishes once the VM has started. The panel is always present; wait
   // for the instruction block it swaps in once browser_handle lands, which the
@@ -122,7 +122,7 @@ test("clicking a code sample's Copy button copies its plain-text source to the c
   await expect(page.locator('#browser-connection-info .instruction-block')).toBeVisible({ timeout: BOOT_TIMEOUT });
 
   const copyButtons = page.locator('.code-copy-button');
-  const codeBlocks = page.locator('#browser-connection-info #instruction-block-playwright-js code');
+  const codeBlocks = page.locator('#browser-connection-info #instruction-block-cli code');
   await expect(copyButtons).toHaveCount(1);
   // Rendered with the hidden class (views/browsers/show.eta.html) and
   // revealed by code-copy.eta.html once script has run - this is what
@@ -132,7 +132,7 @@ test("clicking a code sample's Copy button copies its plain-text source to the c
 
   // The instruction starts collapsed; the toggle opens and closes it.
   const toggle = page.locator('.instruction-toggle');
-  const instruction = page.locator('#instruction-block-playwright-js');
+  const instruction = page.locator('#instruction-block-cli');
   await expect(instruction).toBeHidden();
   await toggle.click();
   await expect(instruction).toBeVisible();
@@ -147,33 +147,18 @@ test("clicking a code sample's Copy button copies its plain-text source to the c
   await expect(instruction).toBeVisible();
   await expect(toggle).toHaveText('Hide instructions');
 
-  // The displayed code hides the whole CDP URL, so the visible text differs
-  // from what Copy should put on the clipboard. The full JS source, with the
-  // real URL and handle, lives in the block's data-copy-value instead.
+  // The instruction holds no secret: the page shows it in full, and Copy
+  // puts exactly that on the clipboard.
   const expectedText = await codeBlocks.first().evaluate((el) => el.closest('.instruction-block').dataset.copyValue);
-  const handle = expectedText.match(/const handle = '([^']+)'/)[1];
-  expect(handle).toMatch(/^H\w+$/);
-
-  expect(expectedText).toContain(handle);
-  expect(await codeBlocks.first().textContent()).not.toContain(handle);
-  // The copy payload is the whole instruction: the prose preamble and the
-  // fenced code, joined - not just the <pre> on screen.
-  expect(expectedText).toContain('Use the reference code below');
-  expect(expectedText).toContain('```js');
+  expect(expectedText).toContain('Act as my Remote Browser operator');
+  expect(expectedText).toContain('remotebrowser login http');
+  expect(expectedText).toContain(`remotebrowser connect ${browserInstanceId}`);
+  expect(expectedText).not.toContain('/cdp/');
+  expect(await codeBlocks.first().textContent()).toBe(expectedText);
   await copyButtons.first().click();
   // Confirms the button's own feedback, not just the clipboard side effect.
   await expect(copyButtons.first()).toHaveText('Copied!');
-  const clipboardText = await pasteClipboardText(page);
-  // The full handle must reach the clipboard, not the masked display text.
-  expect(clipboardText).toBe(expectedText);
-  expect(clipboardText).toContain(handle);
-  // The display masks the CDP URL, so the clipboard must carry the real one.
-  expect(clipboardText).toContain('/cdp/');
-
-  // The whole CDP URL is masked on screen; only the copied source has it.
-  const displayedText = await codeBlocks.first().textContent();
-  expect(displayedText).toMatch(/connectOverCDP\(\*+\)/);
-  expect(displayedText).not.toContain('/cdp/');
+  expect(await pasteClipboardText(page)).toBe(expectedText);
 });
 
 // The page polls the status line every 3s; the instruction block is swapped
@@ -190,7 +175,7 @@ test("the instruction block survives the page's 3s poll instead of being recreat
 
   const browserInstanceId = await launchBrowser(page, 'e2e-instruction-identity-otter');
 
-  const instruction = page.locator('#instruction-block-playwright-js');
+  const instruction = page.locator('#instruction-block-cli');
   await expect(instruction).toBeAttached({ timeout: BOOT_TIMEOUT });
   await instruction.evaluate((el) => {
     el.dataset.e2eIdentity = 'original';
@@ -238,7 +223,7 @@ test('the Copy button stays hidden without JavaScript, even once the browser is 
     }
     // With no toggle to open it, the instruction stays visible.
     await expect(page.locator('.instruction-toggle')).toBeHidden();
-    await expect(page.locator('#instruction-block-playwright-js')).toBeVisible();
+    await expect(page.locator('#instruction-block-cli')).toBeVisible();
   } finally {
     await context.close();
   }

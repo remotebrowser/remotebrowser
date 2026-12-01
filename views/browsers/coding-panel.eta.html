@@ -1,11 +1,11 @@
 <% /* The instruction is long, so it starts collapsed. Without JavaScript the toggle stays hidden and the instruction
 stays open, so the page still works. With "disabled", a copy for a browser that cannot run now, which show.eta.html dims
-and makes inert: it has no instruction, which would carry the private CDP URL. It has its own id, as htmx keeps the
-classes of an element with the same id until it settles, which would flash the instruction open. */ %>
+and makes inert: it has no instruction. It has its own id, as htmx keeps the classes of an element with the same id
+until it settles, which would flash the instruction open. */ %>
 <section
   id="<%= it.disabled ? 'coding-panel-disabled' : 'coding-panel' %>"
   class="browser-panel<%= it.disabled ? '' : ' instruction-block' %>"
-  data-copy-value="<%= it.disabled ? '' : it.fullInstruction %>"
+  data-copy-value="<%= it.disabled ? '' : it.instruction %>"
 >
   <p>
     To use this browser from
@@ -28,15 +28,8 @@ classes of an element with the same id until it settles, which would flash the i
   </p>
   <% if (!it.disabled) { %>
   <div id="instruction-content" class="instruction-content">
-    <p>
-      🔒 Note that the instruction includes a private CDP URL. Anyone can control the browser with that CDP URL, so
-      <strong>do not</strong> share this instruction.
-    </p>
     <div class="instruction-box">
-      <p class="instruction-preamble"><%= it.instructionPreamble %></p>
-      <pre id="instruction-block-playwright-js"><span class="visually-hidden">```js
-</span><code><%= it.playwrightJavascriptExample %></code><span class="visually-hidden">
-```</span></pre>
+      <pre id="instruction-block-cli"><code><%= it.instruction %></code></pre>
     </div>
   </div>
   <% } %>

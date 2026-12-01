@@ -215,23 +215,19 @@ test("GET /browsers/:browserId renders the status in the visitor's own workspace
   assert.match(body, /<div id="browser-connection-info">\s*<section id="playground-panel"/);
   assert.doesNotMatch(body, /Browser handle/);
   assert.doesNotMatch(body, /hljs/);
-  // The whole CDP URL is masked on screen; the real one only reaches the
-  // data-copy-value attribute that the Copy button reads.
-  assert.match(body, /connectOverCDP\(\*+\)/);
-  assert.doesNotMatch(body, new RegExp(`<code>[\\s\\S]*/cdp/${handle}`));
-  // The code sample gets its own Copy button, hidden until JS enables it.
-  // The instruction is a prose preamble and a <pre> inside one box so the two
-  // share a single seamless panel. The full source the Copy button reads lives
-  // on the wrapper. The fences around the sample are visually hidden but stay
-  // in the DOM, so the sample still copies as a fenced block.
+  // The instruction holds no secret, so it is shown in full and copied as is.
+  // It points the CLI at this server, not at this browser's CDP URL.
+  assert.doesNotMatch(body, /private CDP URL/);
   assert.match(
     body,
     new RegExp(
-      '<section\\s+id="coding-panel"\\s+class="browser-panel instruction-block"\\s+data-copy-value="Use the reference code below[^"]*' +
-        `${handle}[^"]*"\\s*>[\\s\\S]*?<div class="instruction-box">\\s*<p class="instruction-preamble">Use the reference code below[\\s\\S]*?</p>\\s*<pre id="instruction-block-playwright-js"><span class="visually-hidden">` +
-        '```js\\s*</span><code>const \\{ chromium \\} = require\\(&#39;playwright&#39;\\);'
+      '<section\\s+id="coding-panel"\\s+class="browser-panel instruction-block"\\s+data-copy-value="Act as my Remote Browser operator[^"]*' +
+        `remotebrowser login http://localhost[^"]*remotebrowser connect ${browserPublicId}[^"]*"\\s*>` +
+        '[\\s\\S]*?<div class="instruction-box">\\s*' +
+        '<pre id="instruction-block-cli"><code>Act as my Remote Browser operator'
     )
   );
+  assert.ok(!body.slice(body.indexOf('id="coding-panel"')).includes(handle), 'only the playground gets the handle');
   // The instruction starts collapsed behind a toggle in the box's bottom left,
   // with Copy in the bottom right; both stay hidden until JS enables them.
   assert.match(
