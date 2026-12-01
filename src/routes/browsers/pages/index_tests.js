@@ -177,8 +177,14 @@ test('GET /browsers/:browserId/pages lists every open page, each linking to its 
       `<img\\s+class="browser-screenshot"\\s+id="screenshot-page2"\\s+src="/browsers/${browserPublicId}/pages/page2/view\\?t=\\d+"\\s+alt="Title for page2"`
     )
   );
-  assert.match(body, new RegExp(`<a href="/browsers/${browserPublicId}/pages/page1">Title for page1</a>`));
-  assert.match(body, new RegExp(`<a href="/browsers/${browserPublicId}/pages/page2">Title for page2</a>`));
+  assert.match(
+    body,
+    new RegExp(`<a href="/browsers/${browserPublicId}/pages/page1" id="page-link-page1"\\s*>Title for page1</a\\s*>`)
+  );
+  assert.match(
+    body,
+    new RegExp(`<a href="/browsers/${browserPublicId}/pages/page2" id="page-link-page2"\\s*>Title for page2</a\\s*>`)
+  );
   // The caption shows the domain only - no protocol, no path.
   assert.match(body, /class="page-card-url">example\.com</);
   assert.doesNotMatch(body, /class="page-card-url">https:\/\/example\.com\/page1</);
@@ -227,7 +233,10 @@ test('GET /browsers/:browserId/pages truncates a long title and shows only the U
   assert.equal(res.status, 200);
   const body = await res.text();
   // First 15 characters plus a trailing ellipsis - 16 characters total.
-  assert.match(body, new RegExp(`<a href="/browsers/${browserPublicId}/pages/page1">This Title Is M…</a>`));
+  assert.match(
+    body,
+    new RegExp(`<a href="/browsers/${browserPublicId}/pages/page1" id="page-link-page1"\\s*>This Title Is M…</a\\s*>`)
+  );
   assert.doesNotMatch(body, /This Title Is Much Longer/);
   assert.match(body, /class="page-card-url">sub\.example\.com</);
   assert.doesNotMatch(body, /class="page-card-url">https:\/\/sub\.example\.com/);
@@ -273,4 +282,26 @@ test('GET /browsers/:browserId/pages redirects to / and clears a stale active wo
   const res = await app.request('/browsers/999999/pages', { headers: { cookie: sessionCookie(3333) } });
   assert.equal(res.status, 303);
   assert.equal(res.headers.get('location'), '/');
+});
+
+const assertFocusablesKeepIds = (region) => {
+  const tags = region.match(/<(a|button|select|textarea|input)\b[^>]*>/g) ?? [];
+  assert.ok(tags.length > 0, 'the polled region has focusable elements');
+  assert.deepEqual(
+    tags.filter((tag) => !/\sid="/.test(tag) && !/type="hidden"/.test(tag)),
+    []
+  );
+  const ids = [...region.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(new Set(ids).size, ids.length, 'ids are unique');
+};
+
+test('GET /browsers/:browserId/pages gives every page link in the polled <main> a stable id, so focus survives the poll', async () => {
+  const workspaceId = await makeUser();
+  const browserPublicId = await makeReadyBrowser(workspaceId, DEFAULT_BROWSER_ID);
+  const body = await (
+    await setupApp().request(`/browsers/${browserPublicId}/pages`, { headers: { cookie: sessionCookie() } })
+  ).text();
+  assert.match(body, new RegExp(`<a href="/browsers/${browserPublicId}/pages/page1" id="page-link-page1"\\s*>`));
+  assert.match(body, /id="page-link-page2"/);
+  assertFocusablesKeepIds(body.match(/<main[\s\S]*<\/main>/)[0]);
 });

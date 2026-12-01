@@ -1,14 +1,15 @@
 <% layout('/layout', { title: 'Remote Browser - ' + it.workspace.name }) %> <%~ include('/partials/topnav', it) %> <%~
 include('/partials/breadcrumbs', it) %>
 <script src="/htmx.min.js"></script>
+<% /* Every link here needs a stable id: htmx puts focus back after the swap only on an element with the same id. */ %>
 <main hx-get="/" hx-trigger="every 3s" hx-select="main" hx-swap="outerHTML">
   <article>
     <h2>Browser</h2>
     <%~ include('/partials/browser-instances-table', it) %>
     <div class="browser-table-actions">
-      <a href="/browsers/launch" class="btn-primary">Launch a browser</a>
+      <a href="/browsers/launch" class="btn-primary" id="launch-browser-link">Launch a browser</a>
       <% if (it.hasAnyBrowsers) { %>
-      <a href="/browsers">Show all browsers</a>
+      <a href="/browsers" id="all-browsers-link">Show all browsers</a>
       <% } %>
     </div>
 
@@ -18,26 +19,29 @@ include('/partials/breadcrumbs', it) %>
       <% if (it.apiKeyCount === 0) { %>
       <p>You have no API keys.</p>
       <% } else { %>
-      <p>You have <a href="/api-keys"><%= it.apiKeyCount %> API key<%= it.apiKeyCount === 1 ? '' : 's' %></a>.</p>
+      <p>
+        You have
+        <a href="/api-keys" id="api-keys-link"><%= it.apiKeyCount %> API key<%= it.apiKeyCount === 1 ? '' : 's' %></a>.
+      </p>
       <% } %> <% if (it.canGenerateApiKey) { %>
-      <a href="/api-keys/generate" class="btn-secondary">New API key</a>
+      <a href="/api-keys/generate" class="btn-secondary" id="new-api-key-link">New API key</a>
       <% } else { %>
       <span class="api-key-limit-note">You've reached the limit.</span>
       <% } %> <% if (it.apiKeyCount === 0 && it.canManageAllApiKeys) { %>
-      <a href="/api-keys" class="btn-secondary">Manage API keys</a>
+      <a href="/api-keys" class="btn-secondary" id="manage-api-keys-link">Manage API keys</a>
       <% } %>
     </div>
     <% } else { %>
     <div class="api-key-summary">
-      <a href="/api-keys/generate" class="btn-secondary">New API key</a>
+      <a href="/api-keys/generate" class="btn-secondary" id="new-api-key-link">New API key</a>
     </div>
     <% } %>
     <h2>CLI Sessions</h2>
     <% if (it.cliSessions.length > 0) { %> <%~ include('/partials/cli-table', it) %> <% } else { %>
-    <p>No active sessions for the <a href="https://remotebrowser.ai/cli/">CLI</a>.</p>
+    <p>No active sessions for the <a href="https://remotebrowser.ai/cli/" id="cli-docs-link">CLI</a>.</p>
     <% } %> <% if (!it.workspace.isPersonal) { %>
     <h2>Workspace Management</h2>
-    <p><a href="/workspace">Manage collaborators</a></p>
+    <p><a href="/workspace" id="collaborators-link">Manage collaborators</a></p>
     <% } %>
   </article>
 </main>

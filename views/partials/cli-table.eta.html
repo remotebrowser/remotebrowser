@@ -15,7 +15,9 @@
     <% it.cliSessions.forEach(function(cliSession) { %>
     <tr role="row">
       <td role="cell" class="api-key-name">
-        <a href="/cli/<%= cliSession.publicId %>"><%= cliSession.name %></a>
+        <a href="/cli/<%= cliSession.publicId %>" id="cli-session-link-<%= cliSession.publicId %>"
+          ><%= cliSession.name %></a
+        >
       </td>
       <td role="cell" data-label="Created">
         <time datetime="<%= cliSession.createdAt %>" title="<%= cliSession.createdAt %>"

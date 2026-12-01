@@ -159,3 +159,35 @@ test('GET /browsers/grid?status=terminated shows terminated browsers and keeps t
   assert.match(body, /<div\s+id="browser-view"\s+hx-get="\/browsers\/grid\?status=terminated"\s+hx-trigger="every 3s"/);
   assert.match(body, /hx-get="\/browsers\?status=terminated"/);
 });
+
+const assertFocusablesKeepIds = (region) => {
+  const tags = region.match(/<(a|button|select|textarea|input)\b[^>]*>/g) ?? [];
+  assert.ok(tags.length > 0, 'the polled region has focusable elements');
+  assert.deepEqual(
+    tags.filter((tag) => !/\sid="/.test(tag) && !/type="hidden"/.test(tag)),
+    []
+  );
+  const ids = [...region.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(new Set(ids).size, ids.length, 'ids are unique');
+};
+
+test('GET /browsers/grid gives every card in the polled #browser-view a stable id, so focus survives the poll', async () => {
+  const created = await findOrCreateUser({ email: 'user@example.com' });
+  const workspace = await ensurePersonalWorkspace({
+    userId: created.data.id,
+    email: 'user@example.com',
+    personalWorkspaceId: null
+  });
+  const workspaceId = workspace.data.workspaceId;
+  const otter = await launchBrowserInstance({ workspaceId, userId: created.data.id, browserName: 'calm-otter' });
+  const fox = await launchBrowserInstance({ workspaceId, userId: created.data.id, browserName: 'brave-fox' });
+  const cookie = createSessionCookie({
+    publicId: created.data.publicId,
+    email: 'user@example.com',
+    issuedAt: Date.now()
+  });
+  const body = await (await setupApp().request('/browsers/grid', { headers: { cookie: `session=${cookie}` } })).text();
+  assert.match(body, new RegExp(`id="browser-card-${otter.data.publicId}"`));
+  assert.match(body, new RegExp(`id="browser-card-${fox.data.publicId}"`));
+  assertFocusablesKeepIds(body.match(/id="browser-view"[\s\S]*?<div class="browser-table-actions">/)[0]);
+});
