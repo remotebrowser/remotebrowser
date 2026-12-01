@@ -125,6 +125,15 @@ const consumeSigninCode = async ({ token, email }) => {
   }
 };
 
+const signinCodeExists = async ({ token }) => {
+  try {
+    const result = await (await db()).query('SELECT 1 FROM signin_codes WHERE code_hash=$1', [hashToken(token)]);
+    return { data: result.rows.length > 0 };
+  } catch (e) {
+    return { error: e.message };
+  }
+};
+
 // Unclicked links are never consumed, so expired rows are purged here.
 // The cap keeps each run short; a backlog clears over several runs.
 const deleteExpiredSigninCodes = async ({ now = Date.now(), limit = 100 } = {}) => {
@@ -149,5 +158,6 @@ export {
   setPersonalWorkspaceId,
   recordSigninCode,
   consumeSigninCode,
+  signinCodeExists,
   deleteExpiredSigninCodes
 };

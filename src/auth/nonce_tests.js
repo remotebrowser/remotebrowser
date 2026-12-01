@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createNonce, parseNonce } from './nonce.js';
+import { createNonce, parseNonce, readUnverifiedNonce } from './nonce.js';
 
 test('createNonce/parseNonce round-trip a nonce for the same email', () => {
   const { nonce, token, expires } = createNonce('user@example.com');
@@ -38,4 +38,16 @@ test('createNonce expires around five minutes out', () => {
   const { expires } = createNonce('user@example.com');
   const remaining = expires - Date.now();
   assert.ok(remaining > 4.5 * 60 * 1000 && remaining <= 5 * 60 * 1000, `unexpected remaining ms: ${remaining}`);
+});
+
+test('readUnverifiedNonce reads the token of a live nonce without knowing the email', () => {
+  const { nonce, token, expires } = createNonce('user@example.com');
+  assert.deepEqual(readUnverifiedNonce(nonce), { token, expires });
+});
+
+test('readUnverifiedNonce returns null for a malformed or expired nonce', () => {
+  const { nonce, expires } = createNonce('user@example.com');
+  assert.equal(readUnverifiedNonce(undefined), null);
+  assert.equal(readUnverifiedNonce('abc123'), null);
+  assert.equal(readUnverifiedNonce(nonce.replace(String(expires), String(Date.now() - 1000))), null);
 });

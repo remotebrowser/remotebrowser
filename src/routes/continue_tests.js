@@ -60,11 +60,70 @@ const sessionFromResponse = (res) => {
   return match ? readSessionCookie(decodeURIComponent(match[1])) : null;
 };
 
-test('GET /continue renders the form for anonymous visitors, reflecting the nonce query param', async () => {
+const makeSigninEmailCookie = (email) => {
+  const expires = Date.now() + 60_000;
+  const emailB64 = Buffer.from(email).toString('base64url');
+  return `signin_email=${expires}.${emailB64}.${sign(`signinemail.${expires}.${emailB64}`)}`;
+};
+
+const expiredNonce = async (email) => {
+  const { nonce, expires } = createNonce(email);
+  return nonce.replace(String(expires), String(Date.now() - 1000));
+};
+
+test('GET /continue renders the form for a live link, reflecting the nonce query param', async () => {
+  const nonce = await makeNonce('user@example.com');
   const app = setupApp();
-  const res = await app.request('/continue?nonce=abc123');
+  const res = await app.request(`/continue?nonce=${nonce}`);
   assert.equal(res.status, 200);
-  assert.match(await res.text(), /name="nonce" value="abc123"/);
+  const html = await res.text();
+  assert.match(html, new RegExp(`name="nonce" value="${nonce}"`));
+  assert.match(html, /Almost there/);
+});
+
+for (const [name, nonce] of [
+  ['missing', null],
+  ['malformed', 'abc123'],
+  ['expired', await expiredNonce('user@example.com')]
+]) {
+  test(`GET /continue shows the invalid-link state right away when the link is ${name}`, async () => {
+    const app = setupApp();
+    const res = await app.request(nonce ? `/continue?nonce=${nonce}` : '/continue');
+    assert.equal(res.status, 200);
+    const html = await res.text();
+    assert.match(html, /sign-in link is invalid or has expired/);
+    assert.doesNotMatch(html, /Almost there/);
+    assert.doesNotMatch(html, /action="\/continue"/);
+    assert.match(html, /href="\/signin"/);
+  });
+}
+
+test('GET /continue shows the invalid-link state for a link that was already used', async () => {
+  const nonce = await makeNonce('user@example.com');
+  const app = setupApp();
+  assert.equal((await postContinue(app, 'a'.repeat(32), { nonce })).status, 303);
+
+  const res = await app.request(`/continue?nonce=${nonce}`);
+  assert.match(await res.text(), /sign-in link is invalid or has expired/);
+});
+
+test('GET /continue does not consume a live link', async () => {
+  const nonce = await makeNonce('user@example.com');
+  const app = setupApp();
+  await app.request(`/continue?nonce=${nonce}`);
+  assert.equal((await postContinue(app, 'a'.repeat(32), { nonce })).status, 303);
+});
+
+test('GET /continue offers to send a new link to the email from the sign-in cookie', async () => {
+  const app = setupApp();
+  const res = await app.request(`/continue?nonce=${await expiredNonce('user@example.com')}`, {
+    headers: { cookie: makeSigninEmailCookie('user@example.com') }
+  });
+  const html = await res.text();
+  assert.match(html, /<form method="post" action="\/sent"/);
+  assert.match(html, /name="email" value="user@example.com"/);
+  assert.match(html, /name="csrf" value="[^"]+"/);
+  assert.match(html, /Send a new link/);
 });
 
 test('GET /continue redirects an authenticated user to /', async () => {
