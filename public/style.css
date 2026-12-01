@@ -34,12 +34,10 @@ html {
   tab-size: 4;
 }
 
-/* Use these tokens instead of raw values, so new UI matches the rest. Text
-   colors meet WCAG AA (4.5:1) on --bg and --surface in both themes. */
+/* Text colors meet WCAG AA on --bg and --surface in both themes. */
 :root {
   color-scheme: light dark;
 
-  /* Surfaces and lines */
   --bg: light-dark(#fafafa, #141414);
   --surface: light-dark(#fff, #1e1e1e);
   --surface-2: light-dark(#fcfcfc, #232323);
@@ -49,13 +47,11 @@ html {
   --fill-hover: light-dark(#c4c4c4, #4a4a4a);
   --fill-soft: light-dark(#ededed, #2c2c2c);
 
-  /* Text */
   --text: light-dark(#333, #e4e4e4);
   --text-muted: light-dark(#555, #b0b0b0);
   --text-faint: light-dark(#707070, #8c8c8c);
   --link: light-dark(#0070d0, #6cb4ff);
 
-  /* Actions. White on --accent is 4.9:1; the old #0088f6 was 3.5:1. */
   --accent: #0070d0;
   --accent-hover: #005bb0;
   --on-accent: #fcfcfc;
@@ -67,14 +63,12 @@ html {
   /* Outlines of form controls need 3:1. */
   --input-border: light-dark(#8f8f8f, #858585);
 
-  /* Messages and status. A dot or bar always comes with words. */
   --danger-bg: light-dark(#fdecea, #4a2220);
   --danger-text: light-dark(#b1271b, #f28b82);
   --warn-bg: light-dark(#fff3cd, #4a3f1a);
   --warn-text: light-dark(#8a6100, #e8c15a);
   --success: light-dark(#1e8e3e, #5bb974);
 
-  /* Shape: images and code, controls, panels, pills. */
   --radius-sm: 0.25rem;
   --radius: 0.375rem;
   --radius-lg: 0.5rem;
@@ -247,8 +241,6 @@ input {
   width: 100%;
 }
 
-/* One look for every text field; checkboxes, radios and sliders keep the
-   native control in the accent color. */
 input:where([type='text'], [type='email'], [type='url'], [type='password'], [type='search'], [type='number']),
 textarea {
   padding: 0.5rem 0.75rem;
@@ -542,7 +534,6 @@ button.signin-submit[disabled] {
   gap: 0.375rem;
 }
 
-/* All buttons share one size and shape; the variants only change color. */
 .btn-primary,
 .btn-secondary,
 .btn-danger {
@@ -605,7 +596,6 @@ a:is(.btn-primary, .btn-secondary, .btn-danger) {
   background-color: var(--fill-soft);
 }
 
-/* A tinted block with an accent bar reads as a message, not a box. */
 .danger {
   margin: 1rem 0;
   padding: 0.75rem 1rem;
@@ -687,8 +677,6 @@ a:is(.btn-primary, .btn-secondary, .btn-danger) {
   white-space: nowrap;
 }
 
-/* Labels sit above their fields at every width: calmer than a right-aligned
-   label column, and the same layout works on a phone. */
 .page-form {
   grid-template-columns: 1fr;
   gap: 0.5rem;
@@ -775,7 +763,6 @@ a:is(.btn-primary, .btn-secondary, .btn-danger) {
   color: var(--text);
 }
 
-/* Page chrome stays quiet so the page content leads; links show on hover. */
 .topnav-account .link-button,
 .breadcrumbs a {
   color: var(--text-muted);
@@ -814,10 +801,8 @@ a:is(.btn-primary, .btn-secondary, .btn-danger) {
   color: var(--text-muted);
 }
 
-/* Names read as text; the row is the link, so no underline until hover. */
 .roster-table a {
   font-weight: 500;
-  color: var(--text);
   text-decoration: none;
 }
 
@@ -825,7 +810,6 @@ a:is(.btn-primary, .btn-secondary, .btn-danger) {
   text-decoration: underline;
 }
 
-/* The dot repeats the word, so color is never the only cue. */
 .browser-status {
   display: inline-flex;
   align-items: center;
