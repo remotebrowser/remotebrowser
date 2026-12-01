@@ -6,7 +6,8 @@ Remote Browser runs every Chromium browser instance in its own **dedicated virtu
 
 A VM does not share the host kernel. [QEMU/KVM](https://docs.kernel.org/virt/kvm/index.html) uses the hardware virtualization in the CPU ([Intel VT-x](https://en.wikipedia.org/wiki/X86_virtualization#Intel-VT-x) or [AMD-V](https://en.wikipedia.org/wiki/X86_virtualization#AMD-V)) to keep the memory and devices of each VM apart. This is a **much stronger boundary** than a container, with **negligible performance overhead**.
 
-![Isolation](isolation.jpg)
+![Three users on one Remote Browser system. Alice uses three browsers, Bob uses one browser, and Charlie uses two browsers. Each browser is separate from the others.](isolation.svg#only-light){: style="width: 720px; max-width: 100%; height: auto" }
+![Three users on one Remote Browser system. Alice uses three browsers, Bob uses one browser, and Charlie uses two browsers. Each browser is separate from the others.](isolation-dark.svg#only-dark){: style="width: 720px; max-width: 100%; height: auto" }
 
 Each VM starts from a clean disk and holds only the session of the browser it runs. Users reach their own browsers through the app, and one user cannot reach another user's browsers.
 
