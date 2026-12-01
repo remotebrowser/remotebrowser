@@ -195,3 +195,74 @@ test('POST /workspace/transfer answers a malformed target id with 400, not a 500
   });
   assert.equal(res.status, 400);
 });
+
+const seedOwnerAndAdmin = async () => {
+  const owner = await findOrCreateUser({ email: 'user@example.com' });
+  await createWorkspace({ name: 'Acme Corp', ownerId: owner.data.id, workspaceId: SHARED_WORKSPACE_ID });
+  await createCollaborator({
+    workspaceId: SHARED_WORKSPACE_ID,
+    userId: owner.data.id,
+    email: 'user@example.com',
+    role: 'Owner',
+    workspaceName: 'Acme Corp'
+  });
+  const other = await findOrCreateUser({ email: 'other@example.com' });
+  await createCollaborator({
+    workspaceId: SHARED_WORKSPACE_ID,
+    userId: other.data.id,
+    email: 'other@example.com',
+    role: 'Admin',
+    workspaceName: 'Acme Corp'
+  });
+  return { owner: owner.data, other: other.data };
+};
+
+test('GET /workspace/transfer asks the Owner to confirm and changes nothing', async () => {
+  const { owner, other } = await seedOwnerAndAdmin();
+  const app = setupApp();
+  const res = await app.request(`/workspace/transfer?publicId=${other.publicId}`, {
+    headers: { cookie: `session=${ownerSession(owner.publicId)}` }
+  });
+  assert.equal(res.status, 200);
+  const body = await res.text();
+  assert.match(body, /other@example\.com/);
+  assert.match(body, /become the Owner/i);
+  assert.match(body, /you will become an Admin/i);
+  assert.match(body, /action="\/workspace\/transfer"/);
+  assert.match(body, new RegExp(`name="publicId" value="${other.publicId}"`));
+  assert.match(body, /name="workspace" value="2345"/);
+  assert.match(body, /href="\/workspace" class="btn-secondary">Cancel</);
+  const stillOwner = await getCollaborator({ workspaceId: SHARED_WORKSPACE_ID, userId: owner.id });
+  assert.equal(stillOwner.data.role, 'Owner');
+});
+
+test('GET /workspace/transfer requires Owner', async () => {
+  const owner = await findOrCreateUser({ email: 'user@example.com' });
+  await createWorkspace({ name: 'Acme Corp', ownerId: owner.data.id, workspaceId: SHARED_WORKSPACE_ID });
+  await createCollaborator({
+    workspaceId: SHARED_WORKSPACE_ID,
+    userId: owner.data.id,
+    email: 'user@example.com',
+    role: 'Admin',
+    workspaceName: 'Acme Corp'
+  });
+  const app = setupApp();
+  const res = await app.request('/workspace/transfer?publicId=x', {
+    headers: { cookie: `session=${ownerSession(owner.data.publicId)}` }
+  });
+  assert.equal(res.status, 403);
+});
+
+test('GET /workspace/transfer refuses an unknown or self target', async () => {
+  const { owner } = await seedOwnerAndAdmin();
+  const app = setupApp();
+  const unknown = await app.request('/workspace/transfer?publicId=not-a-public-id', {
+    headers: { cookie: `session=${ownerSession(owner.publicId)}` }
+  });
+  assert.equal(unknown.status, 400);
+  assert.match(await unknown.text(), /could not be found/);
+  const self = await app.request(`/workspace/transfer?publicId=${owner.publicId}`, {
+    headers: { cookie: `session=${ownerSession(owner.publicId)}` }
+  });
+  assert.equal(self.status, 400);
+});

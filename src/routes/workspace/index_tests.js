@@ -76,3 +76,31 @@ test('GET /workspace sends a personal workspace back to /', async () => {
   assert.equal(res.status, 303);
   assert.equal(res.headers.get('location'), '/');
 });
+
+test('GET /workspace links Make owner and Remove to confirm pages instead of acting at once', async () => {
+  await makeCollaborator({ role: 'Owner' });
+  const other = await findOrCreateUser({ email: 'other@example.com' });
+  await createCollaborator({
+    workspaceId: SHARED_WORKSPACE_ID,
+    userId: other.data.id,
+    email: 'other@example.com',
+    role: 'User',
+    workspaceName: 'Acme Corp'
+  });
+  const app = setupApp();
+  const res = await app.request('/workspace', { headers: { cookie: `session=${ownerSession()}` } });
+  const body = await res.text();
+  assert.match(body, new RegExp(`href="/workspace/transfer\\?publicId=${other.data.publicId}"`));
+  assert.match(body, new RegExp(`href="/workspace/${other.data.publicId}/remove"`));
+  assert.doesNotMatch(body, /action="\/workspace\/transfer"/);
+  assert.doesNotMatch(body, /action="\/workspace\/[^"]+\/remove"/);
+});
+
+test('GET /workspace links Leave workspace to a confirm page', async () => {
+  await makeCollaborator({ role: 'User' });
+  const app = setupApp();
+  const res = await app.request('/workspace', { headers: { cookie: `session=${ownerSession()}` } });
+  const body = await res.text();
+  assert.match(body, new RegExp(`href="/workspace/${userPublicId}/remove">Leave workspace<`));
+  assert.doesNotMatch(body, /action="\/workspace\/[^"]+\/remove"/);
+});

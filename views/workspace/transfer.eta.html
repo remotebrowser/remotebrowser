@@ -1,0 +1,19 @@
+<% layout('/layout', { title: 'Remote Browser - Make owner' }) %> <%~ include('/partials/topnav', it) %> <%~
+include('/partials/breadcrumbs', it) %>
+<main>
+  <article>
+    <p><strong>Make <%= it.target.email %> the Owner of <%= it.workspace.name %>?</strong></p>
+    <p>
+      They will become the Owner and you will become an Admin. Only the Owner can delete the workspace or make someone
+      else the Owner, so you cannot undo this yourself.
+    </p>
+    <form method="post" action="/workspace/transfer" class="page-form">
+      <%~ include('/partials/csrf', it) %> <%~ include('/partials/active-workspace', it) %>
+      <input type="hidden" name="publicId" value="<%= it.target.userPublicId %>" />
+      <div class="form-actions">
+        <button type="submit" class="btn-danger">Make owner</button>
+        <a href="/workspace" class="btn-secondary">Cancel</a>
+      </div>
+    </form>
+  </article>
+</main>

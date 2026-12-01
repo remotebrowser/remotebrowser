@@ -1,0 +1,26 @@
+<% layout('/layout', { title: 'Remote Browser - ' + (it.isSelf ? 'Leave workspace' : 'Remove collaborator') }) %> <%~
+include('/partials/topnav', it) %> <%~ include('/partials/breadcrumbs', it) %>
+<main>
+  <article>
+    <% if (it.isSelf) { %>
+    <p><strong>Leave <%= it.workspace.name %>?</strong></p>
+    <p>
+      You will lose access to this workspace, and your API keys for it will stop working. To come back, an Admin must
+      invite you again.
+    </p>
+    <% } else { %>
+    <p><strong>Remove <%= it.target.email %> from <%= it.workspace.name %>?</strong></p>
+    <p>
+      They will lose access to this workspace, and their API keys for it will stop working. To bring them back, you must
+      invite them again.
+    </p>
+    <% } %>
+    <form method="post" action="/workspace/<%= it.target.userPublicId %>/remove" class="page-form">
+      <%~ include('/partials/csrf', it) %> <%~ include('/partials/active-workspace', it) %>
+      <div class="form-actions">
+        <button type="submit" class="btn-danger"><%= it.isSelf ? 'Leave workspace' : 'Remove' %></button>
+        <a href="/workspace" class="btn-secondary">Cancel</a>
+      </div>
+    </form>
+  </article>
+</main>
