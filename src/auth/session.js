@@ -10,11 +10,12 @@ const SIGNIN_EMAIL_COOKIE = cookieName('signin_email');
 const RETURN_TO_COOKIE = cookieName('return_to');
 
 // Tokens are encrypted with an AES key derived separately from HMAC secret so leaked cookies stay confidential.
+// KeyObject, since a raw Buffer is converted on every call (~4x slower decrypt).
 const CIPHER_ALGO = 'aes-256-gcm';
 const deriveCipherKeys = (label) =>
   [config.sessionSecret, config.previousSessionSecret]
     .filter(Boolean)
-    .map((secret) => crypto.createHmac('sha256', secret).update(label).digest());
+    .map((secret) => crypto.createSecretKey(crypto.createHmac('sha256', secret).update(label).digest()));
 
 const encryptValue = (plaintext, key) => {
   const iv = crypto.randomBytes(12);
