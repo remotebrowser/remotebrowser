@@ -90,7 +90,6 @@ test('POST /workspace/invite requires Admin or Owner', async () => {
 });
 
 test('POST /workspace/invite creates a User invitation, issues an invite link, and redirects to the sent page', async (t) => {
-  // Without SMTP the email is logged with its subject instead of being sent.
   const info = t.mock.method(consola, 'info', () => {});
   await makeCollaborator({ role: 'Owner' });
   const csrfId = 'a'.repeat(32);

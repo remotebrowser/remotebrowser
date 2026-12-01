@@ -11,7 +11,6 @@ import { eta } from '../render.js';
 // e2e suite) can read it back.
 const devCodes = new Map();
 
-// Names typed by other users must not add lines to a plain-text email.
 const oneLine = (value) => String(value).replace(/[\r\n]+/g, ' ');
 
 const signInMessage = (link) => ({
