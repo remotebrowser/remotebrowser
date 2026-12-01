@@ -6,7 +6,10 @@ It's easy to [deploy](https://remotebrowser.ai/self-hosting) on your own infrast
 
 For more detailed documentation, visit [remotebrowser.ai](https://remotebrowser.ai).
 
-<img src="docs/remotebrowser.jpg" alt="Remote Browser" style="width: 477.5px; max-width: 100%; height: auto;">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/remotebrowser-dark.svg">
+  <img src="docs/remotebrowser.svg" alt="An intelligent assistant, where the harness drives the LLM, calls its tools: web search, code interpreter, and Remote Browser, which reaches web apps." width="680" style="max-width: 100%; height: auto;">
+</picture>
 
 Remote Browser works with the common web automation tools ([Playwright](https://playwright.dev), [Puppeteer](https://pptr.dev), etc), with autonomous coding assistants ([Claude Code](https://claude.com/product/claude-code), [ChatGPT Codex](https://openai.com/codex), [Cursor](https://cursor.com), [Antigravity](https://antigravity.google), [OpenCode](https://opencode.ai), etc), and with the new generation of personal assistants ([OpenClaw](https://openclaw.ai), [Hermes](https://hermes-agent.nousresearch.com), [Pi](https://pi.dev), etc).
 
