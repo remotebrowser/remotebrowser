@@ -4,7 +4,7 @@ import { eta } from '../render.js';
 import { absoluteOrigin } from '../origin.js';
 import { createCsrfToken, verifyCsrfToken } from '../auth/csrf.js';
 import { setReturnToCookie } from '../auth/session.js';
-import { currentUser, requireUser } from '../middleware/auth.js';
+import { currentUser, redirectToSignin, requireUser } from '../middleware/auth.js';
 import { listCollaboratorsByUser } from '../models/workspaces.js';
 import { CLI_SESSION_DAYS, findPendingDeviceAuthorization, decideDeviceAuthorization } from '../models/cli.js';
 import { normalizeUserCode, formatUserCode } from '../cli.js';
@@ -25,7 +25,7 @@ const requireUserAndReturn = async (c, next) => {
   if (!(await currentUser(c))) {
     const code = normalizeUserCode(c.req.query('code') || '');
     setReturnToCookie(c, code ? `/activate?code=${formatUserCode(code)}` : '/activate');
-    return c.redirect('/signin', 303);
+    return redirectToSignin(c);
   }
   return requireUser(c, next);
 };

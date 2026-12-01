@@ -65,6 +65,13 @@ test('GET /activate sends a signed-out visitor to sign in, keeping the code', as
   assert.ok(res.headers.getSetCookie().some((c) => c.startsWith('return_to=')));
 });
 
+test('GET /activate sends a signed-out htmx request to sign in, keeping the code', async () => {
+  const res = await setupApp().request('/activate?code=bdfghjkl', { headers: { 'HX-Request': 'true' } });
+  assert.equal(res.status, 401);
+  assert.equal(res.headers.get('hx-redirect'), '/signin');
+  assert.ok(res.headers.getSetCookie().some((c) => c.startsWith('return_to=')));
+});
+
 test('GET /activate?code= fills in the code but asks the user to check it', async () => {
   const user = await makeUser();
   const res = await setupApp().request('/activate?code=bdfghjkl', { headers: { cookie: cookieFor(user) } });

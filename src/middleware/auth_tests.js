@@ -97,6 +97,15 @@ test('requireUser redirects unauthenticated requests to /signin', async () => {
   assert.equal(res.headers.get('location'), '/signin');
 });
 
+test('requireUser sends a signed-out htmx request to /signin with HX-Redirect', async () => {
+  const app = withAuth(requireUser, (c) => c.text('secret'));
+  const res = await app.request('/x', { headers: { 'HX-Request': 'true' } });
+  assert.equal(res.status, 401);
+  assert.equal(res.headers.get('hx-redirect'), '/signin');
+  assert.equal(res.headers.get('location'), null);
+  assert.equal(await res.text(), '');
+});
+
 test('requireUser exposes the user to downstream handlers and proceeds', async () => {
   const { id: userId, publicId } = await makeUser({ personalWorkspaceId: 2345 });
   let captured;
