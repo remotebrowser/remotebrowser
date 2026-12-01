@@ -36,6 +36,7 @@ test('POST /signout without a valid CSRF token is rejected rather than reported 
   // Regression: this used to fall through to the same 303 as a successful sign-out.
   assert.equal(res.status, 403);
   assert.equal(res.headers.get('set-cookie'), null);
+  assert.match(await res.text(), /<h1>Session expired<\/h1>/);
 });
 
 test('POST /signout with a valid CSRF token clears the session cookie and redirects home', async () => {

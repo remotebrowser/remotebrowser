@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { consola } from 'consola/basic';
 import { eta } from '../../render.js';
+import { renderErrorPage, BROWSER_NOT_FOUND, browserForbidden } from '../../error-page.js';
 import { createCsrfToken, verifyCsrfToken } from '../../auth/csrf.js';
 import { requireUser } from '../../middleware/auth.js';
 import {
@@ -126,10 +127,10 @@ const renderSuspend = async (c, data = {}) => {
 const loadManagedBrowser = async (c) => {
   const browser = await loadBrowser(c);
   if (!browser) {
-    return { response: c.text('Not found', 404) };
+    return { response: renderErrorPage(c, 404, BROWSER_NOT_FOUND) };
   }
   if (!canTerminateBrowser(browser, c.get('workspace'), c.get('user'))) {
-    return { response: c.text('Forbidden', 403) };
+    return { response: renderErrorPage(c, 403, browserForbidden(browser)) };
   }
   return { browser };
 };

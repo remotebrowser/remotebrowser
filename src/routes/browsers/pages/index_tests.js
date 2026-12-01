@@ -152,6 +152,7 @@ test('GET /browsers/:browserId/pages returns 404 when the browser does not exist
   const app = setupApp();
   const res = await app.request('/browsers/999998/pages', { headers: { cookie: sessionCookie() } });
   assert.equal(res.status, 404);
+  assert.match(await res.text(), /<h1>Browser not found<\/h1>/);
 });
 
 test('GET /browsers/:browserId/pages lists every open page, each linking to its own view', async () => {

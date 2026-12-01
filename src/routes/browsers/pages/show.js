@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { eta } from '../../../render.js';
+import { renderErrorPage, BROWSER_NOT_FOUND } from '../../../error-page.js';
 import { createCsrfToken } from '../../../auth/csrf.js';
 import { requireUser } from '../../../middleware/auth.js';
 import {
@@ -42,7 +43,7 @@ export const renderPage = async (c, template = 'browsers/pages/show') => {
 
 const handleShow = async (c) => {
   const html = await renderPage(c);
-  return html ? c.html(html) : c.text('Not found', 404);
+  return html ? c.html(html) : renderErrorPage(c, 404, BROWSER_NOT_FOUND);
 };
 
 routes.get('/:browserId/pages/:pageId', requireUser, requireWorkspaceRole('User'), handleShow);

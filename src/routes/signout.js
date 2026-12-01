@@ -4,6 +4,7 @@ import { verifyCsrfToken, rotateCsrfId } from '../auth/csrf.js';
 import { clearSessionCookie } from '../auth/session.js';
 import { currentUser } from '../middleware/auth.js';
 import { revokeSessions } from '../models/users.js';
+import { renderErrorPage } from '../error-page.js';
 
 export const routes = new Hono();
 
@@ -11,7 +12,11 @@ routes.post('/', async (c) => {
   const body = await c.req.parseBody();
   // Failed check must not redirect like success; no-op would look identical.
   if (!verifyCsrfToken(c, body.csrf)) {
-    return c.text('Forbidden', 403);
+    return renderErrorPage(c, 403, {
+      title: 'Session expired',
+      message: 'Your session expired. Go back and try again.',
+      back: { href: '/', label: 'Back to dashboard' }
+    });
   }
   // Resolved directly (not via requireUser); signed-out lands on / not /signin.
   const user = await currentUser(c);

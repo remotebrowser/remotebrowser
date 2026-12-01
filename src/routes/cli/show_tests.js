@@ -91,7 +91,11 @@ test('GET /cli/:id hides another user’s session', async () => {
   const user = await makeUser();
   const other = await makeUser('other@example.com');
   const { session } = await login(other);
-  assert.equal((await get(`/cli/${session.publicId}`, user)).status, 404);
+  const res = await get(`/cli/${session.publicId}`, user);
+  assert.equal(res.status, 404);
+  const body = await res.text();
+  assert.match(body, /<h1>CLI session not found<\/h1>/);
+  assert.match(body, /<a href="\/">Back to dashboard<\/a>/);
 });
 
 test('POST /cli/:id/revoke stops the token at once', async () => {

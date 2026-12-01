@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { consola } from 'consola/basic';
 import { eta } from '../../render.js';
+import { renderErrorPage } from '../../error-page.js';
 import { createCsrfToken, verifyCsrfToken } from '../../auth/csrf.js';
 import { requireUser } from '../../middleware/auth.js';
 import {
@@ -34,6 +35,12 @@ const loadApiKey = async (c) => {
   return result.data;
 };
 
+const API_KEY_NOT_FOUND = {
+  title: 'API key not found',
+  message: 'This API key does not exist, has expired, or was deleted.',
+  back: { href: '/api-keys', label: 'Back to API keys' }
+};
+
 const renderPage = async (c, template, apiKey, data = {}) => {
   const user = c.get('user');
   const workspace = c.get('workspace');
@@ -62,20 +69,20 @@ const renderPage = async (c, template, apiKey, data = {}) => {
 
 routes.get(KEY_PATH, requireUser, requireWorkspaceRole('User'), async (c) => {
   const apiKey = await loadApiKey(c);
-  if (!apiKey) return c.text('Not found', 404);
+  if (!apiKey) return renderErrorPage(c, 404, API_KEY_NOT_FOUND);
   return c.html(await renderPage(c, 'apikeys/show', apiKey));
 });
 
 routes.get(`${KEY_PATH}/delete`, requireUser, requireWorkspaceRole('User'), async (c) => {
   const apiKey = await loadApiKey(c);
-  if (!apiKey) return c.text('Not found', 404);
+  if (!apiKey) return renderErrorPage(c, 404, API_KEY_NOT_FOUND);
   return c.html(await renderPage(c, 'apikeys/delete', apiKey));
 });
 
 routes.post(`${KEY_PATH}/delete`, requireUser, requireWorkspaceRole('User'), requireSubmittedWorkspace, async (c) => {
   const body = await c.req.parseBody();
   const apiKey = await loadApiKey(c);
-  if (!apiKey) return c.text('Not found', 404);
+  if (!apiKey) return renderErrorPage(c, 404, API_KEY_NOT_FOUND);
   if (!verifyCsrfToken(c, body.csrf)) {
     return c.html(
       await renderPage(c, 'apikeys/delete', apiKey, { error: 'Your session expired. Please try again.' }),
