@@ -279,7 +279,7 @@ test('startBrowser reports a failure to record the browser when the caller does 
   }
 });
 
-test('startBrowser leaves the instance untouched and reports it when no browser could be started', async () => {
+test('startBrowser marks the browser terminated when no VM could be started', async () => {
   const workspaceId = await makeUser();
   const browserInstanceId = await makeLaunchedInstance({ workspaceId });
   fakeVms({
@@ -292,6 +292,7 @@ test('startBrowser leaves the instance untouched and reports it when no browser 
     await startBrowser({ workspaceId, browserInstanceId, userId });
     const fetched = await getBrowserInstance({ workspaceId, browserInstanceId });
     assert.equal(fetched.data.internalBrowserId, '');
+    assert.equal(fetched.data.status, 'terminated');
     assert.match(errors.messages.join('\n'), new RegExp(browserInstanceId));
     assert.match(errors.messages.join('\n'), /at capacity/);
   } finally {

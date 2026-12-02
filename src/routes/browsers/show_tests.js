@@ -463,7 +463,9 @@ test('GET /browsers/:browserId shows a distinct notice when the browser has been
   assert.match(body, /<p id="browser-status"><strong>Status:<\/strong> terminated<\/p>/);
   assert.match(body, /<div id="browser-preview" class="browser-preview">\s*<\/div>/, 'nor does its empty preview');
   // The stopped notice lives inside the connection panel now.
-  assert.match(body, /<div id="browser-connection-info">[\s\S]*has been stopped[\s\S]*<\/div>/);
+  assert.match(body, /<div id="browser-connection-info">[\s\S]*This browser has stopped[\s\S]*<\/div>/);
+  assert.match(body, /could not start/);
+  assert.match(body, /<a href="\/browsers\/launch"[^>]*>Launch a new browser<\/a>/);
   assert.doesNotMatch(body, /browser-terminated-notice/);
   assert.doesNotMatch(body, /browser-error-notice/);
   assert.match(body, /<div id="browser-preview" class="browser-preview">\s*<\/div>/, 'the preview column stays, empty');
