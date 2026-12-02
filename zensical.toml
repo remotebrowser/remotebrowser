@@ -14,6 +14,7 @@ nav = [
     { "API" = "api.md" },
     { "SDK" = "sdk.md" },
     { "CLI" = "cli.md" },
+    { "Examples" = "examples.md" },
     { "Playground" = "playground.md" },
   ] },
   { "Self-Hosting" = [
