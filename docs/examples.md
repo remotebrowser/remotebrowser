@@ -165,7 +165,3 @@ npx @remotebrowser/sdk list
 ```
 
 The [`remotebrowser` CLI](cli.md) works too, but it signs in with `remotebrowser login` and does not show an API key. The Playwright script still needs a key for the CDP connection, so the SDK's command is simpler here.
-
-## OpenClaw
-
-There is no OpenClaw example yet. OpenClaw's [remote CDP setup](https://docs.openclaw.ai/tools/browser/remote) puts credentials in the URL, but Remote Browser accepts the API key only in the `Authorization` header.
