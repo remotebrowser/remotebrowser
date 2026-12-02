@@ -42,9 +42,9 @@ test('launching a browser answers right away, then records the id of its VM', as
 });
 
 // The status line and the controls that act on it share one row at the top of
-// the sidebar, with the previews below. The controls only exist while the
-// browser is running, so their appearance also proves a status change
-// refreshed the sidebar, not just the connection panel.
+// the sidebar, with the previews below. Suspend only exists while the browser
+// is running, so its appearance also proves a status change refreshed the
+// sidebar, not just the connection panel.
 test('the sidebar shows the status and the controls on one row, above the previews', async ({ page }) => {
   // The two-column layout, where the sidebar is the narrow column, starts at
   // this width.
@@ -57,14 +57,15 @@ test('the sidebar shows the status and the controls on one row, above the previe
   const sidebar = page.locator('#browser-sidebar');
   await expect(sidebar.locator('#browser-status')).toContainText('Status:');
   await expect(sidebar.locator('.browser-preview')).toHaveCount(1);
-  // Still starting, so no controls anywhere yet.
+  // Still starting: Terminate is offered, Suspend is not.
   await expect(page.locator('#browser-connection-info')).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Terminate' })).toHaveCount(0);
-
-  // Provisioning lands, the status poll flips the page to running, and the
-  // controls show up in the sidebar - the connection panel never has them.
   const terminate = sidebar.getByRole('link', { name: 'Terminate' });
-  await expect(terminate).toBeVisible({ timeout: BOOT_TIMEOUT });
+  await expect(terminate).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Suspend' })).toHaveCount(0);
+
+  // Provisioning lands, the status poll flips the page to running, and Suspend
+  // shows up in the sidebar - the connection panel never has the controls.
+  await expect(sidebar.getByRole('link', { name: 'Suspend' })).toBeVisible({ timeout: BOOT_TIMEOUT });
   await expect(page.locator('#browser-connection-info').getByRole('link', { name: 'Terminate' })).toHaveCount(0);
 
   // One row: the status and the controls' boxes overlap vertically, and the
