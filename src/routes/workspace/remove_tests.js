@@ -210,3 +210,56 @@ test('POST /workspace/:userId/remove refuses a submission for a workspace the vi
     'a rejected submission must write nothing'
   );
 });
+
+const seedWorkspace = async (role) => {
+  const created = await findOrCreateUser({ email: 'user@example.com' });
+  await createWorkspace({ name: 'Acme Corp', ownerId: created.data.id, workspaceId: SHARED_WORKSPACE_ID });
+  await createCollaborator({
+    workspaceId: SHARED_WORKSPACE_ID,
+    userId: created.data.id,
+    email: 'user@example.com',
+    role,
+    workspaceName: 'Acme Corp'
+  });
+  return created.data;
+};
+
+test('GET /workspace/:userId/remove asks an Admin to confirm removing someone and removes nothing', async () => {
+  const me = await seedWorkspace('Owner');
+  const { id: otherUserId, publicId: otherPublicId } = await makeSeat({ email: 'other@example.com', role: 'User' });
+  const app = setupApp();
+  const res = await app.request(`/workspace/${otherPublicId}/remove`, {
+    headers: { cookie: `session=${ownerSession(me.publicId)}` }
+  });
+  assert.equal(res.status, 200);
+  const body = await res.text();
+  assert.match(body, /Remove other@example\.com/);
+  assert.match(body, /lose access/i);
+  assert.match(body, new RegExp(`action="/workspace/${otherPublicId}/remove"`));
+  assert.match(body, /name="workspace" value="2345"/);
+  assert.match(body, /href="\/workspace" class="btn-secondary">Cancel</);
+  assert.ok((await getCollaborator({ workspaceId: SHARED_WORKSPACE_ID, userId: otherUserId })).data);
+});
+
+test('GET /workspace/:userId/remove asks a collaborator to confirm leaving', async () => {
+  const me = await seedWorkspace('User');
+  const app = setupApp();
+  const res = await app.request(`/workspace/${me.publicId}/remove`, {
+    headers: { cookie: `session=${ownerSession(me.publicId)}` }
+  });
+  assert.equal(res.status, 200);
+  const body = await res.text();
+  assert.match(body, /Leave Acme Corp/);
+  assert.match(body, />Leave workspace</);
+});
+
+test('GET /workspace/:userId/remove applies the same checks as the POST', async () => {
+  const me = await seedWorkspace('User');
+  const { publicId: otherPublicId } = await makeSeat({ email: 'other@example.com', role: 'User' });
+  const app = setupApp();
+  const res = await app.request(`/workspace/${otherPublicId}/remove`, {
+    headers: { cookie: `session=${ownerSession(me.publicId)}` }
+  });
+  assert.equal(res.status, 403);
+  assert.match(await res.text(), /Only an Admin or Owner/);
+});

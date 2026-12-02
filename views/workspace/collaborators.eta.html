@@ -38,21 +38,11 @@ include('/partials/topnav', it) %> <%~ include('/partials/breadcrumbs', it) %>
           </td>
           <td>
             <% if (collaborator.userPublicId === it.currentUserPublicId) { %>
-            <form method="post" action="/workspace/<%= collaborator.userPublicId %>/remove" class="inline-form">
-              <%~ include('/partials/csrf', it) %> <%~ include('/partials/active-workspace', it) %>
-              <button type="submit" class="link-button">Leave workspace</button>
-            </form>
+            <a href="/workspace/<%= collaborator.userPublicId %>/remove">Leave workspace</a>
             <% } else if (it.canManage && collaborator.role !== 'Owner') { %>
-            <form method="post" action="/workspace/<%= collaborator.userPublicId %>/remove" class="inline-form">
-              <%~ include('/partials/csrf', it) %> <%~ include('/partials/active-workspace', it) %>
-              <button type="submit" class="link-button">Remove</button>
-            </form>
+            <a href="/workspace/<%= collaborator.userPublicId %>/remove">Remove</a>
             <% } %> <% if (it.isOwner && collaborator.role !== 'Owner') { %>
-            <form method="post" action="/workspace/transfer" class="inline-form">
-              <%~ include('/partials/csrf', it) %> <%~ include('/partials/active-workspace', it) %>
-              <input type="hidden" name="publicId" value="<%= collaborator.userPublicId %>" />
-              <button type="submit" class="link-button">Make owner</button>
-            </form>
+            <a href="/workspace/transfer?publicId=<%= collaborator.userPublicId %>">Make owner</a>
             <% } %>
           </td>
         </tr>
