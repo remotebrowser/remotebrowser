@@ -55,11 +55,21 @@ const currentUser = async (c) => {
   return user.data;
 };
 
+// An XHR follows a 303 itself, so htmx would swap the whole sign-in page into
+// the target. HX-Redirect makes htmx load the page instead.
+const redirectToSignin = (c) => {
+  if (c.req.header('HX-Request') === 'true') {
+    c.header('HX-Redirect', '/signin');
+    return c.body(null, 401);
+  }
+  return c.redirect('/signin', 303);
+};
+
 // The default guard for any signed-in page.
 const requireUser = async (c, next) => {
   const user = await currentUser(c);
   if (!user) {
-    return c.redirect('/signin', 303);
+    return redirectToSignin(c);
   }
   // Every guarded page needs a workspace, so enforce it here once.
   const workspace = await ensurePersonalWorkspace({
@@ -84,4 +94,4 @@ const requireGuest = async (c, next) => {
   await next();
 };
 
-export { userForSession, currentUser, requireUser, requireGuest };
+export { userForSession, currentUser, redirectToSignin, requireUser, requireGuest };
