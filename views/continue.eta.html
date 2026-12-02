@@ -5,11 +5,21 @@
     <%~ include('partials/theme-toggle') %>
   </div>
   <div class="signin-panel">
-    <h2>Almost there</h2>
     <% if (it.linkInvalid) { %>
+    <h2>Link expired</h2>
     <div role="alert" class="danger"><%= it.error %></div>
-    <a href="/signin" class="signin-retry">Try again</a>
+    <p class="signin-intro">A sign-in link works once, for 5 minutes.</p>
+    <% if (it.resendEmail) { %>
+    <form method="post" action="/sent" class="signin-form">
+      <%~ include('partials/csrf', it) %>
+      <input type="hidden" name="email" value="<%= it.resendEmail %>" />
+      <button type="submit" class="btn-primary" autofocus>Send a new link to <%= it.resendEmail %></button>
+    </form>
+    <a href="/signin" class="signin-retry">Use a different email</a>
     <% } else { %>
+    <a href="/signin" class="signin-retry">Get a new link</a>
+    <% } %> <% } else { %>
+    <h2>Almost there</h2>
     <p class="signin-intro">Confirm the email address this sign-in link was sent to.</p>
     <% if (it.error) { %>
     <div role="alert" class="danger"><%= it.error %></div>

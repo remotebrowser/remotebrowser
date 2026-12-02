@@ -3,6 +3,7 @@ import { consola } from 'consola/basic';
 import { eta } from '../render.js';
 import { createCsrfToken, verifyCsrfToken, rotateCsrfId } from '../auth/csrf.js';
 import { signInWithEmailLink } from '../auth/magic.js';
+import { readUnverifiedNonce } from '../auth/nonce.js';
 import {
   readSigninEmailCookie,
   clearSigninEmailCookie,
@@ -11,7 +12,7 @@ import {
   clearReturnToCookie
 } from '../auth/session.js';
 import { requireGuest } from '../middleware/auth.js';
-import { findOrCreateUser } from '../models/users.js';
+import { findOrCreateUser, signinCodeExists } from '../models/users.js';
 import { claimInvitationsForUser, ensurePersonalWorkspace } from '../models/workspaces.js';
 import { formString } from '../form.js';
 import { isEmailAddress } from '../email.js';
@@ -27,12 +28,36 @@ const renderContinue = (c, data = {}) =>
     csrfToken: createCsrfToken(c),
     nonce: '',
     email: '',
+    resendEmail: '',
     ...data
   });
 
-routes.get('/', requireGuest, async (c) =>
-  c.html(renderContinue(c, { nonce: c.req.query('nonce') || '', email: readSigninEmailCookie(c) || '' }))
-);
+const linkMayBeUsable = async (nonce) => {
+  const unverified = readUnverifiedNonce(nonce);
+  if (!unverified) return false;
+  const exists = await signinCodeExists({ token: unverified.token });
+  if (exists.error) {
+    consola.error('signinCodeExists failed:', exists.error);
+    return true;
+  }
+  return exists.data;
+};
+
+routes.get('/', requireGuest, async (c) => {
+  const nonce = c.req.query('nonce') || '';
+  const email = readSigninEmailCookie(c) || '';
+  if (!(await linkMayBeUsable(nonce))) {
+    return c.html(
+      renderContinue(c, {
+        email,
+        resendEmail: email,
+        linkInvalid: true,
+        error: 'The sign-in link is invalid or has expired.'
+      })
+    );
+  }
+  return c.html(renderContinue(c, { nonce, email }));
+});
 
 routes.post('/', async (c) => {
   const body = await c.req.parseBody();

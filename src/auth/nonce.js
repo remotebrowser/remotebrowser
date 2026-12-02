@@ -27,16 +27,28 @@ const createNonce = (email) => {
   return { token, expires, nonce: `${token}.${expires}.${signNonce(payload(token, expires, email))}` };
 };
 
-// Returns { token, expires } for a nonce that is well-formed, unexpired, and
-// signed for the given email; null otherwise. No database access.
-const parseNonce = (email, nonce) => {
+const splitLiveNonce = (nonce) => {
   if (typeof nonce !== 'string') return null;
   const parts = nonce.split('.');
   if (parts.length !== 3) return null;
   const [token, expires, signature] = parts;
   if (!/^\d+$/.test(expires) || Number(expires) <= Date.now()) return null;
+  return { token, expires, signature };
+};
+
+// Returns { token, expires } for a nonce that is well-formed, unexpired, and
+// signed for the given email; null otherwise. No database access.
+const parseNonce = (email, nonce) => {
+  const parts = splitLiveNonce(nonce);
+  if (!parts) return null;
+  const { token, expires, signature } = parts;
   if (!nonceMatches(payload(token, expires, email), signature)) return null;
   return { token, expires: Number(expires) };
 };
 
-export { NONCE_TTL_MS, createNonce, parseNonce };
+const readUnverifiedNonce = (nonce) => {
+  const parts = splitLiveNonce(nonce);
+  return parts ? { token: parts.token, expires: Number(parts.expires) } : null;
+};
+
+export { NONCE_TTL_MS, createNonce, parseNonce, readUnverifiedNonce };
