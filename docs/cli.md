@@ -32,7 +32,7 @@ Start with `remotebrowser login <URL>`, where `<URL>` is the server URL. For exa
 remotebrowser login http://localhost:3000
 ```
 
-This opens your web browser and shows a code. Check that the code matches the one in the terminal, then approve it. If you belong to several workspaces, choose the one the CLI may use. The CLI then stays logged in for 30 days.
+This opens your web browser and shows a code. Check that the code matches the one in the terminal, then approve it. If you belong to several [workspaces](workspaces.md), choose the one the CLI may use. The CLI then stays logged in for 30 days.
 
 Launch a browser. With `--wait`, the command blocks until the browser is running, then prints its ID:
 
