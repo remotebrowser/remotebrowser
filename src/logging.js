@@ -129,8 +129,13 @@ if (logsExporterOptions) {
 
 const POLLED_SPAN_NAME = 'GET /api/v1/browsers/:browserId';
 
-const isDroppedSpan = (span) =>
-  span.name === POLLED_SPAN_NAME && Number(span.attributes['http.response.status_code']) < 400;
+const isDroppedSpan = (span) => {
+  try {
+    return span.name === POLLED_SPAN_NAME && Number(span.attributes['http.response.status_code']) < 400;
+  } catch {
+    return false;
+  }
+};
 
 const filterPolledSpans = (processor) => ({
   onStart: (span, context) => processor.onStart(span, context),
