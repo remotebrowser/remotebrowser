@@ -15,6 +15,7 @@ nav = [
     { "SDK" = "sdk.md" },
     { "CLI" = "cli.md" },
     { "Playground" = "playground.md" },
+    { "Workspaces" = "workspaces.md" },
   ] },
   { "Self-Hosting" = [
     { "Overview" = "self-hosting.md" },
