@@ -1,0 +1,280 @@
+import { randomUUID } from 'node:crypto';
+import { test, expect } from '@playwright/test';
+import { createMachine } from 'xstate';
+import { testPaths, formatTestCoverage, assertTestCoverage } from '@xstate/test/paths';
+import { createPlaywrightSut } from '@xstate/test/playwright';
+
+const EMAIL_ONLY_THE_BROWSER_ACCEPTS = 'someone@localhost';
+
+const START = { invited: false, joined: false, role: 'User' };
+
+const workspaceMachine = createMachine({
+  id: 'workspace',
+  initial: 'personalDashboard',
+  context: START,
+  states: {
+    personalDashboard: { on: { OPEN_CREATE: { target: 'creating' } } },
+    creating: {
+      on: {
+        SUBMIT_BLANK_NAME: { target: 'nameRejected' },
+        SUBMIT_NAME: { target: 'roster' }
+      }
+    },
+    nameRejected: { on: { SUBMIT_NAME: { target: 'roster' } } },
+    roster: {
+      on: {
+        OPEN_INVITE: { target: 'inviting' },
+        OPEN_DELETE: { target: 'deleting' },
+        COLLABORATOR_JOINS: ({ context }) =>
+          context.invited ? { target: 'roster', context: { ...context, invited: false, joined: true } } : undefined,
+        PROMOTE: ({ context }) =>
+          context.joined && context.role === 'User'
+            ? { target: 'roster', context: { ...context, role: 'Admin' } }
+            : undefined,
+        DEMOTE: ({ context }) =>
+          context.joined && context.role === 'Admin'
+            ? { target: 'roster', context: { ...context, role: 'User' } }
+            : undefined,
+        REMOVE: ({ context }) => (context.joined ? { target: 'roster', context: START } : undefined),
+        COLLABORATOR_LEAVES: ({ context }) => (context.joined ? { target: 'roster', context: START } : undefined),
+        TRANSFER: ({ context }) => (context.joined ? { target: 'rosterAsAdmin' } : undefined)
+      }
+    },
+    inviting: {
+      on: {
+        SUBMIT_BAD_EMAIL: { target: 'badEmailRejected' },
+        SUBMIT_INVITE: ({ context }) =>
+          context.joined ? undefined : { target: 'inviteSent', context: { ...context, invited: true } },
+        INVITE_MEMBER: ({ context }) => (context.joined ? { target: 'memberRejected' } : undefined),
+        CANCEL: { target: 'roster' }
+      }
+    },
+    badEmailRejected: { on: { CANCEL: { target: 'roster' } } },
+    memberRejected: { on: { CANCEL: { target: 'roster' } } },
+    inviteSent: { on: { BACK_TO_ROSTER: { target: 'roster' } } },
+    rosterAsAdmin: { on: { LEAVE: { target: 'workspaceGone' } } },
+    deleting: {
+      on: {
+        SUBMIT_WRONG_NAME: { target: 'deleteRejected' },
+        SUBMIT_RIGHT_NAME: { target: 'workspaceGone' },
+        CANCEL: { target: 'roster' }
+      }
+    },
+    deleteRejected: { on: { SUBMIT_RIGHT_NAME: { target: 'workspaceGone' } } },
+    workspaceGone: {}
+  }
+});
+
+const fetchLatestNonce = async (email) => {
+  const response = await fetch(`http://localhost:3000/dev/nonces?email=${encodeURIComponent(email)}`);
+  const { nonce } = await response.json();
+  return nonce;
+};
+
+const signIn = async (page, email) => {
+  await page.goto('/signin');
+  await page.getByLabel('Email').fill(email);
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByText('To sign in, click the link sent to')).toBeVisible();
+  await page.goto(`/continue?nonce=${await fetchLatestNonce(email)}`);
+  await page.getByRole('button', { name: 'Sign In' }).click();
+  await expect(page).toHaveURL('/');
+};
+
+const noBrowserSut = { create: () => ({ send: () => {} }) };
+const plan = await testPaths(workspaceMachine, {
+  pathGenerator: 'edges',
+  sut: noBrowserSut
+});
+const walks = plan.results.map((result) => result.path);
+
+const routeOf = (path) =>
+  ['personalDashboard', ...path.steps.map((step) => `${step.event.type} → ${step.state.value}`)].join(' → ');
+
+const pageSut = (page, testInfo) => {
+  const walkSuffix = randomUUID().slice(0, 8);
+  const ownerEmail = `e2e-model-ws-owner-${walkSuffix}@example.com`;
+  const collaboratorEmail = `e2e-model-ws-collaborator-${walkSuffix}@example.com`;
+  const workspaceName = `Model ${walkSuffix}`;
+  let collaboratorContext = null;
+
+  const collaboratorPage = async () => {
+    if (!collaboratorContext) {
+      collaboratorContext = await page
+        .context()
+        .browser()
+        .newContext({
+          baseURL: testInfo.project.use.baseURL,
+          recordVideo: { dir: testInfo.outputPath('collaborator-video') }
+        });
+      await collaboratorContext.newPage();
+    }
+    return collaboratorContext.pages()[0];
+  };
+
+  const rowOf = (target, email) => target.getByRole('row').filter({ hasText: email });
+
+  const sut = createPlaywrightSut(page, {
+    testInfo,
+    step: (name, body) => test.step(name, body),
+    // Rejected forms answer 400 by design, and Chrome logs each as a console
+    // error, so only server errors fail a step.
+    oracles: { pageError: true, unhandledRejection: true, http: 500 },
+    reset: async (page) => {
+      await page.context().clearCookies();
+      await signIn(page, ownerEmail);
+    },
+    events: {
+      OPEN_CREATE: async (page) => {
+        await page.goto('/workspaces');
+        await page.getByRole('link', { name: 'Create a new workspace' }).click();
+      },
+      SUBMIT_BLANK_NAME: async (page) => {
+        await page.getByLabel('Workspace name').fill('   ');
+        await page.getByRole('button', { name: 'Create workspace' }).click();
+      },
+      SUBMIT_NAME: async (page) => {
+        await page.getByLabel('Workspace name').fill(workspaceName);
+        await page.getByRole('button', { name: 'Create workspace' }).click();
+      },
+      OPEN_INVITE: (page) => page.getByRole('link', { name: 'Invite', exact: true }).click(),
+      SUBMIT_BAD_EMAIL: async (page) => {
+        await page.getByLabel('Email', { exact: true }).fill(EMAIL_ONLY_THE_BROWSER_ACCEPTS);
+        await page.getByRole('button', { name: 'Send invite' }).click();
+      },
+      SUBMIT_INVITE: async (page) => {
+        await page.getByLabel('Email', { exact: true }).fill(collaboratorEmail);
+        await page.getByRole('button', { name: 'Send invite' }).click();
+      },
+      INVITE_MEMBER: async (page) => {
+        await page.getByLabel('Email', { exact: true }).fill(collaboratorEmail);
+        await page.getByRole('button', { name: 'Send invite' }).click();
+      },
+      CANCEL: (page) => page.getByRole('link', { name: 'Cancel' }).click(),
+      BACK_TO_ROSTER: (page) => page.getByLabel('Breadcrumb').getByRole('link', { name: 'Collaborators' }).click(),
+      COLLABORATOR_JOINS: async (page) => {
+        await signIn(await collaboratorPage(), collaboratorEmail);
+        await page.reload();
+      },
+      PROMOTE: async (page) => {
+        const row = rowOf(page, collaboratorEmail);
+        await row.getByRole('combobox').selectOption('Admin');
+        await row.getByRole('button', { name: 'Update' }).click();
+      },
+      DEMOTE: async (page) => {
+        const row = rowOf(page, collaboratorEmail);
+        await row.getByRole('combobox').selectOption('User');
+        await row.getByRole('button', { name: 'Update' }).click();
+      },
+      REMOVE: async (page) => {
+        await rowOf(page, collaboratorEmail).getByRole('link', { name: 'Remove' }).click();
+        await page.getByRole('button', { name: 'Remove' }).click();
+      },
+      COLLABORATOR_LEAVES: async (page) => {
+        const collaborator = await collaboratorPage();
+        await collaborator.goto('/workspaces');
+        await rowOf(collaborator, workspaceName).getByRole('button', { name: 'Switch' }).click();
+        await collaborator.goto('/workspace');
+        await collaborator.getByRole('link', { name: 'Leave workspace' }).click();
+        await collaborator.getByRole('button', { name: 'Leave workspace' }).click();
+        await expect(collaborator).toHaveURL('/workspaces');
+        await expect(rowOf(collaborator, 'Personal')).toContainText('Active');
+        await page.reload();
+      },
+      TRANSFER: async (page) => {
+        await rowOf(page, collaboratorEmail).getByRole('link', { name: 'Make owner' }).click();
+        await page.getByRole('button', { name: 'Make owner' }).click();
+      },
+      LEAVE: async (page) => {
+        await page.getByRole('link', { name: 'Leave workspace' }).click();
+        await page.getByRole('button', { name: 'Leave workspace' }).click();
+      },
+      OPEN_DELETE: (page) => page.getByRole('link', { name: 'Delete this workspace' }).click(),
+      SUBMIT_WRONG_NAME: async (page) => {
+        await page.getByLabel('Confirm workspace name').fill(`${workspaceName} typo`);
+        await page.getByRole('button', { name: 'Delete', exact: true }).click();
+      },
+      SUBMIT_RIGHT_NAME: async (page) => {
+        await page.getByLabel('Confirm workspace name').fill(workspaceName);
+        await page.getByRole('button', { name: 'Delete', exact: true }).click();
+      }
+    },
+    states: {
+      personalDashboard: async (page) => {
+        await expect(page).toHaveURL('/');
+        await expect(page.getByLabel('Breadcrumb').getByRole('link', { name: 'Personal workspace' })).toBeVisible();
+      },
+      creating: async (page) => {
+        await expect(page).toHaveURL('/workspaces/create');
+        await expect(page.getByRole('alert')).toHaveCount(0);
+      },
+      nameRejected: async (page) => {
+        await expect(page.getByRole('alert')).toHaveText('A workspace name (up to 80 characters) is required.');
+        await expect(page.getByLabel('Workspace name')).toBeVisible();
+      },
+      roster: async (page, { context }) => {
+        await expect(page).toHaveURL('/workspace');
+        await expect(page.getByLabel('Breadcrumb').getByRole('link', { name: workspaceName })).toBeVisible();
+        await expect(page.getByRole('alert')).toHaveCount(0);
+        const row = rowOf(page, collaboratorEmail);
+        await expect(row).toHaveCount(context.invited || context.joined ? 1 : 0);
+        if (context.invited) await expect(row).toContainText('Pending invite');
+        if (context.joined) await expect(row.getByRole('combobox')).toHaveValue(context.role);
+      },
+      inviting: async (page) => {
+        await expect(page).toHaveURL('/workspace/invite');
+        await expect(page.getByLabel('Email', { exact: true })).toBeVisible();
+      },
+      badEmailRejected: async (page) => {
+        await expect(page.getByRole('alert')).toHaveText('A valid email address is required.');
+      },
+      memberRejected: async (page) => {
+        await expect(page.getByRole('alert')).toHaveText('That person is already a collaborator.');
+      },
+      inviteSent: async (page) => {
+        await expect(page).toHaveURL(/\/workspace\/invite\/sent\?email=/);
+        await expect(page.getByText(collaboratorEmail)).toBeVisible();
+      },
+      rosterAsAdmin: async (page) => {
+        await expect(rowOf(page, collaboratorEmail)).toContainText('Owner');
+        await expect(page.getByRole('link', { name: 'Delete this workspace' })).toHaveCount(0);
+      },
+      deleting: async (page) => {
+        await expect(page).toHaveURL('/workspace/delete');
+        await expect(page.getByLabel('Confirm workspace name')).toBeVisible();
+      },
+      deleteRejected: async (page) => {
+        await expect(page.getByRole('alert')).toHaveText('That name does not match. The workspace was not deleted.');
+      },
+      workspaceGone: async (page) => {
+        await expect(page).toHaveURL('/workspaces');
+        await expect(rowOf(page, workspaceName)).toHaveCount(0);
+        await expect(rowOf(page, 'Personal')).toContainText('Active');
+      }
+    }
+  });
+  return { sut, close: () => collaboratorContext?.close() };
+};
+
+test.use({ video: 'on' });
+
+test.describe('workspace model', () => {
+  test('the walks cover every state and transition', async ({}, testInfo) => {
+    await testInfo.attach('coverage', {
+      body: `${walks.length} walks\n${walks.map(routeOf).join('\n')}\n\n${formatTestCoverage(plan.coverage)}`,
+      contentType: 'text/plain'
+    });
+    assertTestCoverage(plan.coverage, { states: 1, transitions: 1 });
+  });
+
+  walks.forEach((path, i) => {
+    test(`walk ${i + 1}: ${routeOf(path)}`, async ({ page }, testInfo) => {
+      const { sut, close } = pageSut(page, testInfo);
+      try {
+        await testPaths(workspaceMachine, { paths: [path], sut });
+      } finally {
+        await close();
+      }
+    });
+  });
+});

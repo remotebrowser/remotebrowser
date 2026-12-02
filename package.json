@@ -43,8 +43,10 @@
     "@playwright/test": "~1.62.0",
     "@types/node": "~26.1.2",
     "@types/ws": "^8.18.1",
+    "@xstate/test": "2.0.0-beta.4",
     "oxfmt": "~0.75.0",
     "oxlint": "~1.75.0",
-    "oxlint-tsgolint": "~7.0.2001"
+    "oxlint-tsgolint": "~7.0.2001",
+    "xstate": "6.0.0-beta.7"
   }
 }

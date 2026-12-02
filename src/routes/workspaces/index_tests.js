@@ -73,3 +73,18 @@ test("GET /workspaces lists the caller's workspace first, then their workspaces,
     'the workspace leads the list however the query ordered it'
   );
 });
+
+test('GET /workspaces marks the personal workspace Active when the session names one the caller left', async () => {
+  const created = await findOrCreateUser({ email: 'user@example.com' });
+  userId = created.data.id;
+  userPublicId = created.data.publicId;
+  await ensurePersonalWorkspace({ userId, email: 'user@example.com', personalWorkspaceId: null });
+  await createWorkspace({ name: 'Gone Corp', ownerId: userId, workspaceId: 3456 });
+
+  const cookie = makeSessionCookie({ activeWorkspaceId: 3456 });
+  const res = await setupApp().request('/workspaces', { headers: { cookie: `session=${cookie}` } });
+  assert.equal(res.status, 200);
+  const body = await res.text();
+  assert.match(body, /Personal<\/td>\s*<td>Owner<\/td>\s*<td>\s*Active/);
+  assert.doesNotMatch(body, />Switch</);
+});
