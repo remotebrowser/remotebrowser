@@ -127,6 +127,22 @@ if (logsExporterOptions) {
   consola.warn('OTEL_EXPORTER_OTLP_ENDPOINT not set - OTLP log export disabled');
 }
 
+const POLLED_SPAN_NAME = 'GET /api/v1/browsers/:browserId';
+
+const isDroppedSpan = (span) =>
+  span.name === POLLED_SPAN_NAME && Number(span.attributes['http.response.status_code']) < 400;
+
+const filterPolledSpans = (processor) => ({
+  onStart: (span, context) => processor.onStart(span, context),
+  onEnd: (span) => {
+    if (!isDroppedSpan(span)) {
+      processor.onEnd(span);
+    }
+  },
+  forceFlush: () => processor.forceFlush(),
+  shutdown: () => processor.shutdown()
+});
+
 const tracesExporterOptions = resolveExporterOptions('traces');
 
 let tracesProvider = null;
@@ -135,7 +151,7 @@ if (tracesExporterOptions) {
   consola.start(`Sending traces via OTLP to ${tracesExporterOptions.url}`);
   tracesProvider = new NodeTracerProvider({
     resource: resource(),
-    spanProcessors: [new BatchSpanProcessor(new OTLPTraceExporter(tracesExporterOptions))]
+    spanProcessors: [filterPolledSpans(new BatchSpanProcessor(new OTLPTraceExporter(tracesExporterOptions)))]
   });
   tracesProvider.register();
 } else {
