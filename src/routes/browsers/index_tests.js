@@ -112,8 +112,16 @@ test("GET /browsers renders a table of the active workspace's browser instances,
   const body = await res.text();
   assert.match(body, /<th>Name<\/th>/);
   assert.match(body, /<th>Status<\/th>/);
-  assert.match(body, new RegExp(`<a href="/browsers/${otter.data.publicId}">calm-otter</a>`));
-  assert.match(body, new RegExp(`<a href="/browsers/${fox.data.publicId}">brave-fox</a>`));
+  assert.match(
+    body,
+    new RegExp(
+      `<a href="/browsers/${otter.data.publicId}" id="browser-link-${otter.data.publicId}"\\s*>calm-otter</a\\s*>`
+    )
+  );
+  assert.match(
+    body,
+    new RegExp(`<a href="/browsers/${fox.data.publicId}" id="browser-link-${fox.data.publicId}"\\s*>brave-fox</a\\s*>`)
+  );
   const foxIndex = body.indexOf('brave-fox');
   const otterIndex = body.indexOf('calm-otter');
   assert.ok(foxIndex > -1 && otterIndex > -1, 'both browser names render');
@@ -256,4 +264,30 @@ test('GET /browsers says no browsers match when the filter leaves none', async (
   await makeMixedBrowsers();
   const body = await fetchBrowsers('/browsers?status=error');
   assert.match(body, /No\s+error\s+browsers\./);
+});
+
+const assertFocusablesKeepIds = (region) => {
+  const tags = region.match(/<(a|button|select|textarea|input)\b[^>]*>/g) ?? [];
+  assert.ok(tags.length > 0, 'the polled region has focusable elements');
+  assert.deepEqual(
+    tags.filter((tag) => !/\sid="/.test(tag) && !/type="hidden"/.test(tag)),
+    []
+  );
+  const ids = [...region.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
+  assert.equal(new Set(ids).size, ids.length, 'ids are unique');
+};
+
+test('GET /browsers gives every link in the polled #browser-view a stable id, so focus survives the poll', async () => {
+  const workspaceId = await makeUser();
+  const otter = await launchBrowserInstance({ workspaceId, userId, browserName: 'calm-otter' });
+  const fox = await launchBrowserInstance({ workspaceId, userId, browserName: 'brave-fox' });
+  const body = await (
+    await setupApp().request('/browsers', { headers: { cookie: `session=${makeSessionCookie()}` } })
+  ).text();
+  assert.match(
+    body,
+    new RegExp(`<a href="/browsers/${otter.data.publicId}" id="browser-link-${otter.data.publicId}"\\s*>`)
+  );
+  assert.match(body, new RegExp(`id="browser-link-${fox.data.publicId}"`));
+  assertFocusablesKeepIds(body.match(/id="browser-view"[\s\S]*?<div class="browser-table-actions">/)[0]);
 });

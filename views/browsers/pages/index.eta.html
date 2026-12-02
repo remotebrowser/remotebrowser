@@ -47,7 +47,9 @@ include('/partials/topnav', it) %> <%~ include('/partials/breadcrumbs', it) %>
         />
         <% } %>
         <figcaption>
-          <a href="/browsers/<%= it.browser.publicId %>/pages/<%= page.pageId %>"><%= title %></a>
+          <a href="/browsers/<%= it.browser.publicId %>/pages/<%= page.pageId %>" id="page-link-<%= page.pageId %>"
+            ><%= title %></a
+          >
           <div class="page-card-url"><%= domain %></div>
         </figcaption>
       </figure>

@@ -62,14 +62,19 @@ test('the workspace page lists the active CLI sessions', async () => {
   const { session } = await login(user);
   const body = await (await get('/', user)).text();
   assert.match(body, /<h2>CLI Sessions<\/h2>/);
-  assert.match(body, new RegExp(`<a href="/cli/${session.publicId}">CLI on my-laptop</a>`));
+  assert.match(
+    body,
+    new RegExp(
+      `<a href="/cli/${session.publicId}" id="cli-session-link-${session.publicId}"\\s*>CLI on my-laptop</a\\s*>`
+    )
+  );
 });
 
 test('the workspace page links to the CLI guide when there is no CLI session', async () => {
   const user = await makeUser();
   const body = await (await get('/', user)).text();
   assert.match(body, /No active sessions for the/);
-  assert.match(body, /<a href="https:\/\/remotebrowser.ai\/cli\/">CLI<\/a>/);
+  assert.match(body, /<a href="https:\/\/remotebrowser.ai\/cli\/" id="cli-docs-link">CLI<\/a>/);
 });
 
 test('GET /cli/:id shows what is known about the session and a Revoke button', async () => {

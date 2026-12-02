@@ -21,7 +21,7 @@ include('/partials/breadcrumbs', it) %>
       <% } %> <% } else { %>
       <div class="browser-grid">
         <% it.browsers.forEach(function(browser) { %>
-        <a class="browser-grid-card" href="/browsers/<%= browser.publicId %>">
+        <a class="browser-grid-card" href="/browsers/<%= browser.publicId %>" id="browser-card-<%= browser.publicId %>">
           <span class="browser-grid-name" title="<%= browser.browserName %>"><%= browser.browserName %></span>
           <% if (browser.status === 'suspended') { %> <% /* Dimmed with the same label as on the browser's page, so it
           does not pass for live. */ %> <% if (browser.hasThumbnail) { %>
