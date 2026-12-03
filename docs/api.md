@@ -168,9 +168,13 @@ _Example_: `curl -H "Authorization: Bearer $API_KEY" http://localhost:3000/api/v
 ["B5xqk2m", "Babc234"]
 ```
 
-## Connect to a browser over CDP
+## Connect over CDP
 
-`GET /api/v1/browsers/{browser_id}/cdp` upgrades the connection to a WebSocket and tunnels a [Chrome DevTools Protocol](https://chromedevtools.github.io/devtools-protocol) (CDP) session to the browser. The API key goes in the `Authorization` header of the upgrade request. If the browser cannot be reached, the server accepts the WebSocket and then closes it with close code 4502.
+There are two ways to drive a browser over the [Chrome DevTools Protocol](https://chromedevtools.github.io/devtools-protocol) (CDP). Use authenticated CDP whenever you can. Use temporary CDP only for tools that cannot send an `Authorization` header.
+
+### Authenticated CDP
+
+`GET /api/v1/browsers/{browser_id}/cdp` upgrades the connection to a WebSocket and tunnels a CDP session to the browser. Pass the API key as a Bearer token in the `Authorization` header of the upgrade request. This is the secure way to connect, because the key never appears in the URL. If the browser cannot be reached, the server accepts the WebSocket and then closes it with close code 4502.
 
 An open session keeps checking its API key. If the key is deleted or expires, or its creator leaves the workspace, the server closes the session with close code 4401. This happens at once when the change is made on the same server, and otherwise within a minute.
 
@@ -183,6 +187,52 @@ const target = 'ws://localhost:3000/api/v1/browsers/B5xqk2m/cdp';
 const browser = await chromium.connectOverCDP(target, {
   headers: { Authorization: `Bearer ${process.env.API_KEY}` }
 });
+const [context] = browser.contexts();
+const page = await context.newPage();
+await page.goto('https://example.com');
+await browser.close();
+```
+
+### Temporary CDP
+
+`POST /api/v1/browsers/{browser_id}/handles` creates a handle: a temporary CDP URL, `wss://<server>/cdp/handle/<handle>`, that needs no header. It is a less secure alternative to [authenticated CDP](#authenticated-cdp), for tools that cannot send the `Authorization` header.
+
+!!! warning
+
+    The secret is in the URL itself, so anyone who holds the URL can drive the browser, and a URL is easy to leak, for example in logs, shell history, or error messages. Keep both limits below as low as your tool allows.
+
+For this reason, a handle is always limited in time and in usage count, and it stops working when either limit is reached. The body is optional and sets these limits:
+
+- `ttl_seconds`: seconds until the handle expires, from 1 to 86400 (24 hours). The default is 7200 (2 hours).
+- `usage_count`: how many connection attempts the handle allows, from 1 to 100. The default is 1, which makes the handle a one-time URL. Every attempt uses one, whether or not it succeeds in reaching the browser.
+
+_Example_: `curl -X POST -H "Authorization: Bearer $API_KEY" -d '{"usage_count": 3}' http://localhost:3000/api/v1/browsers/B5xqk2m/handles` returns HTTP 201 with:
+
+```json
+{
+  "handle_id": "h7kq2m9xpwa",
+  "expires_timestamp": 1793836800000,
+  "usage_count": 3,
+  "cdp_url": "ws://localhost:3000/cdp/handle/H..."
+}
+```
+
+The `cdp_url` is shown only in this response. The expiry is in milliseconds since the Unix epoch. Only a starting or running browser can get a new handle; any other gets HTTP 409, with its `browser_id` and current `status`. A browser can have many handles, but at most 16 that are still usable; past that, the call gets HTTP 429. A setting that is unknown or out of range gets HTTP 400.
+
+A handle that is expired or has no uses left is rejected with HTTP 410 and deleted. Every attempt also checks the person who created the handle: if they have left the workspace, the attempt gets HTTP 403. A connection that is already open stays open until the browser stops or the creator leaves the workspace (close code 4401, as with the Bearer token above).
+
+_Example (Playwright with Node.js)_:
+
+```js
+import { chromium } from 'playwright';
+
+const response = await fetch('http://localhost:3000/api/v1/browsers/B5xqk2m/handles', {
+  method: 'POST',
+  headers: { Authorization: `Bearer ${process.env.API_KEY}` }
+});
+const { cdp_url } = await response.json();
+
+const browser = await chromium.connectOverCDP(cdp_url);
 const [context] = browser.contexts();
 const page = await context.newPage();
 await page.goto('https://example.com');

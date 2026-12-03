@@ -26,6 +26,7 @@ test('migrate creates the application tables once', async () => {
       tables.rows.map((row) => row.tablename),
       [
         'api_keys',
+        'browser_handles',
         'browser_instances',
         'browser_launches',
         'cli_sessions',
@@ -56,7 +57,8 @@ test('migrate creates the application tables once', async () => {
         '012_browser_launches.sql',
         '013_browser_instances_extra.sql',
         '014_cli_login.sql',
-        '015_drop_browser_handle.sql'
+        '015_drop_browser_handle.sql',
+        '016_browser_handles.sql'
       ]
     );
   });

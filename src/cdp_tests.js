@@ -46,6 +46,7 @@ import { WebSocket, WebSocketServer } from 'ws';
 const {
   mountCdpRelay,
   apiCdpBrowserId,
+  handleCdpHandle,
   UNREACHABLE_CLOSE_CODE,
   REVOKED_CLOSE_CODE,
   RELAY_SOCKET_OPTIONS,
@@ -142,6 +143,8 @@ const startRelay = ({
   browserExists = defaultBrowserExists,
   authorizeApiBrowser = defaultAuthorizeApi,
   authorizeSessionBrowser = defaultAuthorizeSession,
+  useBrowserHandle,
+  authorizeHandleBrowser,
   sessionCheckInterval
 }) =>
   new Promise((resolve) => {
@@ -152,6 +155,8 @@ const startRelay = ({
       browserExists,
       authorizeApiBrowser,
       authorizeSessionBrowser,
+      useBrowserHandle,
+      authorizeHandleBrowser,
       sessionCheckInterval
     });
     server.listen(0, '127.0.0.1', () =>
@@ -213,7 +218,14 @@ const nextClose = (socket) =>
 // down; a socket left open would keep the test process alive.
 const withRelay = async (
   run,
-  { onUpstreamConnection, browserExists, authorizeApiBrowser, authorizeSessionBrowser } = {}
+  {
+    onUpstreamConnection,
+    browserExists,
+    authorizeApiBrowser,
+    authorizeSessionBrowser,
+    useBrowserHandle,
+    authorizeHandleBrowser
+  } = {}
 ) => {
   const upstream = await startUpstream(onUpstreamConnection);
   const opened = [];
@@ -227,7 +239,9 @@ const withRelay = async (
       cdpUrlFor: upstreamUrlFor(upstream.port),
       browserExists,
       authorizeApiBrowser,
-      authorizeSessionBrowser
+      authorizeSessionBrowser,
+      useBrowserHandle,
+      authorizeHandleBrowser
     });
     await run({
       upstream,
@@ -896,6 +910,158 @@ describe('mountCdpRelay on the REST API path', () => {
       assert.equal(code, UNREACHABLE_CLOSE_CODE);
     } finally {
       await relay.close();
+    }
+  });
+});
+
+describe('handleCdpHandle', () => {
+  test('returns the handle from a handle CDP upgrade path, ignoring a query string', () => {
+    assert.equal(handleCdpHandle('/cdp/handle/Habc'), 'Habc');
+    assert.equal(handleCdpHandle('/cdp/handle/Habc?x=1'), 'Habc');
+  });
+
+  test('returns null for any other path', () => {
+    for (const path of [
+      '/cdp/handle',
+      '/cdp/handle/',
+      '/cdp/handle/a/b',
+      '/cdp/Habc',
+      '/api/v1/browsers/Habc/cdp',
+      ''
+    ]) {
+      assert.equal(handleCdpHandle(path), null, `for ${JSON.stringify(path)}`);
+    }
+  });
+});
+
+describe('mountCdpRelay on the handle path', () => {
+  const HANDLE = `H${'a'.repeat(32)}`;
+  const HANDLE_PATH = `/cdp/handle/${HANDLE}`;
+  const GRANT = { handleId: 'hid2345678', userId: 7, workspaceId: 3, browserPublicId: 'Bhandle' };
+
+  // Hands out GRANT, and counts the attempts the relay makes.
+  const grantingUse = () => {
+    const attempts = [];
+    return {
+      attempts,
+      useBrowserHandle: async ({ handle }) => {
+        attempts.push(handle);
+        return { data: GRANT };
+      }
+    };
+  };
+  const allow = async (params) => ({ data: params.browserPublicId === 'Bhandle' ? UPSTREAM_ID : null });
+  // No header, no cookie, no origin: the handle is the only credential.
+  const bare = (relay, path = HANDLE_PATH) => connectWithHeaders(relay.port, path, {});
+
+  test('relays to the browser of the handle, without any other credential, and counts one attempt', async () => {
+    const { attempts, useBrowserHandle } = grantingUse();
+    await withRelay(
+      async ({ upstream, relay }) => {
+        const socket = await bare(relay);
+        socket.terminate();
+        assert.deepEqual(upstream.dialed, [`/api/v1/browsers/${UPSTREAM_ID}/cdp`]);
+        assert.deepEqual(attempts, [HANDLE]);
+      },
+      { useBrowserHandle, authorizeHandleBrowser: allow }
+    );
+  });
+
+  test('checks the permission of the handle’s creator in its workspace', async () => {
+    const { useBrowserHandle } = grantingUse();
+    const checked = [];
+    await withRelay(
+      async ({ relay }) => {
+        (await bare(relay)).terminate();
+        assert.deepEqual(checked, [{ userId: 7, workspaceId: 3, browserPublicId: 'Bhandle' }]);
+      },
+      {
+        useBrowserHandle,
+        authorizeHandleBrowser: async (params) => {
+          checked.push(params);
+          return allow(params);
+        }
+      }
+    );
+  });
+
+  test('answers 400, with no database read, for a malformed handle', async () => {
+    const { attempts, useBrowserHandle } = grantingUse();
+    await withRelay(
+      async ({ relay }) => {
+        for (const bad of ['Hshort', `x${'a'.repeat(32)}`, `H${'A'.repeat(32)}`, `H${'a'.repeat(33)}`]) {
+          await assert.rejects(bare(relay, `/cdp/handle/${bad}`), (error) => error.statusCode === 400);
+        }
+        assert.deepEqual(attempts, []);
+      },
+      { useBrowserHandle, authorizeHandleBrowser: allow }
+    );
+  });
+
+  test('answers 410, and dials nothing, for a handle that is unknown, expired or spent', async () => {
+    await withRelay(
+      async ({ upstream, relay }) => {
+        await assert.rejects(bare(relay), (error) => error.statusCode === 410);
+        assert.deepEqual(upstream.dialed, []);
+      },
+      { useBrowserHandle: async () => ({ data: null }), authorizeHandleBrowser: allow }
+    );
+  });
+
+  test('answers 403 when the creator no longer belongs to the workspace', async () => {
+    const { useBrowserHandle } = grantingUse();
+    await withRelay(
+      async ({ upstream, relay }) => {
+        await assert.rejects(bare(relay), (error) => error.statusCode === 403);
+        assert.deepEqual(upstream.dialed, []);
+      },
+      { useBrowserHandle, authorizeHandleBrowser: async () => ({ error: 'UNAUTHORIZED' }) }
+    );
+  });
+
+  test('answers 404 when the browser is gone, and 503 when a check fails', async () => {
+    const { useBrowserHandle } = grantingUse();
+    await withRelay(
+      async ({ relay }) => {
+        await assert.rejects(bare(relay), (error) => error.statusCode === 404);
+      },
+      { useBrowserHandle, authorizeHandleBrowser: async () => ({ data: null }) }
+    );
+    await withRelay(
+      async ({ relay }) => {
+        await assert.rejects(bare(relay), (error) => error.statusCode === 503);
+      },
+      { useBrowserHandle, authorizeHandleBrowser: async () => ({ error: 'DATABASE_DOWN' }) }
+    );
+    await withRelay(
+      async ({ relay }) => {
+        await assert.rejects(bare(relay), (error) => error.statusCode === 503);
+      },
+      { useBrowserHandle: async () => ({ error: 'DATABASE_DOWN' }), authorizeHandleBrowser: allow }
+    );
+  });
+
+  test(`closes an open session with ${REVOKED_CLOSE_CODE} once the creator loses access, without taking another use`, async () => {
+    const { attempts, useBrowserHandle } = grantingUse();
+    let permitted = true;
+    const upstream = await startUpstream();
+    const relay = await startRelay({
+      cdpUrlFor: upstreamUrlFor(upstream.port),
+      useBrowserHandle,
+      authorizeHandleBrowser: async (params) => (permitted ? allow(params) : { error: 'UNAUTHORIZED' }),
+      sessionCheckInterval: 20
+    });
+    try {
+      const socket = await bare(relay);
+      await settle(80);
+      assert.equal(socket.readyState, WebSocket.OPEN);
+      permitted = false;
+      const { code } = await nextClose(socket);
+      assert.equal(code, REVOKED_CLOSE_CODE);
+      assert.equal(attempts.length, 1);
+    } finally {
+      await relay.close();
+      await upstream.close();
     }
   });
 });
