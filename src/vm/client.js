@@ -122,7 +122,10 @@ const createVmClient = ({
         ...machine
       });
       if (settle) {
-        await rm(path.join(dir, 'qmp.sock'), { force: true });
+        const running = await readPid(dir);
+        if (running === null || !(await isAlive(running, dir))) {
+          await rm(path.join(dir, 'qmp.sock'), { force: true });
+        }
       }
       const { pid, exited } = await start([binary, ...args], logFile);
       /** @type {number | null} */

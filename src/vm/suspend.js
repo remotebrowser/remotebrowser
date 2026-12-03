@@ -35,7 +35,11 @@ const createSuspender = ({
     return run;
   };
 
-  const forgetPorts = async (dir, { cdpHostPort, vncHostPort }) => {
+  const forgetPorts = async (dir, { pid, cdpHostPort, vncHostPort }) => {
+    const running = await readPid(dir);
+    if (running !== null && running !== pid && (await isAlive(running, dir))) {
+      return;
+    }
     for (const [file, port] of [
       ['cdp-port', cdpHostPort],
       ['vnc-port', vncHostPort]
