@@ -1,7 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FRIENDLY_CHARS } from './id.js';
-import { generateBrowserHandle } from './handle.js';
 import {
   generateApiKey,
   isWellFormedApiKey,
@@ -68,12 +67,6 @@ describe('isWellFormedApiKey', () => {
     for (const char of ['0', '1', 'l', 'o', 'A', '-', '/', '%']) {
       assert.equal(isWellFormedApiKey(key.slice(0, -1) + char), false, `for ${char}`);
     }
-  });
-
-  // The MAC is tagged, so a browser handle's body cannot be replayed as a key.
-  test('rejects a browser handle wearing the API key prefix', () => {
-    const handle = generateBrowserHandle();
-    assert.equal(isWellFormedApiKey(API_KEY_PREFIX + handle.slice(1)), false);
   });
 
   test('rejects empty and non-string input', () => {

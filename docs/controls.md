@@ -21,9 +21,9 @@ A list of strings helps you rotate the secret. The first string is the main secr
 
 `RESOURCE_HMAC_SECRET` is a single string (at least 32 hex characters). It is required in production, and the app will not start without it.
 
-This secret signs browser handles. A handle is the public name that drives a browser. It is a random nonce plus a short HMAC that uses this secret. The HMAC lets the app reject a malformed handle early, before any database call.
+This secret signs API keys and CLI tokens. Each one is a random nonce plus a short HMAC that uses this secret. The HMAC lets the app reject a malformed key or token early, before any database call.
 
-Keep this secret separate from `SESSION_SECRET`. If a session secret leaks, it exposes auth data, but if a resource secret leaks, an attacker can forge handles. A handle cannot be rotated after it is issued, so there is no rotation list here. Only the current secret is accepted, and changing it invalidates every existing handle. Treat it as a secret, and never log a handle, because anyone who holds a handle can drive the browser it names.
+Keep this secret separate from `SESSION_SECRET`. The random nonce is what protects a key or token, so a leaked resource secret does not let anyone forge one, but it does let junk reach the database. There is no rotation list here. Only the current secret is accepted, and changing it invalidates every existing API key and CLI token.
 
 ## Secure cookies flag
 

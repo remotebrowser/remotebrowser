@@ -14,7 +14,6 @@ const {
   launchBrowserInstance,
   recordProvisionedBrowser,
   getBrowserInstance,
-  browserIdForHandle,
   updateBrowserInstanceStatus,
   transitionBrowserInstanceStatus
 } = await import('../../models/browsers.js');
@@ -63,8 +62,7 @@ const makeUser = async () => {
   return workspace.data.workspaceId;
 };
 
-// Seeds a fully-provisioned, running browser (internal id recorded; the handle
-// is issued with the row at launch).
+// Seeds a fully-provisioned, running browser (internal id recorded).
 const makeRunningBrowser = async (workspaceId, { browserName = 'calm-otter', internalBrowserId = 'br-1' } = {}) => {
   const launched = await launchBrowserInstance({
     workspaceId,
@@ -73,9 +71,8 @@ const makeRunningBrowser = async (workspaceId, { browserName = 'calm-otter', int
     browserDescription: ''
   });
   const browserInstanceId = launched.data.browserInstanceId;
-  const handle = (await getBrowserInstance({ workspaceId, browserInstanceId })).data.browserHandle;
   await recordProvisionedBrowser({ workspaceId, browserInstanceId, internalBrowserId, userId });
-  return { browserInstanceId, publicId: launched.data.publicId, handle, internalBrowserId };
+  return { browserInstanceId, publicId: launched.data.publicId, internalBrowserId };
 };
 
 const cookieFor = (activeWorkspaceId) => makeSessionCookie({ activeWorkspaceId: activeWorkspaceId });
@@ -235,9 +232,9 @@ test('POST /browsers/:browserId/terminate refuses a submission for a workspace t
   }
 });
 
-test('POST /browsers/:browserId/terminate stops the browser, revokes the handle, deletes the instance, and redirects', async () => {
+test('POST /browsers/:browserId/terminate stops the browser, deletes the instance, and redirects', async () => {
   const workspaceId = await makeUser();
-  const { browserInstanceId, publicId, internalBrowserId, handle } = await makeRunningBrowser(workspaceId);
+  const { browserInstanceId, publicId, internalBrowserId } = await makeRunningBrowser(workspaceId);
   const { calls, restore } = stubVms();
   try {
     const res = await postTerminate(setupApp(), workspaceId, publicId, { name: '  calm-otter  ' });
@@ -247,8 +244,6 @@ test('POST /browsers/:browserId/terminate stops the browser, revokes the handle,
 
     const fetched = await getBrowserInstance({ workspaceId, browserInstanceId });
     assert.equal(fetched.data, null, 'the instance record must be deleted');
-    const resolved = await browserIdForHandle({ handle });
-    assert.equal(resolved.data, null, 'the public handle must be revoked');
   } finally {
     restore();
   }
@@ -341,7 +336,7 @@ test('POST /browsers/:browserId/terminate terminates a browser that never finish
   try {
     const res = await postTerminate(setupApp(), workspaceId, launched.data.publicId, { name: 'calm-otter' });
     assert.equal(res.status, 303);
-    assert.equal(calls.length, 0, 'no VM to stop, and no handle to revoke');
+    assert.equal(calls.length, 0, 'no VM to stop');
     const fetched = await getBrowserInstance({ workspaceId, browserInstanceId });
     assert.equal(fetched.data, null);
   } finally {
@@ -442,7 +437,7 @@ test('POST /browsers/:browserId/terminate lets an Owner terminate a browser they
 
 test('POST /browsers/:browserId/terminate leaves the browser untouched when the stop fails', async () => {
   const workspaceId = await makeUser();
-  const { browserInstanceId, publicId, internalBrowserId, handle } = await makeRunningBrowser(workspaceId);
+  const { browserInstanceId, publicId, internalBrowserId } = await makeRunningBrowser(workspaceId);
   const { restore } = stubVms(failToStop);
   try {
     const res = await postTerminate(setupApp(), workspaceId, publicId, { name: 'calm-otter' });
@@ -450,8 +445,7 @@ test('POST /browsers/:browserId/terminate leaves the browser untouched when the 
     assert.match(await res.text(), /unable to terminate/i);
     const fetched = await getBrowserInstance({ workspaceId, browserInstanceId });
     assert.ok(fetched.data, 'the instance record must not be deleted');
-    const resolved = await browserIdForHandle({ handle });
-    assert.equal(resolved.data, internalBrowserId, 'the handle must not be revoked');
+    assert.equal(fetched.data.internalBrowserId, internalBrowserId);
   } finally {
     restore();
   }
