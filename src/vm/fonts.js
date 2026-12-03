@@ -24,7 +24,7 @@ const POOLS = Object.freeze({
     ['Fira Code'],
     ['FreeSans', 'FreeSerif', 'FreeMono'],
     ['JetBrains Mono'],
-    ['IBM Plex Sans', 'IBM Plex Mono'],
+    ['IBM Plex Sans', 'IBM Plex Sans Condensed', 'IBM Plex Mono'],
     ['Source Code Pro']
   ]
 });
