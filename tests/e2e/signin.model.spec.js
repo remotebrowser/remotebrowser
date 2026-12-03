@@ -169,8 +169,6 @@ const pageSut = (page, testInfo) => {
   });
 };
 
-test.use({ video: 'on' });
-
 test.describe('sign-in model', () => {
   test('the walks cover every state and transition', async ({}, testInfo) => {
     await testInfo.attach('coverage', {
