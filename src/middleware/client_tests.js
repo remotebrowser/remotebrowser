@@ -36,7 +36,7 @@ const setupApp = () => {
 const captureConsola = () => {
   const calls = [];
   const originals = {};
-  for (const type of ['log', 'warn', 'error']) {
+  for (const type of ['log', 'info', 'warn', 'error']) {
     originals[type] = consola[type];
     consola[type] = (...args) => {
       calls.push({ type, args, activeSpanId: trace.getActiveSpan()?.spanContext().spanId });
@@ -104,9 +104,9 @@ describe('access log', () => {
     assert.deepEqual(attributes, { 'http.response.status_code': 404 });
   });
 
-  test('emits at WARN for a client error', async () => {
+  test('emits at INFO for a client error that is not failed access', async () => {
     const { calls } = await request('/missing');
-    assert.equal(calls[0].type, 'warn');
+    assert.equal(calls[0].type, 'info');
     assert.equal(calls[0].args[0], 'GET /missing 404');
   });
 
