@@ -29,6 +29,7 @@ import {
   SCREEN_SCALES,
   DEFAULT_SCREEN_SCALE_CHOICE
 } from '../browsers/launch.js';
+import { newFontSeed } from '../../vm/fonts.js';
 import { terminateBrowser } from '../browsers/terminate.js';
 import { suspendBrowserInstance, resumeBrowserInstance } from '../browsers/suspend.js';
 import {
@@ -88,6 +89,7 @@ const LAUNCH_SETTINGS = new Set([
   'os',
   'browser',
   'webgl',
+  'fonts',
   'screen_resolution',
   'screen_scale'
 ]);
@@ -164,6 +166,12 @@ const readSettings = async (c, { launch = false } = {}) => {
     }
     settings.webgl = body.webgl;
   }
+  if ('fonts' in body) {
+    if (typeof body.fonts !== 'boolean') {
+      return { response: c.json({ error: 'The fonts setting must be true or false.' }, 400) };
+    }
+    settings.fonts = body.fonts;
+  }
   if ('proxy' in body) {
     if (body.proxy !== null && typeof body.proxy !== 'string') {
       return { response: c.json({ error: 'The proxy must be a URL, or null to connect directly.' }, 400) };
@@ -192,6 +200,7 @@ routes.post('/', async (c) => {
     return c.json({ error: `${OSES[os].label} browsers are not available here yet. Please try again later.` }, 503);
   }
   const webgl = settings.webgl ?? true;
+  const fontSeed = settings.fonts ? newFontSeed() : null;
   const app = settings.browser ?? DEFAULT_BROWSER_APP;
   const user = c.get('user');
   const workspace = c.get('workspace');
@@ -200,7 +209,7 @@ routes.post('/', async (c) => {
     userId: user.id,
     browserName: settings.name ?? generateBrowserName(),
     browserDescription: settings.description ?? '',
-    config: launchConfig({ ...settings, webgl, app }),
+    config: launchConfig({ ...settings, webgl, fontSeed, app }),
     os,
     maxStarting: maxBrowserStarts()
   });
@@ -223,6 +232,7 @@ routes.post('/', async (c) => {
     screenResolution: settings.screenResolution ?? null,
     screenScale: settings.screenScale ?? null,
     webgl,
+    fontSeed,
     app
   });
   logAction(c, 'API browser launched', launched.data);

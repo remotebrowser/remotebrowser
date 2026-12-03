@@ -48,6 +48,10 @@ RUN dnf install -y --setopt=install_weak_deps=False \
         xorg-x11-server-Xwayland \
         liberation-fonts dejavu-sans-fonts google-noto-sans-fonts google-noto-sans-cjk-fonts \
         google-noto-color-emoji-fonts \
+        google-roboto-fonts google-roboto-mono-fonts open-sans-fonts lato-fonts abattis-cantarell-fonts \
+        fira-code-fonts gnu-free-sans-fonts \
+        gnu-free-serif-fonts gnu-free-mono-fonts jetbrains-mono-fonts ibm-plex-sans-fonts \
+        ibm-plex-mono-fonts adobe-source-code-pro-fonts \
     && dnf clean all \
     # chromium.service runs it under Debian's name.
     && ln -s chromium-browser /usr/bin/chromium

@@ -61,12 +61,13 @@ const SCREEN_SCALES = [100, 125, DEFAULT_SCREEN_SCALE, 175, 200].map((scale) => 
 }));
 const DEFAULT_SCREEN_SCALE_CHOICE = String(DEFAULT_SCREEN_SCALE);
 
-const launchConfig = ({ proxy = null, screenResolution = null, screenScale = null, webgl, app }) => ({
+const launchConfig = ({ proxy = null, screenResolution = null, screenScale = null, webgl, fontSeed = null, app }) => ({
   ...(proxy && { proxy: maskProxyUrl(proxy) }),
   browser: app,
   screenResolution: screenResolution ?? { ...DEFAULT_SCREEN_RESOLUTION },
   screenScale: screenScale ?? DEFAULT_SCREEN_SCALE,
-  webgl
+  webgl,
+  ...(fontSeed && { fontSeed })
 });
 
 export const routes = new Hono();
@@ -200,6 +201,7 @@ const startBrowser = async ({
   screenResolution = null,
   screenScale = null,
   webgl = false,
+  fontSeed = null,
   app = DEFAULT_BROWSER_APP,
   navigate = navigateBrowserToUrl,
   startMonitor = browserMonitors.startBrowserMonitor
@@ -216,6 +218,7 @@ const startBrowser = async ({
     screenResolution,
     screenScale,
     webgl,
+    fontSeed,
     app,
     onVmStarted: ({ browserId }) => void record(browserId)
   });
