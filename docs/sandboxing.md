@@ -68,7 +68,7 @@ The app keeps everything for the VMs in one directory, `.data/vm` by default. Se
 - **`machines`** holds one directory per browser, as described in [Lifecycle](#lifecycle).
 - **`run`** holds the VM that `vm/scripts/run.js` starts, as described in [Manual test](#manual-test).
 
-QEMU talks to the app over Unix sockets in these directories, and Linux limits a socket path to 107 characters (macOS to 103). If `VM_DATA_DIR` is too long for that, the app refuses to start.
+QEMU talks to the app over Unix sockets in these directories, and Linux limits a socket path to 107 characters (macOS to 103). If `VM_DATA_DIR` is too long for that, the app refuses to start. When `VM_DATA_DIR` is not set and the checkout is too deep for `.data/vm`, as a Git worktree often is, the app uses `~/.remotebrowser/<id>/vm` instead, with one `<id>` per checkout. Delete that directory when you delete the checkout.
 
 In the container, the app can build an image only with the host's Docker socket, since it has no Docker of its own. [Getting Started](getting-started.md) gives the server the socket, for a quick try. The socket gives full control of the host, and the server runs untrusted pages, so do not do this for a server that others use. Instead, build the image in a separate container, as [VM image](self-hosting.md#vm-image) shows. The image build does not use bind mounts, so it works from a container.
 

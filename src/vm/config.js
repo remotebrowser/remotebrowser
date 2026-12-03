@@ -1,7 +1,8 @@
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { consola } from 'consola/basic';
-import { socketPathsFit } from './layout.js';
+import { defaultVmDataDir, socketPathsFit } from './layout.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -11,7 +12,7 @@ const buildVmConfig = (env) => {
 
   // VM_DATA_DIR holds the image builds, the snapshot, and each VM's disk and
   // pidfile (layout.js), so it must survive an app restart.
-  const VM_DATA_DIR = path.resolve(env.VM_DATA_DIR || path.join(__dirname, '..', '..', '.data', 'vm'));
+  const VM_DATA_DIR = path.resolve(env.VM_DATA_DIR || defaultVmDataDir(path.join(__dirname, '..', '..'), os.homedir()));
   if (!socketPathsFit(VM_DATA_DIR)) {
     errors.push(`VM_DATA_DIR is too long for the VM's sockets: ${VM_DATA_DIR}`);
   }

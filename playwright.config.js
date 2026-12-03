@@ -1,7 +1,8 @@
 import { linkSync, mkdirSync, mkdtempSync, readdirSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { homedir, tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
+import { defaultVmDataDir } from './src/vm/layout.js';
 
 // One app serves both projects:
 // - the `app` project covers the pages that need no browser;
@@ -27,10 +28,10 @@ const listDir = (dir) => {
   }
 };
 const vmDataDirFor = () => {
-  const usual = process.env.VM_DATA_DIR || join(import.meta.dirname, '.data', 'vm');
-  mkdirSync(join(import.meta.dirname, '.data'), { recursive: true });
-  // Short, as QEMU's socket paths in it must fit Linux's limit (src/vm/layout.js).
-  const dir = mkdtempSync(join(import.meta.dirname, '.data', 'e2e'));
+  const checkoutDir = defaultVmDataDir(import.meta.dirname, homedir());
+  const usual = process.env.VM_DATA_DIR || checkoutDir;
+  mkdirSync(dirname(checkoutDir), { recursive: true });
+  const dir = mkdtempSync(join(dirname(checkoutDir), 'e2e'));
   for (const os of listDir(join(usual, 'images'))) {
     const images = (root) => join(root, 'images', os.name);
     for (const build of os.isDirectory() ? listDir(images(usual)) : []) {

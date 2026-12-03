@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import os from 'node:os';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { defaultVmDataDir } from './layout.js';
 
 const { describe } = test;
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
@@ -26,9 +29,9 @@ describe('QEMU VMs', () => {
     return JSON.parse(result.stdout.toString());
   };
 
-  test('defaults to a data dir at .data/vm, 4G of memory, and 2 CPUs', () => {
+  test('defaults to the data dir of the checkout, 4G of memory, and 2 CPUs', () => {
     const [dataDir, memory, cpus] = readVm({ VM_DATA_DIR: '', VM_MEMORY: '', VM_CPUS: '' });
-    assert.match(dataDir, /[/\\]\.data[/\\]vm$/);
+    assert.equal(dataDir, defaultVmDataDir(path.join(__dirname, '..', '..'), os.homedir()));
     assert.equal(memory, '4G');
     assert.equal(cpus, 2);
   });

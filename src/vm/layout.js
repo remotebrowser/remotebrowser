@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { OSES } from './os.js';
 import { MAX_SOCKET_PATH } from './qemu.js';
@@ -39,4 +40,12 @@ const longestSocketPath = (dataDir) => {
 
 const socketPathsFit = (dataDir) => longestSocketPath(dataDir).length <= MAX_SOCKET_PATH;
 
-export { osLayout, socketPathsFit, vmLayout };
+const checkoutId = (root) => createHash('sha256').update(path.resolve(root)).digest('hex').slice(0, 8);
+
+const defaultVmDataDir = (root, home) => {
+  const inCheckout = path.join(root, '.data', 'vm');
+  if (socketPathsFit(inCheckout)) return inCheckout;
+  return path.join(home, '.remotebrowser', checkoutId(root), 'vm');
+};
+
+export { defaultVmDataDir, osLayout, socketPathsFit, vmLayout };
