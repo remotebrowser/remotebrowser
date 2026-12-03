@@ -1,4 +1,4 @@
-import { constants as fsConstants } from 'node:fs';
+import { constants as fsConstants, existsSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { copyFile, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -45,6 +45,7 @@ const screenScaleLabel = (scale) => (scale ? `${scale}%` : 'default');
 
 const LAUNCH_ATTEMPTS = 3;
 const START_TIMEOUT_MS = 15000;
+const SETTLE_MS = 1000;
 const STOP_GRACE_MS = 5000;
 // Chromium takes a second or two to start, more on a busy host.
 const BROWSER_START_TIMEOUT_MS = 30000;
@@ -73,6 +74,7 @@ const createVmClient = ({
   startTimeoutMs = START_TIMEOUT_MS,
   browserStartTimeoutMs = BROWSER_START_TIMEOUT_MS,
   stopGraceMs = STOP_GRACE_MS,
+  settleMs = SETTLE_MS,
   suspendTimeoutMs = SUSPEND_TIMEOUT_MS,
   zstd = 'zstd',
   readScreenSize = readVncScreenSize,
@@ -93,21 +95,13 @@ const createVmClient = ({
       ({ code, stdout }) => code === 0 && /^dbus$/m.test(stdout)
     ));
 
-  const qmpAnswers = (socket) =>
-    connectQmp(socket).then(
-      (qmp) => {
-        qmp.close();
-        return true;
-      },
-      () => false
-    );
-
   // Starts QEMU for the machine in `dir`, booting it or, with `incoming`,
-  // loading that saved state, and waits until its CDP port is forwarded and
-  // its QMP socket answers, which another listener on the port cannot fake.
+  // loading that saved state, and waits until its CDP port is forwarded. With
+  // `settle`, QEMU must also have its QMP socket and stay up for a moment, as
+  // a port that another listener holds makes it exit at once.
   // Ports that QEMU cannot bind are retried with fresh ones; the first attempt
   // may ask for the ports the VM had before it was suspended.
-  const startVm = async ({ name, dir, machine, incoming, ports }) => {
+  const startVm = async ({ name, dir, machine, incoming, ports, settle = false }) => {
     const overlay = path.join(dir, 'overlay.qcow2');
     const logFile = path.join(dir, 'qemu.log');
     let lastError = '';
@@ -135,8 +129,13 @@ const createVmClient = ({
       });
       const deadline = Date.now() + startTimeoutMs;
       let ready = false;
+      let upSince = null;
       while (exitCode === null && Date.now() < deadline) {
-        ready = (await portOpen(cdpHostPort)) && (await qmpAnswers(path.join(dir, 'qmp.sock')));
+        ready = await portOpen(cdpHostPort);
+        if (ready && settle) {
+          upSince ??= existsSync(path.join(dir, 'qmp.sock')) ? Date.now() : null;
+          ready = upSince !== null && Date.now() - upSince >= settleMs;
+        }
         if (ready) {
           break;
         }
