@@ -121,13 +121,16 @@ const createVmClient = ({
         dbusDisplay: await hasDbusDisplay(),
         ...machine
       });
+      if (settle) {
+        await rm(path.join(dir, 'qmp.sock'), { force: true });
+      }
       const { pid, exited } = await start([binary, ...args], logFile);
       /** @type {number | null} */
       let exitCode = null;
       void exited.then((code) => {
         exitCode = code;
       });
-      const deadline = Date.now() + startTimeoutMs;
+      const deadline = Date.now() + startTimeoutMs + (settle ? settleMs : 0);
       let ready = false;
       let upSince = null;
       while (exitCode === null && Date.now() < deadline) {

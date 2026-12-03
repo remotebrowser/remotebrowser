@@ -35,12 +35,15 @@ const createSuspender = ({
     return run;
   };
 
-  const forgetPorts = async (dir) => {
-    const pid = await readPid(dir);
-    if (pid !== null && (await isAlive(pid, dir))) {
-      return;
+  const forgetPorts = async (dir, { cdpHostPort, vncHostPort }) => {
+    for (const [file, port] of [
+      ['cdp-port', cdpHostPort],
+      ['vnc-port', vncHostPort]
+    ]) {
+      if ((await readPort(dir, file)) === port) {
+        await rm(path.join(dir, file), { force: true });
+      }
     }
-    await Promise.all(['cdp-port', 'vnc-port'].map((file) => rm(path.join(dir, file), { force: true })));
   };
 
   const browserIsSuspended = async (browserId) => {
@@ -99,8 +102,7 @@ const createSuspender = ({
       throw new Error(`Unable to resume ${name}: ${error.message}`, { cause: error });
     });
     const ports = { cdp: await readPort(dir, 'cdp-port'), vnc: await readPort(dir, 'vnc-port') };
-    await forgetPorts(dir);
-    const { pid } = await startVm({
+    const started = await startVm({
       name,
       dir,
       machine,
@@ -108,6 +110,7 @@ const createSuspender = ({
       ports: Number.isInteger(ports.cdp) && Number.isInteger(ports.vnc) ? ports : undefined,
       settle: true
     });
+    const { pid } = started;
     try {
       const qmp = await connectQmp(path.join(dir, 'qmp.sock'), { timeoutMs: SLOW_QMP_TIMEOUT_MS });
       try {
@@ -121,6 +124,7 @@ const createSuspender = ({
         .then(() => kill(pid, 'SIGKILL'))
         .catch(() => {});
       await waitForExit(pid, dir);
+      await forgetPorts(dir, started);
       throw new Error(`Unable to resume ${name}: ${error instanceof Error ? error.message : String(error)}`, {
         cause: error
       });
