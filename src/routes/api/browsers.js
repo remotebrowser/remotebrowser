@@ -11,6 +11,7 @@ import {
   createBrowserHandle
 } from '../../models/browser-handles.js';
 import { canTerminateBrowser } from '../../middleware/workspace.js';
+import { LISTED_STATUSES, describeBrowser } from './views.js';
 import {
   launchBrowserInstance,
   listBrowserInstancesByWorkspace,
@@ -58,9 +59,6 @@ import {
 export const routes = new Hono();
 
 routes.use('*', requireApiKey);
-
-// A browser that is starting is listed too, so a launch shows up right away.
-const LISTED_STATUSES = new Set(['starting', 'running']);
 
 const NOT_FOUND = { error: 'Browser not found.' };
 
@@ -244,14 +242,7 @@ routes.get('/:browserId', async (c) => {
   const browser = await loadBrowser(c);
   if (browser.error) return c.json({ error: 'Unable to read the browser. Please try again.' }, 503);
   if (!browser.data) return c.json(NOT_FOUND, 404);
-  const { publicId, status, browserDescription, os, creationTimestamp } = browser.data;
-  return c.json({
-    browser_id: publicId,
-    status,
-    description: browserDescription,
-    os,
-    creation_timestamp: creationTimestamp
-  });
+  return c.json(describeBrowser(browser.data));
 });
 
 routes.delete('/:browserId', async (c) => {
