@@ -504,6 +504,7 @@ test('POST /api/v1/browsers with a proxy launches the VM with it, and records it
   for (let i = 0; i < 100 && launches.length === 0; i += 1) {
     await new Promise((resolve) => setTimeout(resolve, 5));
   }
+  await waitForBackgroundStarts(workspaceId);
   assert.equal(typeof launches[0]?.onVmStarted, 'function');
   assert.deepEqual(
     launches.map(({ onVmStarted, ...settings }) => settings),
@@ -540,12 +541,22 @@ test('POST /api/v1/browsers stores the os it launches on', async () => {
   });
   const res = await sendJson('POST', '/api/v1/browsers', apiKey, { os: 'fedora' });
   const { browser_id: publicId } = await res.json();
+  await waitForBackgroundStarts(workspaceId);
   const stored = await getBrowserInstanceByPublicId({ workspaceId, publicId });
   assert.equal(stored.data.os, 'fedora-44');
 });
 
+const waitForBackgroundStarts = async (workspaceId) => {
+  for (let i = 0; i < 200; i += 1) {
+    const browsers = (await listBrowserInstancesByWorkspace({ workspaceId })).data;
+    if (browsers.every((browser) => browser.status !== 'starting')) return;
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+  assert.fail('a browser is still starting');
+};
+
 // Waits for the launches that the API starts after it answers.
-const launchesOf = async (apiKey, os) => {
+const launchesOf = async (apiKey, workspaceId, os) => {
   const launches = [];
   fakeVms({
     launchBrowser: async (options) => {
@@ -558,21 +569,22 @@ const launchesOf = async (apiKey, os) => {
   for (let i = 0; i < 100 && launches.length === 0; i += 1) {
     await new Promise((resolve) => setTimeout(resolve, 5));
   }
+  await waitForBackgroundStarts(workspaceId);
   return launches;
 };
 
 test('POST /api/v1/browsers launches on Debian 13 by default, or the os it names, in any case', async () => {
   const { userId, workspaceId } = await makeUser();
   const apiKey = await makeKey({ workspaceId, userId });
-  assert.deepEqual(await launchesOf(apiKey, undefined), ['debian-13']);
+  assert.deepEqual(await launchesOf(apiKey, workspaceId, undefined), ['debian-13']);
   for (const os of ['debian-13', 'Debian13', 'DEBIAN-13']) {
-    assert.deepEqual(await launchesOf(apiKey, os), ['debian-13'], os);
+    assert.deepEqual(await launchesOf(apiKey, workspaceId, os), ['debian-13'], os);
   }
   for (const os of ['ubuntu-26.04', 'Ubuntu', 'ubuntu26.04', 'UBUNTU-26.04']) {
-    assert.deepEqual(await launchesOf(apiKey, os), ['ubuntu-26.04'], os);
+    assert.deepEqual(await launchesOf(apiKey, workspaceId, os), ['ubuntu-26.04'], os);
   }
   for (const os of ['fedora-44', 'Fedora', 'fedora44']) {
-    assert.deepEqual(await launchesOf(apiKey, os), ['fedora-44'], os);
+    assert.deepEqual(await launchesOf(apiKey, workspaceId, os), ['fedora-44'], os);
   }
 });
 
@@ -621,6 +633,7 @@ test('POST /api/v1/browsers enables WebGL unless it is turned off', async () => 
   for (let i = 0; i < 100 && launches.length < 3; i += 1) {
     await new Promise((resolve) => setTimeout(resolve, 5));
   }
+  await waitForBackgroundStarts(workspaceId);
   assert.deepEqual(launches.map((options) => options.webgl).sort(), [false, true, true]);
 });
 
@@ -643,6 +656,7 @@ test('POST /api/v1/browsers runs Chromium by default, or the browser it names, i
   for (let i = 0; i < 100 && launches.length < bodies.length; i += 1) {
     await new Promise((resolve) => setTimeout(resolve, 5));
   }
+  await waitForBackgroundStarts(workspaceId);
   assert.deepEqual(launches.map((options) => options.app).sort(), expected.sort());
 });
 
@@ -688,6 +702,7 @@ test('POST /api/v1/browsers stores the name and description it is given', async 
   const res = await sendJson('POST', '/api/v1/browsers', apiKey, { name: '  qa-run  ', description: 'For QA testing' });
   assert.equal(res.status, 200);
   const { browser_id: publicId } = await res.json();
+  await waitForBackgroundStarts(workspaceId);
   const browser = (await getBrowserInstanceByPublicId({ workspaceId, publicId })).data;
   assert.equal(browser.browserName, 'qa-run');
   assert.equal(browser.browserDescription, 'For QA testing');
@@ -732,6 +747,7 @@ test('POST /api/v1/browsers passes the screen resolution and scale, and the defa
   for (let i = 0; i < 100 && launches.length < bodies.length; i += 1) {
     await new Promise((resolve) => setTimeout(resolve, 5));
   }
+  await waitForBackgroundStarts(workspaceId);
   const screens = launches.map(({ screenResolution, screenScale }) => ({ screenResolution, screenScale }));
   assert.equal(screens.filter((s) => s.screenResolution === null && s.screenScale === null).length, 2);
   assert.ok(

@@ -10,7 +10,12 @@ import {
   loadWorkspaceSwitcherItems
 } from '../../middleware/workspace.js';
 import { ADJECTIVES, SOLITARY_ANIMALS, randomItem } from '../../wordlist.js';
-import { launchBrowserInstance, recordProvisionedBrowser, updateBrowserInstanceStatus } from '../../models/browsers.js';
+import {
+  launchBrowserInstance,
+  recordProvisionedBrowser,
+  transitionBrowserInstanceStatus,
+  updateBrowserInstanceStatus
+} from '../../models/browsers.js';
 import { browserMonitors } from '../../browser.js';
 import {
   canStartBrowser,
@@ -216,9 +221,14 @@ const startBrowser = async ({
   });
   if (started.error) {
     consola.error(`Unable to start browser ${browserInstanceId}: ${started.error}`);
-    // The VM is gone, so a row that points at it must not stay starting.
-    if (once.recording && !(await once.recording).error) {
-      await updateBrowserInstanceStatus({ workspaceId, browserInstanceId, toStatus: 'terminated' });
+    const rowBelongsToThisVm = !once.recording || !(await once.recording).error;
+    if (rowBelongsToThisVm) {
+      await transitionBrowserInstanceStatus({
+        workspaceId,
+        browserInstanceId,
+        fromStatuses: ['starting'],
+        toStatus: 'terminated'
+      });
     }
     return;
   }

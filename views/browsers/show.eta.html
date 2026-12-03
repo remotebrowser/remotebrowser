@@ -77,7 +77,8 @@ include('/partials/screen-refresh', it) %> <%~ include('/partials/code-copy', it
           soon.<% if (it.canTerminate) { %> You can also terminate it now.<% } %>
         </p>
         <% } else if (it.browser.status === 'terminated') { %>
-        <p>This browser has been stopped and can no longer be reached.</p>
+        <p>This browser has stopped. It was terminated, or it could not start.</p>
+        <p><a href="/browsers/launch" class="btn-primary">Launch a new browser</a></p>
         <% } else if (it.browser.status === 'suspended') { %>
         <section id="suspended-panel" class="browser-panel">
           <% if (it.canTerminate) { %>
