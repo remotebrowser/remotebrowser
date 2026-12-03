@@ -31,6 +31,7 @@ const vmDataDirFor = () => {
   const checkoutDir = defaultVmDataDir(import.meta.dirname, homedir());
   const usual = process.env.VM_DATA_DIR || checkoutDir;
   mkdirSync(dirname(checkoutDir), { recursive: true });
+  // Short, as QEMU's socket paths in it must fit Linux's limit (src/vm/layout.js).
   const dir = mkdtempSync(join(dirname(checkoutDir), 'e2e'));
   for (const os of listDir(join(usual, 'images'))) {
     const images = (root) => join(root, 'images', os.name);
