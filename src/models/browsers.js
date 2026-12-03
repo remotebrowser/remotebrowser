@@ -165,11 +165,10 @@ const recordProvisionedBrowser = async ({ workspaceId, browserInstanceId, intern
 const updateBrowserInstanceStatus = async ({ workspaceId, browserInstanceId, toStatus }) => {
   const r = await (
     await db()
-  ).query("UPDATE browser_instances SET status=$3 WHERE workspace_id=$1 AND id=$2 AND status <> 'suspended'", [
-    workspaceId,
-    browserInstanceId,
-    toStatus
-  ]);
+  ).query(
+    "UPDATE browser_instances SET status=$3 WHERE workspace_id=$1 AND id=$2 AND status NOT IN ('suspended', 'terminated')",
+    [workspaceId, browserInstanceId, toStatus]
+  );
   return { data: r.rowCount > 0 };
 };
 
@@ -231,6 +230,26 @@ const listStuckStartingBrowserInstances = async ({ now = Date.now(), limit = 8 }
   }
 };
 
+const terminateBrowserInstance = async ({ workspaceId, browserInstanceId }) => {
+  try {
+    return await (
+      await db()
+    ).transaction(async (tx) => {
+      const r = await tx.query("UPDATE browser_instances SET status='terminated' WHERE workspace_id=$1 AND id=$2", [
+        workspaceId,
+        browserInstanceId
+      ]);
+      await tx.query('DELETE FROM browser_handles WHERE workspace_id=$1 AND browser_instance_id=$2', [
+        workspaceId,
+        browserInstanceId
+      ]);
+      return { data: r.rowCount > 0 };
+    });
+  } catch (e) {
+    return { error: e.message };
+  }
+};
+
 const deleteBrowserInstance = async ({ workspaceId, browserInstanceId }) => {
   const r = await (
     await db()
@@ -245,7 +264,7 @@ const listProvisionedBrowserInstances = async () => {
   const r = await (
     await db()
   ).query(
-    "SELECT id, workspace_id, internal_browser_id FROM browser_instances WHERE internal_browser_id <> '' AND status <> 'suspended'"
+    "SELECT id, workspace_id, internal_browser_id FROM browser_instances WHERE internal_browser_id <> '' AND status NOT IN ('suspended', 'terminated')"
   );
   return {
     data: r.rows.map((row) => ({
@@ -291,6 +310,7 @@ export {
   updateBrowserInstanceStatus,
   transitionBrowserInstanceStatus,
   setBrowserInstanceConfig,
+  terminateBrowserInstance,
   deleteBrowserInstance,
   deleteOldBrowserLaunches,
   listBrowserInstancesByWorkspace,

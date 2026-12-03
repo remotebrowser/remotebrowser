@@ -86,7 +86,7 @@ The other settings apply only when the browser starts, so they cannot be changed
 
 ## Terminate a browser
 
-`DELETE /api/v1/browsers/{browser_id}` terminates the browser. If the browser does not exist, the server returns HTTP 404. Only the person who launched the browser, or a workspace Admin, may terminate it; anyone else gets HTTP 403.
+`DELETE /api/v1/browsers/{browser_id}` terminates the browser. If the browser does not exist, the server returns HTTP 404. Only the person who launched the browser, or a workspace Admin, may terminate it; anyone else gets HTTP 403. A terminated browser is not listed anymore, but [querying it](#query-a-browser) still reports the status `terminated`, and its [handles](#temporary-cdp) stop working.
 
 _Example_: `curl -X DELETE -H "Authorization: Bearer $API_KEY" http://localhost:3000/api/v1/browsers/B5xqk2m` returns:
 
