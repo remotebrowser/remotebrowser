@@ -93,8 +93,18 @@ const createVmClient = ({
       ({ code, stdout }) => code === 0 && /^dbus$/m.test(stdout)
     ));
 
+  const qmpAnswers = (socket) =>
+    connectQmp(socket).then(
+      (qmp) => {
+        qmp.close();
+        return true;
+      },
+      () => false
+    );
+
   // Starts QEMU for the machine in `dir`, booting it or, with `incoming`,
-  // loading that saved state, and waits until its CDP port is forwarded.
+  // loading that saved state, and waits until its CDP port is forwarded and
+  // its QMP socket answers, which another listener on the port cannot fake.
   // Ports that QEMU cannot bind are retried with fresh ones; the first attempt
   // may ask for the ports the VM had before it was suspended.
   const startVm = async ({ name, dir, machine, incoming, ports }) => {
@@ -126,7 +136,7 @@ const createVmClient = ({
       const deadline = Date.now() + startTimeoutMs;
       let ready = false;
       while (exitCode === null && Date.now() < deadline) {
-        ready = await portOpen(cdpHostPort);
+        ready = (await portOpen(cdpHostPort)) && (await qmpAnswers(path.join(dir, 'qmp.sock')));
         if (ready) {
           break;
         }

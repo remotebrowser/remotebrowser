@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { consola } from 'consola/basic';
 import { compressSuspendedState, hasSuspendedState, loadableSuspendedState, removeSuspendedState } from './compress.js';
@@ -34,6 +34,9 @@ const createSuspender = ({
     queue = run.catch(() => {});
     return run;
   };
+
+  const forgetPorts = (dir) =>
+    Promise.all(['cdp-port', 'vnc-port'].map((file) => rm(path.join(dir, file), { force: true })));
 
   const browserIsSuspended = async (browserId) => {
     if (!isWellFormedBrowserId(browserId)) {
@@ -97,6 +100,9 @@ const createSuspender = ({
       machine,
       incoming,
       ports: Number.isInteger(ports.cdp) && Number.isInteger(ports.vnc) ? ports : undefined
+    }).catch(async (error) => {
+      await forgetPorts(dir);
+      throw error;
     });
     try {
       const qmp = await connectQmp(path.join(dir, 'qmp.sock'), { timeoutMs: SLOW_QMP_TIMEOUT_MS });
@@ -109,6 +115,7 @@ const createSuspender = ({
       // Keep suspended.state, so the resume can be tried again.
       kill(pid, 'SIGKILL');
       await waitForExit(pid, dir);
+      await forgetPorts(dir);
       throw new Error(`Unable to resume ${name}: ${error instanceof Error ? error.message : String(error)}`, {
         cause: error
       });
