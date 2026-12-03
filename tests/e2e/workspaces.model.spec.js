@@ -100,13 +100,7 @@ const pageSut = (page, testInfo) => {
 
   const collaboratorPage = async () => {
     if (!collaboratorContext) {
-      collaboratorContext = await page
-        .context()
-        .browser()
-        .newContext({
-          baseURL: testInfo.project.use.baseURL,
-          recordVideo: { dir: testInfo.outputPath('collaborator-video') }
-        });
+      collaboratorContext = await page.context().browser().newContext({ baseURL: testInfo.project.use.baseURL });
       await collaboratorContext.newPage();
     }
     return collaboratorContext.pages()[0];
@@ -255,8 +249,6 @@ const pageSut = (page, testInfo) => {
   });
   return { sut, close: () => collaboratorContext?.close() };
 };
-
-test.use({ video: 'on' });
 
 test.describe('workspace model', () => {
   test('the walks cover every state and transition', async ({}, testInfo) => {
