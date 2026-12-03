@@ -21,7 +21,6 @@ const POOLS = Object.freeze({
     ['Roboto', 'Roboto Mono'],
     ['Open Sans'],
     ['Lato'],
-    ['Cantarell'],
     ['Fira Code'],
     ['FreeSans', 'FreeSerif', 'FreeMono'],
     ['JetBrains Mono'],
@@ -48,35 +47,49 @@ const pickFonts = (seed, os) => {
   if (!pool) {
     throw new Error(`No font pool for ${os}`);
   }
+  const total = pool.flat().length;
+  const min = Math.ceil(total * 0.25);
+  const max = Math.floor(total * 0.6);
   const random = seededRandom(seed);
   const order = [...pool];
   for (let i = order.length - 1; i > 0; i -= 1) {
     const j = Math.floor(random() * (i + 1));
     [order[i], order[j]] = [order[j], order[i]];
   }
-  const count = Math.max(1, Math.round(pool.length * (0.25 + random() * 0.35)));
-  return { kept: order.slice(0, count).flat(), rejected: order.slice(count).flat() };
+  const target = min + Math.floor(random() * (max - min + 1));
+  const kept = [];
+  for (const group of order) {
+    if (kept.length >= target) {
+      break;
+    }
+    if (kept.length + group.length <= max) {
+      kept.push(...group);
+    }
+  }
+  return { kept };
 };
 
 const escapeXml = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 
-const fontsConfig = (rejected) => `<?xml version="1.0"?>
+const fontsConfig = (tag, families) => `<?xml version="1.0"?>
 <!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
 <fontconfig>
   <selectfont>
-    <rejectfont>
-${rejected.map((family) => `      <pattern><patelt name="family"><string>${escapeXml(family)}</string></patelt></pattern>`).join('\n')}
-    </rejectfont>
+    <${tag}>
+${families.map((family) => `      <pattern><patelt name="family"><string>${escapeXml(family)}</string></patelt></pattern>`).join('\n')}
+    </${tag}>
   </selectfont>
 </fontconfig>
 `;
+
+const poolRejectConfig = (os) => fontsConfig('rejectfont', POOLS[os].flat());
 
 const writeGuestFonts = async ({ dir, seed, os, connectQmp, attempts = 20 }) => {
   try {
     await writeGuestFile({
       dir,
       file: GUEST_FONTS_FILE,
-      content: Buffer.from(fontsConfig(pickFonts(seed, os).rejected)),
+      content: Buffer.from(fontsConfig('acceptfont', pickFonts(seed, os).kept)),
       connectQmp,
       attempts
     });
@@ -87,4 +100,4 @@ const writeGuestFonts = async ({ dir, seed, os, connectQmp, attempts = 20 }) => 
   }
 };
 
-export { GUEST_FONTS_FILE, POOLS, fontsConfig, newFontSeed, pickFonts, writeGuestFonts };
+export { GUEST_FONTS_FILE, POOLS, fontsConfig, newFontSeed, pickFonts, poolRejectConfig, writeGuestFonts };
