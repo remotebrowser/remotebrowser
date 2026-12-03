@@ -1,10 +1,9 @@
 import { test, expect } from '@playwright/test';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { signIn, useQemuVms } from './helpers.js';
 
 // The MCP endpoint with the SDK's own client, the one AI assistants build on,
-// against a real browser.
+// against a real browser. It speaks the 2026-07-28 protocol.
 useQemuVms();
 
 const MCP_OWNER_EMAIL = 'e2e-mcp-owner@example.com';
@@ -24,10 +23,15 @@ const connect = async (baseURL, apiKey) => {
   return client;
 };
 
-test('an MCP client lists and queries the browsers of its key’s workspace', async ({ page, request, baseURL }) => {
+const call = async (client, name, args = {}) => {
+  const result = await client.callTool({ name, arguments: args });
+  expect(result.isError, JSON.stringify(result.content)).not.toBe(true);
+  return result.structuredContent;
+};
+
+test('an MCP client manages a browser from launch to terminate', async ({ page, request, baseURL }) => {
   await signIn(page, MCP_OWNER_EMAIL);
   const apiKey = await generateApiKey(page);
-  const headers = { Authorization: `Bearer ${apiKey}` };
 
   const unauthorized = await request.post('/mcp', { data: {} });
   expect(unauthorized.status()).toBe(401);
@@ -35,37 +39,54 @@ test('an MCP client lists and queries the browsers of its key’s workspace', as
 
   const client = await connect(baseURL, apiKey);
   const { tools } = await client.listTools();
-  expect(tools.map((tool) => tool.name)).toEqual(['list_browsers', 'get_browser']);
+  expect(tools.map((tool) => tool.name)).toEqual([
+    'list_browsers',
+    'get_browser',
+    'launch_browser',
+    'suspend_browser',
+    'resume_browser',
+    'configure_browser',
+    'terminate_browser'
+  ]);
 
-  const launched = await request.post('/api/v1/browsers', { headers, data: { description: 'For MCP' } });
-  const { browser_id: browserId } = await launched.json();
-
-  const listed = await client.callTool({ name: 'list_browsers', arguments: {} });
-  expect(listed.structuredContent.browsers.map((browser) => browser.browser_id)).toContain(browserId);
-
-  await expect
-    .poll(
-      async () =>
-        (await client.callTool({ name: 'get_browser', arguments: { browser_id: browserId } })).structuredContent
-          ?.status,
-      { timeout: 120000, intervals: [2000] }
-    )
-    .toBe('running');
-  const got = await client.callTool({ name: 'get_browser', arguments: { browser_id: browserId } });
-  expect(got.structuredContent).toEqual({
+  // Waits until the VM runs, so the next call can use it.
+  const { browser_id: browserId, status } = await call(client, 'launch_browser', { description: 'For MCP' });
+  expect(status).toBe('running');
+  expect((await call(client, 'list_browsers')).browsers.map((browser) => browser.browser_id)).toContain(browserId);
+  expect(await call(client, 'get_browser', { browser_id: browserId })).toEqual({
     browser_id: browserId,
     status: 'running',
     description: 'For MCP',
     os: 'debian-13',
-    creation_timestamp: expect.any(Number)
+    creation_timestamp: expect.any(Number),
+    proxy: null
   });
 
-  const missing = await client.callTool({ name: 'get_browser', arguments: { browser_id: 'Bzzzzzz' } });
-  expect(missing.isError).toBe(true);
-  expect(missing.content[0].text).toBe('Browser not found.');
+  expect(await call(client, 'suspend_browser', { browser_id: browserId })).toEqual({
+    browser_id: browserId,
+    status: 'suspended'
+  });
+  const notRunning = await client.callTool({
+    name: 'configure_browser',
+    arguments: { browser_id: browserId, proxy: null }
+  });
+  expect(notRunning.isError).toBe(true);
+  expect(notRunning.content[0].text).toBe(
+    `Only a running browser can be configured. Browser ${browserId} is suspended.`
+  );
+  expect(await call(client, 'resume_browser', { browser_id: browserId })).toEqual({
+    browser_id: browserId,
+    status: 'running'
+  });
+  expect(await call(client, 'configure_browser', { browser_id: browserId, proxy: null })).toEqual({
+    browser_id: browserId,
+    proxy: null
+  });
 
-  expect((await request.delete(`/api/v1/browsers/${browserId}`, { headers })).status()).toBe(200);
-  const after = await client.callTool({ name: 'list_browsers', arguments: {} });
-  expect(after.structuredContent.browsers.map((browser) => browser.browser_id)).not.toContain(browserId);
+  expect(await call(client, 'terminate_browser', { browser_id: browserId })).toEqual({
+    browser_id: browserId,
+    status: 'terminated'
+  });
+  expect((await call(client, 'list_browsers')).browsers.map((browser) => browser.browser_id)).not.toContain(browserId);
   await client.close();
 });
