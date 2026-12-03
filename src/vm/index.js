@@ -20,6 +20,7 @@ import { createVmClient } from './client.js';
 //   screen-resolution.js  the browser's screen size
 //   screen-scale.js       the browser's screen scale
 //   webgl.js    WebGL on the CPU
+//   fonts.js    which extra fonts the browser sees
 //   browser-app.js  Chromium or Google Chrome
 //   keyboard.js  pressing and letting go of keys
 //   mouse.js    moving, clicking, and scrolling the mouse
