@@ -12,7 +12,13 @@ import {
 import { ADJECTIVES, SOLITARY_ANIMALS, randomItem } from '../../wordlist.js';
 import { launchBrowserInstance, recordProvisionedBrowser, updateBrowserInstanceStatus } from '../../models/browsers.js';
 import { browserMonitors } from '../../browser.js';
-import { canStartBrowser, listLaunchableOses, maxBrowserStarts, startBrowser as startBrowserVm } from '../../vms.js';
+import {
+  canStartBrowser,
+  listLaunchableOses,
+  maxBrowserStarts,
+  startBrowser as startBrowserVm,
+  stopBrowser as stopVm
+} from '../../vms.js';
 import {
   BROWSER_APPS,
   DEFAULT_BROWSER_APP,
@@ -172,6 +178,13 @@ routes.get('/launch', requireUser, requireWorkspaceRole('User'), async (c) => {
   return c.html(await renderBrowserLaunch(c));
 });
 
+const stopUnownedVm = async (browserId) => {
+  const stopped = await stopVm({ browserId });
+  if (stopped.error) {
+    consola.error(`Unable to stop browser VM ${browserId}: ${stopped.error}`);
+  }
+};
+
 // Post-response only: may not throw, and navigate/startMonitor are injectable for tests.
 const startBrowser = async ({
   workspaceId,
@@ -219,6 +232,7 @@ const startBrowser = async ({
   const recorded = await record(started.data.browserId);
   if (recorded.error) {
     consola.error(`Unable to record the remote browser id for ${browserInstanceId}: ${recorded.error}`);
+    await stopUnownedVm(started.data.browserId);
     return;
   }
   // The VM is up; mark it running now, don't wait for scheduler.
@@ -229,6 +243,11 @@ const startBrowser = async ({
   });
   if (running.error) {
     consola.error(`Unable to mark browser ${browserInstanceId} as running: ${running.error}`);
+    return;
+  }
+  const terminatedWhileStarting = !running.data;
+  if (terminatedWhileStarting) {
+    await stopUnownedVm(started.data.browserId);
     return;
   }
   // Watch the browser's page navigations; best-effort, so nothing waits on it.

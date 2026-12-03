@@ -10,8 +10,14 @@ const { createSessionCookie } = await import('../../auth/session.js');
 const { routes, MIN_TERMINATE_FEEDBACK } = await import('./terminate.js');
 const { findOrCreateUser } = await import('../../models/users.js');
 const { ensurePersonalWorkspace, createWorkspace, createCollaborator } = await import('../../models/workspaces.js');
-const { launchBrowserInstance, recordProvisionedBrowser, getBrowserInstance, browserIdForHandle } =
-  await import('../../models/browsers.js');
+const {
+  launchBrowserInstance,
+  recordProvisionedBrowser,
+  getBrowserInstance,
+  browserIdForHandle,
+  updateBrowserInstanceStatus,
+  transitionBrowserInstanceStatus
+} = await import('../../models/browsers.js');
 const { browserMonitors } = await import('../../browser.js');
 const { closeDatabase } = await import('../../db/database.js');
 const { setVmClient, createVmClient } = await import('../../vm/index.js');
@@ -342,6 +348,31 @@ test('POST /browsers/:browserId/terminate terminates a browser that never finish
     restore();
   }
 });
+
+for (const status of ['suspended', 'error']) {
+  test(`POST /browsers/:browserId/terminate stops the VM of a ${status} browser and deletes it`, async () => {
+    const workspaceId = await makeUser();
+    const { browserInstanceId, publicId, internalBrowserId } = await makeRunningBrowser(workspaceId);
+    await (status === 'suspended'
+      ? transitionBrowserInstanceStatus({
+          workspaceId,
+          browserInstanceId,
+          fromStatuses: ['starting'],
+          toStatus: status
+        })
+      : updateBrowserInstanceStatus({ workspaceId, browserInstanceId, toStatus: status }));
+    assert.equal((await getBrowserInstance({ workspaceId, browserInstanceId })).data.status, status);
+    const { calls, restore } = stubVms();
+    try {
+      const res = await postTerminate(setupApp(), workspaceId, publicId, { name: 'calm-otter' });
+      assert.equal(res.status, 303);
+      assert.deepEqual(calls, [internalBrowserId]);
+      assert.equal((await getBrowserInstance({ workspaceId, browserInstanceId })).data, null);
+    } finally {
+      restore();
+    }
+  });
+}
 
 test('GET /browsers/:browserId/terminate forbids a User from a browser they did not create', async () => {
   await makeUser();

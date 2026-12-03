@@ -73,8 +73,8 @@ include('/partials/screen-refresh', it) %> <%~ include('/partials/code-copy', it
         <% if (it.isConnectable) { %> <%~ include('/browsers/playground-panel', it) %> <%~
         include('/browsers/coding-panel', it) %> <% } else if (it.browser.status === 'error') { %>
         <p>
-          This browser is temporarily unreachable. It may come back on its own; if it doesn't, it will be marked as
-          stopped soon.
+          This browser is temporarily unreachable. It may come back on its own. If it does not, it will be terminated
+          soon.<% if (it.canTerminate) { %> You can also terminate it now.<% } %>
         </p>
         <% } else if (it.browser.status === 'terminated') { %>
         <p>This browser has been stopped and can no longer be reached.</p>

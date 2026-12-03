@@ -441,6 +441,10 @@ test('GET /browsers/:browserId shows a distinct notice and reverts the preview w
   assert.match(body, /id="browser-status"[^>]*>\s*<strong>Status:<\/strong>\s*error/);
   // The unreachable notice lives inside the connection panel now.
   assert.match(body, /<div id="browser-connection-info">[\s\S]*temporarily unreachable[\s\S]*<\/div>/);
+  assert.match(body, /If it does not, it will be terminated\s+soon\. You can also terminate it now\./);
+  assert.doesNotMatch(body, /marked as\s+stopped/);
+  assert.match(body, new RegExp(`href="/browsers/${browserPublicId}/terminate" class="btn-danger">Terminate`));
+  assert.doesNotMatch(body, /\/suspend"/);
   assert.doesNotMatch(body, /browser-error-notice/);
   assert.doesNotMatch(body, /browser-starting-notice/);
   assert.doesNotMatch(body, /connectOverCDP/);
@@ -530,7 +534,8 @@ test('GET /browsers/:browserId renders for the active shared workspace with unpr
       `<div id="browser-preview" class="browser-preview">\\s*<img\\s+class="browser-screenshot"\\s+id="screenshot-screen"\\s+src="/browsers/${browserPublicId}/screen\\?t=\\d+"`
     )
   );
-  assert.doesNotMatch(body, /id="browser-actions"[^>]*>\s*<a/, 'no controls while starting');
+  assert.match(body, new RegExp(`href="/browsers/${browserPublicId}/terminate" class="btn-danger">Terminate`));
+  assert.doesNotMatch(body, /\/suspend"/);
 });
 
 test('GET /browsers/:browserId/status brings the live previews out of band', async () => {
@@ -596,6 +601,23 @@ test('GET /browsers/:browserId/status announces a status change', async () => {
   // The controls for the new status come along, out of band.
   assert.match(body, /<div id="browser-actions" class="browser-actions">/);
   assert.match(body, new RegExp(`href="/browsers/${browserPublicId}/terminate"`));
+});
+
+test('GET /browsers/:browserId/status swaps in Terminate alone when a running browser errors', async () => {
+  const workspaceId = await makeUser();
+  const browserPublicId = await makeBrowser(workspaceId, { status: 'error' });
+
+  const app = setupApp();
+  const cookie = makeSessionCookie();
+  const res = await app.request(`/browsers/${browserPublicId}/status?shown=running`, {
+    headers: { cookie: `session=${cookie}` }
+  });
+  assert.equal(res.headers.get('hx-trigger'), 'browser-status-changed');
+  const body = await res.text();
+  const actions = body.match(/<div id="browser-actions" class="browser-actions">([\s\S]*?)<\/div>/);
+  assert.ok(actions, 'the controls come along, out of band');
+  assert.match(actions[1], new RegExp(`href="/browsers/${browserPublicId}/terminate"`));
+  assert.doesNotMatch(actions[1], /\/suspend"/);
 });
 
 test('GET /browsers/:browserId/status stops polling once the browser is terminated', async () => {

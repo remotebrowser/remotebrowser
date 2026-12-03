@@ -1,9 +1,9 @@
 <% /* Always rendered, even with no controls, so a status change has a target to swap out of band (see the status route
-in src/routes/browsers/show.js). It swaps only then, so a poll never drops the focus or the Resuming spinner. A
-suspended browser shows none: the browser page has Resume in a panel of its own instead. */ %>
+in src/routes/browsers/show.js). It swaps only then, so a poll never drops the focus or the Resuming spinner. */ %>
 <div id="browser-actions" class="browser-actions">
   <% if (it.canTerminate && it.isConnectable) { %>
   <a href="/browsers/<%= it.browser.publicId %>/suspend" class="btn-secondary">Suspend</a>
+  <% } %> <% if (it.canTerminate && it.browser.status !== 'terminated') { %>
   <a href="/browsers/<%= it.browser.publicId %>/terminate" class="btn-danger">Terminate</a>
   <% } %>
 </div>
