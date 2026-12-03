@@ -52,6 +52,7 @@ test('GET /browsers/:browserId/pages/:pageId returns 404 when the browser does n
   const cookie = makeSessionCookie();
   const res = await app.request('/browsers/999998/pages/page1', { headers: { cookie: `session=${cookie}` } });
   assert.equal(res.status, 404);
+  assert.match(await res.text(), /<h1>Browser not found<\/h1>/);
 });
 
 test('GET /browsers/:browserId/pages/:pageId renders the live view for a ready browser', async () => {

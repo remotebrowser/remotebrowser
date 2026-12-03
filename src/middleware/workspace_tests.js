@@ -105,6 +105,10 @@ test('requireWorkspaceRole returns 403 when the caller is under-ranked in the ac
   const app = withUserAndWorkspaceRoute('Admin', userId, { activeWorkspaceId: 2002 });
   const res = await app.request('/x', { headers: { cookie: sessionCookie(2002) } });
   assert.equal(res.status, 403);
+  const body = await res.text();
+  assert.match(body, /<h1>Access denied<\/h1>/);
+  assert.match(body, /Only an Admin or the Owner of this workspace can open this page\./);
+  assert.match(body, /<a href="\/">Back to dashboard<\/a>/);
 });
 
 // Visitor removed from active workspace or workspace deleted; collaborator gone.
@@ -175,7 +179,9 @@ test('requireSubmittedWorkspace 409s a mismatched workspace, and writes nothing'
     body: new URLSearchParams({ workspace: 9999 }).toString()
   });
   assert.equal(res.status, 409);
-  assert.match(await res.text(), /active workspace changed/);
+  const body = await res.text();
+  assert.match(body, /<h1>Workspace changed<\/h1>/);
+  assert.match(body, /Your active workspace changed\. Reload and try again\./);
 });
 
 test('requireSubmittedWorkspace 409s a missing workspace field', async () => {

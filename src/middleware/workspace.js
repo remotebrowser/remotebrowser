@@ -1,6 +1,7 @@
 import { getCollaborator, listCollaboratorsByUser } from '../models/workspaces.js';
 import { setActiveWorkspace } from '../auth/session.js';
 import { formString } from '../form.js';
+import { renderErrorPage } from '../error-page.js';
 
 const ROLE_RANK = { User: 1, Admin: 2, Owner: 3 };
 
@@ -67,7 +68,8 @@ const requireWorkspaceRole = (minRole) => async (c, next) => {
     return c.redirect('/', 303);
   }
   if (!hasRole(workspace.role, minRole)) {
-    return c.text('Forbidden', 403);
+    const who = minRole === 'Owner' ? 'the Owner' : 'an Admin or the Owner';
+    return renderErrorPage(c, 403, { message: `Only ${who} of this workspace can open this page.` });
   }
   c.set('workspace', workspace);
   await next();
@@ -86,7 +88,7 @@ const requireSharedWorkspace = async (c, next) => {
 const requireSubmittedWorkspace = async (c, next) => {
   const body = await c.req.parseBody();
   if (Number(formString(body.workspace)) !== c.get('workspace').id) {
-    return c.text('Your active workspace changed. Reload and try again.', 409);
+    return renderErrorPage(c, 409);
   }
   await next();
 };

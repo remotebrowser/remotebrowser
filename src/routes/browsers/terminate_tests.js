@@ -175,6 +175,7 @@ test('GET /browsers/:browserId/terminate 404s for a browser that does not exist'
   const app = setupApp();
   const res = await app.request('/browsers/999998/terminate', { headers: { cookie: `session=${cookieFor()}` } });
   assert.equal(res.status, 404);
+  assert.match(await res.text(), /<h1>Browser not found<\/h1>/);
 });
 
 test('POST /browsers/:browserId/terminate rejects a missing or invalid CSRF token', async () => {
@@ -350,6 +351,10 @@ test('GET /browsers/:browserId/terminate forbids a User from a browser they did 
     headers: { cookie: `session=${cookieFor(workspaceId)}` }
   });
   assert.equal(res.status, 403);
+  const body = await res.text();
+  assert.match(body, /<h1>Access denied<\/h1>/);
+  assert.match(body, /Only the creator of this browser or an Admin can do this\./);
+  assert.match(body, new RegExp(`<a href="/browsers/${publicId}">Back to the browser</a>`));
 });
 
 test('POST /browsers/:browserId/terminate forbids a User from terminating a browser they did not create', async () => {

@@ -295,7 +295,9 @@ test('only the creator, an Admin, or the Owner may suspend or resume a browser',
       body:
         method === 'POST' ? new URLSearchParams({ workspace: workspaceId, csrf: csrfToken() }).toString() : undefined
     });
-  assert.equal((await request(`/browsers/${running.publicId}/suspend`, 'GET')).status, 403);
+  const forbidden = await request(`/browsers/${running.publicId}/suspend`, 'GET');
+  assert.equal(forbidden.status, 403);
+  assert.match(await forbidden.text(), /<h1>Access denied<\/h1>/);
   assert.equal((await request(`/browsers/${running.publicId}/suspend`)).status, 403);
   assert.equal((await request(`/browsers/${suspended.publicId}/resume`)).status, 403);
   assert.deepEqual(calls, []);

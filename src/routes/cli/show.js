@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { consola } from 'consola/basic';
 import { eta } from '../../render.js';
+import { renderErrorPage } from '../../error-page.js';
 import { createCsrfToken, verifyCsrfToken } from '../../auth/csrf.js';
 import { requireUser } from '../../middleware/auth.js';
 import {
@@ -24,6 +25,12 @@ import { recheckApiSessions } from '../api/sessions.js';
 export const routes = new Hono();
 
 const SESSION_PATH = `/:cliSessionId{C[${FRIENDLY_CHARS}]{10}}`;
+
+const CLI_SESSION_NOT_FOUND = {
+  title: 'CLI session not found',
+  message: 'This CLI session does not exist or was revoked.',
+  back: { href: '/', label: 'Back to dashboard' }
+};
 
 const toIso = (timestamp) => (timestamp === null ? null : new Date(timestamp).toISOString());
 const ago = (timestamp, now) => (timestamp === null ? null : formatRelativeTime(timestamp - now));
@@ -99,7 +106,7 @@ const renderShow = async (c, session, data = {}) => {
 
 routes.get(SESSION_PATH, requireUser, requireWorkspaceRole('User'), async (c) => {
   const session = await loadCliSession(c);
-  if (!session) return c.text('Not found', 404);
+  if (!session) return renderErrorPage(c, 404, CLI_SESSION_NOT_FOUND);
   return c.html(await renderShow(c, session));
 });
 
@@ -111,7 +118,7 @@ routes.post(
   async (c) => {
     const body = await c.req.parseBody();
     const session = await loadCliSession(c);
-    if (!session) return c.text('Not found', 404);
+    if (!session) return renderErrorPage(c, 404, CLI_SESSION_NOT_FOUND);
     if (!verifyCsrfToken(c, body.csrf)) {
       return c.html(await renderShow(c, session, { error: 'Your session expired. Please try again.' }), 403);
     }

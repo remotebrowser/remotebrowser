@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { consola } from 'consola/basic';
 import { eta } from '../../render.js';
+import { renderErrorPage, BROWSER_NOT_FOUND, browserForbidden } from '../../error-page.js';
 import { createCsrfToken, verifyCsrfToken } from '../../auth/csrf.js';
 import { requireUser } from '../../middleware/auth.js';
 import {
@@ -81,10 +82,10 @@ const renderTerminate = async (c, data = {}) => {
 routes.get('/:browserId/terminate', requireUser, requireWorkspaceRole('User'), async (c) => {
   const browser = await loadBrowser(c);
   if (!browser) {
-    return c.text('Not found', 404);
+    return renderErrorPage(c, 404, BROWSER_NOT_FOUND);
   }
   if (!canTerminateBrowser(browser, c.get('workspace'), c.get('user'))) {
-    return c.text('Forbidden', 403);
+    return renderErrorPage(c, 403, browserForbidden(browser));
   }
   return c.html(renderTerminate(c, { browser }));
 });
@@ -99,10 +100,10 @@ routes.post(
     const body = await c.req.parseBody();
     const browser = await loadBrowser(c);
     if (!browser) {
-      return c.text('Not found', 404);
+      return renderErrorPage(c, 404, BROWSER_NOT_FOUND);
     }
     if (!canTerminateBrowser(browser, c.get('workspace'), c.get('user'))) {
-      return c.text('Forbidden', 403);
+      return renderErrorPage(c, 403, browserForbidden(browser));
     }
     if (!verifyCsrfToken(c, body.csrf)) {
       return c.html(await renderTerminate(c, { browser, error: 'Your session expired. Please try again.' }), 403);

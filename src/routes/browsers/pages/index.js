@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { consola } from 'consola/basic';
 import { eta } from '../../../render.js';
+import { renderErrorPage, BROWSER_NOT_FOUND } from '../../../error-page.js';
 import { createCsrfToken } from '../../../auth/csrf.js';
 import { requireUser } from '../../../middleware/auth.js';
 import {
@@ -59,7 +60,7 @@ const handleIndex = async (c) => {
   const html = await renderPages(c);
   // The previews differ for htmx requests, so caches must keep both.
   c.header('Vary', 'HX-Request');
-  return html ? c.html(html) : c.text('Not found', 404);
+  return html ? c.html(html) : renderErrorPage(c, 404, BROWSER_NOT_FOUND);
 };
 
 routes.get('/:browserId/pages', requireUser, requireWorkspaceRole('User'), handleIndex);

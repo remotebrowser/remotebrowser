@@ -92,7 +92,11 @@ test('the key page and its delete page answer 404 for an expired key, another us
   const theirs = await makeKey(other);
   for (const id of [expired.publicId, theirs.publicId, 'Kzzzzzz']) {
     for (const path of [`/api-keys/${id}`, `/api-keys/${id}/delete`]) {
-      assert.equal((await get(path, user)).status, 404, path);
+      const res = await get(path, user);
+      assert.equal(res.status, 404, path);
+      const body = await res.text();
+      assert.match(body, /<h1>API key not found<\/h1>/, path);
+      assert.match(body, /<a href="\/api-keys">Back to API keys<\/a>/, path);
     }
     assert.equal((await post(`/api-keys/${id}/delete`, user)).status, 404, id);
   }

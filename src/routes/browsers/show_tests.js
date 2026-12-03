@@ -484,6 +484,9 @@ test('GET /browsers/:browserId returns 404 when the browser does not exist', asy
   const cookie = makeSessionCookie();
   const res = await app.request('/browsers/999998', { headers: { cookie: `session=${cookie}` } });
   assert.equal(res.status, 404);
+  const body = await res.text();
+  assert.match(body, /<h1>Browser not found<\/h1>/);
+  assert.match(body, /<a href="\/browsers">Back to browsers<\/a>/);
 });
 
 test('GET /browsers/:browserId redirects to / and clears a stale active workspace', async () => {
@@ -617,6 +620,7 @@ test('GET /browsers/:browserId/status returns 404 when the browser does not exis
   const cookie = makeSessionCookie();
   const res = await app.request('/browsers/999998/status', { headers: { cookie: `session=${cookie}` } });
   assert.equal(res.status, 404);
+  assert.match(res.headers.get('content-type'), /^text\/plain/);
 });
 
 test('GET /browsers/:browserId/status keeps the previews empty once the browser is terminated', async () => {

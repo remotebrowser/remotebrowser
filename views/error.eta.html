@@ -1,0 +1,8 @@
+<% layout('/layout', { title: 'Remote Browser - ' + it.title }) %> <%~ include(it.topnav, it) %>
+<main>
+  <article>
+    <h1><%= it.title %></h1>
+    <p><%= it.message %></p>
+    <p><a href="<%= it.back.href %>"><%= it.back.label %></a></p>
+  </article>
+</main>
