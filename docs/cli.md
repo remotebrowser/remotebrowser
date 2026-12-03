@@ -52,7 +52,7 @@ Print the [CDP](https://chromedevtools.github.io/devtools-protocol/) WebSocket U
 remotebrowser connect $ID
 ```
 
-To use this with [Playwright](https://playwright.dev/), see [Connect to a browser over CDP](api.md#connect-to-a-browser-over-cdp).
+To use this with [Playwright](https://playwright.dev/), see [Connect over CDP](api.md#connect-over-cdp).
 
 When you are done, terminate the browser:
 

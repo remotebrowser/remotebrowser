@@ -13,4 +13,9 @@ const absoluteOrigin = (c) => {
   return `${url.protocol}//${url.host}`;
 };
 
-export { absoluteOrigin };
+// The websocket URL a CDP client connects to with a browser handle. Same
+// origin; http:/https: becomes ws:/wss:. The path has its own prefix, so a
+// handle can never be read as a browser's public id on /cdp/<id>.
+const handleCdpUrlFor = (c, browserHandle) => `${absoluteOrigin(c).replace(/^http/, 'ws')}/cdp/handle/${browserHandle}`;
+
+export { absoluteOrigin, handleCdpUrlFor };

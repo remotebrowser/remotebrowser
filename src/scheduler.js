@@ -5,6 +5,7 @@ import { getDatabase } from './db/database.js';
 import { cleanupScreenshots } from './screenshots.js';
 import { deleteExpiredSigninCodes } from './models/users.js';
 import { cleanupApiKeys } from './models/apikeys.js';
+import { cleanupBrowserHandles } from './models/browser-handles.js';
 import { cleanupCliSessions } from './models/cli.js';
 import { deleteOldBrowserLaunches } from './models/browsers.js';
 import { removeStuckBrowsers } from './browser.js';
@@ -47,6 +48,13 @@ const cleanup = async () => {
     consola.error('SCHEDULER could not remove stuck browsers', {
       'event.domain': 'scheduler',
       'error.type': String(removedStuck.error)
+    });
+  }
+  const removedHandles = await cleanupBrowserHandles();
+  if (removedHandles.error) {
+    consola.error('SCHEDULER could not remove spent browser handles', {
+      'event.domain': 'scheduler',
+      'error.type': String(removedHandles.error)
     });
   }
   const removedKeys = await cleanupApiKeys();

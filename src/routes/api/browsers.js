@@ -1,6 +1,15 @@
 import { Hono } from 'hono';
 import { consola } from 'consola/basic';
+import { handleCdpUrlFor } from '../../origin.js';
 import { requireApiKey } from '../../middleware/apikey.js';
+import {
+  DEFAULT_HANDLE_TTL_SECONDS,
+  MAX_HANDLE_TTL_SECONDS,
+  DEFAULT_HANDLE_USAGE_COUNT,
+  MAX_HANDLE_USAGE_COUNT,
+  MAX_LIVE_HANDLES,
+  createBrowserHandle
+} from '../../models/browser-handles.js';
 import { canTerminateBrowser } from '../../middleware/workspace.js';
 import {
   launchBrowserInstance,
@@ -484,6 +493,105 @@ routes.get('/:browserId/mouse', async (c) => {
   }
   const { x, y, visible } = read.data;
   return c.json({ browser_id: browser.publicId, x, y, visible });
+});
+
+// A handle is for a tool that takes only a bare websocket URL, with no header
+// for the API key. It stops working when it expires or runs out of uses.
+const HANDLE_SETTINGS = new Set(['ttl_seconds', 'usage_count']);
+
+const isIntegerIn = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
+
+// Returns the settings, or the response that says what is wrong with them. An
+// empty body takes the defaults.
+const readHandleSettings = async (c) => {
+  const text = await c.req.text();
+  /** @type {any} */
+  let body = {};
+  if (text.trim() !== '') {
+    try {
+      body = JSON.parse(text);
+    } catch {
+      return { response: c.json({ error: 'The request body must be JSON.' }, 400) };
+    }
+  }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return { response: c.json({ error: 'The request body must be a JSON object.' }, 400) };
+  }
+  const unknown = Object.keys(body).find((key) => !HANDLE_SETTINGS.has(key));
+  if (unknown) return { response: c.json({ error: `Unknown setting: ${unknown}.` }, 400) };
+  const ttlSeconds = body.ttl_seconds ?? DEFAULT_HANDLE_TTL_SECONDS;
+  if (!isIntegerIn(ttlSeconds, 1, MAX_HANDLE_TTL_SECONDS)) {
+    return {
+      response: c.json(
+        { error: `The ttl_seconds must be a whole number of seconds, 1 to ${MAX_HANDLE_TTL_SECONDS}.` },
+        400
+      )
+    };
+  }
+  const usageCount = body.usage_count ?? DEFAULT_HANDLE_USAGE_COUNT;
+  if (!isIntegerIn(usageCount, 1, MAX_HANDLE_USAGE_COUNT)) {
+    return {
+      response: c.json({ error: `The usage_count must be a whole number, 1 to ${MAX_HANDLE_USAGE_COUNT}.` }, 400)
+    };
+  }
+  return { settings: { ttlSeconds, usageCount } };
+};
+
+// Any key of the workspace may create one, as it may drive the browser over CDP.
+routes.post('/:browserId/handles', async (c) => {
+  const { settings, response } = await readHandleSettings(c);
+  if (response) return response;
+  const browser = await loadBrowser(c);
+  if (browser.error) return c.json({ error: 'Unable to read the browser. Please try again.' }, 503);
+  if (!browser.data) return c.json(NOT_FOUND, 404);
+  // A starting browser is allowed, so a client can get its URL while it waits.
+  if (!LISTED_STATUSES.has(browser.data.status)) {
+    return c.json(
+      {
+        error: 'Only a starting or running browser can have a new handle.',
+        browser_id: browser.data.publicId,
+        status: browser.data.status
+      },
+      409
+    );
+  }
+  const created = await createBrowserHandle({
+    browserInstanceId: browser.data.browserInstanceId,
+    workspaceId: c.get('workspace').id,
+    userId: c.get('user').id,
+    ttlSeconds: settings.ttlSeconds,
+    usageCount: settings.usageCount
+  });
+  if (created.error === 'TOO_MANY_HANDLES') {
+    return c.json({ error: `A browser may have at most ${MAX_LIVE_HANDLES} usable handles.` }, 429);
+  }
+  // Terminated between the read above and the insert.
+  if (created.error === 'NO_SUCH_BROWSER') return c.json(NOT_FOUND, 404);
+  if (created.error) {
+    consola.error('API could not create a browser handle', {
+      'event.domain': 'api',
+      'error.type': String(created.error)
+    });
+    return c.json({ error: 'Unable to create the handle. Please try again.' }, 500);
+  }
+  consola.info('API browser handle created', {
+    'event.domain': 'api',
+    'user.id': c.get('user').id,
+    'workspace.id': c.get('workspace').id,
+    'browser.public_id': browser.data.publicId,
+    'cdp.handle_id': created.data.handleId,
+    ...c.get('credentialLogAttributes')
+  });
+  // The URL carries the secret and is shown only here.
+  return c.json(
+    {
+      handle_id: created.data.handleId,
+      expires_timestamp: created.data.expiresTimestamp,
+      usage_count: created.data.usageCount,
+      cdp_url: handleCdpUrlFor(c, created.data.handle)
+    },
+    201
+  );
 });
 
 // The real CDP endpoint is a WebSocket upgrade, served by the relay in src/cdp.js.

@@ -17,7 +17,8 @@ const {
   getBrowserInstanceByPublicId,
   listBrowserInstancesByWorkspace
 } = await import('../../models/browsers.js');
-const { closeDatabase } = await import('../../db/database.js');
+const { closeDatabase, getDatabase } = await import('../../db/database.js');
+const { isWellFormedBrowserHandle, hashBrowserHandle } = await import('../../handle.js');
 const { setVmClient, createVmClient } = await import('../../vm/index.js');
 
 test.afterEach(async () => {
@@ -96,6 +97,7 @@ test('every endpoint answers 401 with a Bearer challenge without an API key', as
     ['GET', '/api/v1/browsers/Bxxxxxx'],
     ['DELETE', '/api/v1/browsers/Bxxxxxx'],
     ['GET', '/api/v1/browsers/Bxxxxxx/cdp'],
+    ['POST', '/api/v1/browsers/Bxxxxxx/handles'],
     ['POST', '/api/v1/browsers/Bxxxxxx/keyboard'],
     ['POST', '/api/v1/browsers/Bxxxxxx/mouse'],
     ['GET', '/api/v1/browsers/Bxxxxxx/mouse']
@@ -919,4 +921,93 @@ test('GET /:id/mouse answers where the pointer is, or 502 when QEMU cannot tell'
   assert.equal((await asleep.json()).error, 'Only a running browser has a mouse pointer.');
   const missing = await call(setupApp(), '/api/v1/browsers/Bxxxxxx/mouse', { apiKey });
   assert.equal(missing.status, 404);
+});
+
+const postHandle = (app, browserId, apiKey, body) =>
+  app.request(`/api/v1/browsers/${browserId}/handles`, {
+    method: 'POST',
+    headers: {
+      authorization: `Bearer ${apiKey}`,
+      ...(body === undefined ? {} : { 'content-type': 'application/json' })
+    },
+    body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body)
+  });
+
+test('POST /handles creates a handle that lasts 2 hours and one use by default', async () => {
+  const { userId, workspaceId } = await makeUser();
+  const apiKey = await makeKey({ workspaceId, userId });
+  const browserId = await makeBrowser({ workspaceId, userId });
+  const before = Date.now();
+  const res = await postHandle(setupApp(), browserId, apiKey);
+  assert.equal(res.status, 201);
+  const body = await res.json();
+  assert.match(body.handle_id, /^h[23456789abcdefghijkmnpqrstuvwxyz]{10}$/);
+  assert.equal(body.usage_count, 1);
+  assert.ok(body.expires_timestamp >= before + 2 * 60 * 60 * 1000);
+  assert.ok(body.expires_timestamp <= Date.now() + 2 * 60 * 60 * 1000);
+  const handle = body.cdp_url.split('/cdp/handle/')[1];
+  assert.ok(body.cdp_url.startsWith('ws://'));
+  assert.ok(isWellFormedBrowserHandle(handle));
+  const [row] = (await (await getDatabase()).query('SELECT * FROM browser_handles')).rows;
+  assert.equal(row.handle_hash, hashBrowserHandle(handle));
+  assert.equal(Number(row.user_id), userId);
+  assert.equal(Number(row.workspace_id), workspaceId);
+  assert.equal(row.usage_count, 1);
+});
+
+test('POST /handles takes ttl_seconds and usage_count, and a browser may have many handles', async () => {
+  const { userId, workspaceId } = await makeUser();
+  const apiKey = await makeKey({ workspaceId, userId });
+  const browserId = await makeBrowser({ workspaceId, userId });
+  const app = setupApp();
+  const first = await (await postHandle(app, browserId, apiKey, { ttl_seconds: 60, usage_count: 5 })).json();
+  const second = await (await postHandle(app, browserId, apiKey, {})).json();
+  assert.equal(first.usage_count, 5);
+  assert.ok(first.expires_timestamp <= Date.now() + 60_000);
+  assert.notEqual(first.handle_id, second.handle_id);
+  assert.notEqual(first.cdp_url, second.cdp_url);
+  assert.equal((await (await getDatabase()).query('SELECT 1 FROM browser_handles')).rows.length, 2);
+});
+
+test('POST /handles refuses a bad body with 400 and stores nothing', async () => {
+  const { userId, workspaceId } = await makeUser();
+  const apiKey = await makeKey({ workspaceId, userId });
+  const browserId = await makeBrowser({ workspaceId, userId });
+  const app = setupApp();
+  for (const body of [
+    '{nope',
+    '[]',
+    '5',
+    { surprise: 1 },
+    { ttl_seconds: 0 },
+    { ttl_seconds: 86401 },
+    { ttl_seconds: 1.5 },
+    { ttl_seconds: '60' },
+    { usage_count: 0 },
+    { usage_count: 101 },
+    { usage_count: 2.5 },
+    { usage_count: true }
+  ]) {
+    const res = await postHandle(app, browserId, apiKey, body);
+    assert.equal(res.status, 400, JSON.stringify(body));
+  }
+  assert.equal((await (await getDatabase()).query('SELECT 1 FROM browser_handles')).rows.length, 0);
+});
+
+test('POST /handles answers 404 for a browser outside the key’s workspace, and 409 for one that is not live', async () => {
+  const { userId, workspaceId } = await makeUser();
+  const other = await makeUser('other@example.com');
+  const apiKey = await makeKey({ workspaceId, userId });
+  const theirs = await makeBrowser({
+    workspaceId: other.workspaceId,
+    userId: other.userId,
+    internalBrowserId: 'theirs'
+  });
+  const suspended = await makeBrowser({ workspaceId, userId, status: 'suspended', internalBrowserId: 'sleepy' });
+  const app = setupApp();
+  assert.equal((await postHandle(app, theirs, apiKey)).status, 404);
+  assert.equal((await postHandle(app, 'Bmissing', apiKey)).status, 404);
+  const res = await postHandle(app, suspended, apiKey);
+  assert.equal(res.status, 409);
+  assert.equal((await res.json()).status, 'suspended');
 });

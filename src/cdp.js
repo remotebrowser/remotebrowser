@@ -3,7 +3,10 @@ import { WebSocket, WebSocketServer } from 'ws';
 import { browserCdpUrl, browserExists } from './vms.js';
 import { config } from './config.js';
 import { getBrowserInstanceByPublicId } from './models/browsers.js';
-import { authenticateApiKey } from './middleware/apikey.js';
+import { useBrowserHandle as useHandleInDatabase } from './models/browser-handles.js';
+import { getUser } from './models/users.js';
+import { isWellFormedBrowserHandle } from './handle.js';
+import { authenticateApiKey, loadKeyWorkspace } from './middleware/apikey.js';
 import { readSessionCookieHeader } from './auth/session.js';
 import { userForSession } from './middleware/auth.js';
 import { activeWorkspaceFor } from './middleware/workspace.js';
@@ -17,6 +20,10 @@ const SESSION_CDP_PATH_PATTERN = /^\/cdp\/([^/]+)$/;
 
 // The REST API's CDP endpoint names a browser by its public id and needs a Bearer API key.
 const API_CDP_PATH_PATTERN = /^\/api\/v1\/browsers\/([^/]+)\/cdp$/;
+
+// A browser handle is the only credential on this path, for a client that cannot
+// send a header. See src/handle.js.
+const HANDLE_CDP_PATH_PATTERN = /^\/cdp\/handle\/([^/]+)$/;
 
 // What the REST API promises when the browser cannot be reached: the upgrade is
 // accepted, then closed with this code.
@@ -61,11 +68,33 @@ const apiCdpBrowserId = (requestUrl) => {
   return match ? match[1] : null;
 };
 
+/** Extracts the browser handle from a handle CDP upgrade URL. @param {string} requestUrl raw req.url @returns {string | null} */
+const handleCdpHandle = (requestUrl) => {
+  const [pathname] = String(requestUrl).split(/[?#]/, 1);
+  const match = HANDLE_CDP_PATH_PATTERN.exec(pathname);
+  return match ? match[1] : null;
+};
+
 // The API path's lookup: the key must be valid, and the browser must belong to its workspace.
 const authorizeApiBrowser = async ({ authorization, publicId }) => {
   const authenticated = await authenticateApiKey(authorization);
   if (authenticated.error) return { error: authenticated.error };
   const browser = await getBrowserInstanceByPublicId({ workspaceId: authenticated.data.workspace.id, publicId });
+  if (browser.error) return { error: browser.error };
+  return { data: browser.data ? browser.data.internalBrowserId || null : null };
+};
+
+// The handle path's lookup: the person who made the handle must still belong to
+// its workspace, and the browser must still be there. Run on every attempt, and
+// again while a session is open, so leaving the workspace ends what the handle opened.
+const authorizeHandleBrowser = async ({ userId, workspaceId, browserPublicId }) => {
+  const user = await getUser({ id: userId });
+  if (user.error) return { error: user.error };
+  if (!user.data) return { error: 'UNAUTHORIZED' };
+  const workspace = await loadKeyWorkspace({ workspaceId, user: user.data });
+  if (workspace.error) return { error: workspace.error };
+  if (!workspace.data) return { error: 'UNAUTHORIZED' };
+  const browser = await getBrowserInstanceByPublicId({ workspaceId, publicId: browserPublicId });
   if (browser.error) return { error: browser.error };
   return { data: browser.data ? browser.data.internalBrowserId || null : null };
 };
@@ -161,6 +190,8 @@ const mountCdpRelay = ({
   browserExists: checkBrowserExists = browserExists,
   authorizeApiBrowser: authorizeApi = authorizeApiBrowser,
   authorizeSessionBrowser: authorizeSession = authorizeSessionBrowser,
+  useBrowserHandle = useHandleInDatabase,
+  authorizeHandleBrowser: authorizeHandle = authorizeHandleBrowser,
   sessionCheckInterval = SESSION_CHECK_INTERVAL
 }) => {
   const wss = new WebSocketServer({ noServer: true, ...RELAY_SOCKET_OPTIONS });
@@ -236,8 +267,10 @@ const mountCdpRelay = ({
 
   // authorize checks the credential again while the session is open. viaApi
   // picks the REST API's way of failing: a close code, not a status line.
-  const relay = ({ req, socket, head, browserId, upstreamUrl, authorize, viaApi }) => {
+  // handleId names a handle in the logs; never log the handle itself.
+  const relay = ({ req, socket, head, browserId, upstreamUrl, authorize, viaApi, handleId = null }) => {
     const closeCodeOnFailure = viaApi;
+    const handleLog = handleId ? { 'cdp.handle_id': handleId } : {};
     const upstream = new WebSocket(upstreamUrl, {
       ...RELAY_SOCKET_OPTIONS,
       handshakeTimeout: CDP_TIMEOUT
@@ -269,6 +302,7 @@ const mountCdpRelay = ({
       consola.warn('CDP relay could not reach the browser', {
         'event.domain': 'cdp',
         'rb.browser_id': browserId,
+        ...handleLog,
         'error.type': String(error)
       });
       if (closeCodeOnFailure) {
@@ -297,7 +331,7 @@ const mountCdpRelay = ({
         forward(upstream, client);
         upstream.resume();
 
-        consola.log('CDP relay opened', { 'event.domain': 'cdp', 'rb.browser_id': browserId });
+        consola.log('CDP relay opened', { 'event.domain': 'cdp', 'rb.browser_id': browserId, ...handleLog });
         // Whichever side goes first ends the relay; the log is emitted once.
         let logged = false;
         const logClose = (initiator) => (code) => {
@@ -308,6 +342,7 @@ const mountCdpRelay = ({
           consola.log('CDP relay closed', {
             'event.domain': 'cdp',
             'rb.browser_id': browserId,
+            ...handleLog,
             'ws.close_code': code,
             'ws.close_initiator': initiator,
             'cdp.duration_ms': Date.now() - startedAt
@@ -374,19 +409,81 @@ const mountCdpRelay = ({
     return authorized.data;
   };
 
+  // The handle path: an unguessable handle in the URL is the only credential.
+  // Every attempt takes one use; a spent or expired handle is deleted and gets
+  // 410, the same as one that never existed. Returns what the relay needs, or
+  // null once the upgrade has been refused.
+  const resolveHandleBrowser = async (socket, handle) => {
+    if (!isWellFormedBrowserHandle(handle)) {
+      refuseUpgrade(socket, 400, 'Bad Request');
+      return null;
+    }
+    const used = await useBrowserHandle({ handle });
+    if (used.error) {
+      consola.warn('CDP relay could not use a browser handle', {
+        'event.domain': 'cdp',
+        'error.type': String(used.error)
+      });
+      refuseUpgrade(socket, 503, 'Service Unavailable');
+      return null;
+    }
+    if (!used.data) {
+      refuseUpgrade(socket, 410, 'Gone');
+      return null;
+    }
+    const { handleId, userId, workspaceId, browserPublicId } = used.data;
+    const authorize = () => authorizeHandle({ userId, workspaceId, browserPublicId });
+    const authorized = await authorize();
+    if (authorized.error === 'UNAUTHORIZED') {
+      consola.warn('CDP relay refused a handle whose creator lost access', {
+        'event.domain': 'cdp',
+        'cdp.handle_id': handleId
+      });
+      refuseUpgrade(socket, 403, 'Forbidden');
+      return null;
+    }
+    if (authorized.error) {
+      consola.warn('CDP relay could not check the permission behind a handle', {
+        'event.domain': 'cdp',
+        'cdp.handle_id': handleId,
+        'error.type': String(authorized.error)
+      });
+      refuseUpgrade(socket, 503, 'Service Unavailable');
+      return null;
+    }
+    // The browser is gone, or not provisioned yet: nothing to reach.
+    if (!authorized.data) {
+      refuseUpgrade(socket, 404, 'Not Found');
+      return null;
+    }
+    return { browserId: authorized.data, handleId, authorize };
+  };
+
   const startRelay = async (req, socket, head, hasClientGone) => {
     // Nothing catches throws inside an 'upgrade' listener; fail only the one bad upgrade, never the whole server.
     try {
+      const handle = handleCdpHandle(req.url);
       const sessionBrowserId = sessionCdpBrowserId(req.url);
       const apiBrowserId = sessionBrowserId === null ? apiCdpBrowserId(req.url) : null;
-      if (sessionBrowserId === null && apiBrowserId === null) {
+      if (handle === null && sessionBrowserId === null && apiBrowserId === null) {
         refuseUpgrade(socket, 404, 'Not Found');
         return;
       }
+      // A handle client has no API to read a close code from, so it gets status lines like the web app.
       const viaApi = apiBrowserId !== null;
-      const browserId = viaApi
-        ? await resolveApiBrowser(req, socket, apiBrowserId)
-        : await resolveSessionBrowser(req, socket, sessionBrowserId);
+      let handleId = null;
+      let handleAuthorize = null;
+      let browserId;
+      if (handle !== null) {
+        const resolved = await resolveHandleBrowser(socket, handle);
+        browserId = resolved ? resolved.browserId : null;
+        handleId = resolved ? resolved.handleId : null;
+        handleAuthorize = resolved ? resolved.authorize : null;
+      } else {
+        browserId = viaApi
+          ? await resolveApiBrowser(req, socket, apiBrowserId)
+          : await resolveSessionBrowser(req, socket, sessionBrowserId);
+      }
       if (browserId === null) {
         return;
       }
@@ -436,9 +533,12 @@ const mountCdpRelay = ({
         browserId,
         upstreamUrl,
         viaApi,
-        authorize: viaApi
-          ? () => authorizeApi({ authorization: req.headers.authorization, publicId: apiBrowserId })
-          : () => authorizeSession({ cookie: req.headers.cookie, publicId: sessionBrowserId })
+        handleId,
+        authorize:
+          handleAuthorize ??
+          (viaApi
+            ? () => authorizeApi({ authorization: req.headers.authorization, publicId: apiBrowserId })
+            : () => authorizeSession({ cookie: req.headers.cookie, publicId: sessionBrowserId }))
       });
     } catch (error) {
       consola.error('CDP relay failed to start', {
@@ -706,6 +806,8 @@ export {
   sessionCdpBrowserId,
   authorizeSessionBrowser,
   apiCdpBrowserId,
+  handleCdpHandle,
+  authorizeHandleBrowser,
   UNREACHABLE_CLOSE_CODE,
   REVOKED_CLOSE_CODE,
   mountCdpRelay,

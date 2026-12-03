@@ -107,4 +107,4 @@ const requireApiKey = async (c, next) => {
   await next();
 };
 
-export { authenticateApiKey, requireApiKey };
+export { authenticateApiKey, requireApiKey, loadKeyWorkspace };
