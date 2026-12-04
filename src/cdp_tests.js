@@ -5,6 +5,7 @@ const { describe } = test;
 
 const { sessionCdpBrowserId } = await import('./cdp.js');
 const { recheckApiSessions } = await import('./routes/api/sessions.js');
+const { isConnected, resetIdleState } = await import('./idle.js');
 
 // BROWSER_ID is the public id a client sends; UPSTREAM_ID is what the stubbed
 // check resolves it to and what the relay must dial.
@@ -39,6 +40,7 @@ describe('sessionCdpBrowserId', () => {
 });
 
 import http from 'node:http';
+import net from 'node:net';
 import crypto from 'node:crypto';
 import { consola } from 'consola/basic';
 import { WebSocket, WebSocketServer } from 'ws';
@@ -1454,5 +1456,60 @@ describe('checkCdpConnection', () => {
   test('reports false without dialing when the origin is unconfigured', async () => {
     const result = await checkCdpConnection({ browserId: 'anything', cdpUrlFor: () => null });
     assert.deepEqual(result, { data: false });
+  });
+});
+
+describe('idle tracking', () => {
+  test('a relay counts as connected from the start of the handshake, and not once the dial ends', async () => {
+    resetIdleState();
+    const held = [];
+    const silent = net.createServer((socket) => held.push(socket));
+    await new Promise((resolve) => silent.listen(0, '127.0.0.1', resolve));
+    const relay = await startRelay({ cdpUrlFor: upstreamUrlFor(silent.address().port) });
+    const client = new WebSocket(`ws://127.0.0.1:${relay.port}${CDP_PATH}`, { headers: pageHeaders(relay.port) });
+    client.on('error', () => {});
+    try {
+      assert.equal(await waitUntil(() => isConnected(UPSTREAM_ID)), true);
+      assert.equal(await waitUntil(() => held.length > 0), true);
+      for (const socket of held) socket.destroy();
+      assert.equal(await waitUntil(() => !isConnected(UPSTREAM_ID)), true);
+    } finally {
+      client.terminate();
+      await relay.close();
+      silent.close();
+    }
+  });
+
+  test('a relay whose upstream cannot be reached does not stay connected', async () => {
+    resetIdleState();
+    const closed = net.createServer();
+    await new Promise((resolve) => closed.listen(0, '127.0.0.1', resolve));
+    const port = closed.address().port;
+    await new Promise((resolve) => closed.close(resolve));
+    const relay = await startRelay({ cdpUrlFor: upstreamUrlFor(port) });
+    try {
+      await assert.rejects(connect(relay.port, CDP_PATH));
+      assert.equal(await waitUntil(() => !isConnected(UPSTREAM_ID)), true);
+    } finally {
+      await relay.close();
+    }
+  });
+
+  test('a page list counts as a connected client while it runs', async () => {
+    resetIdleState();
+    let during;
+    const stub = await startCdpStub({
+      'Target.getTargets': () => {
+        during = isConnected('held-browser');
+        return { targetInfos: [] };
+      }
+    });
+    try {
+      await listBrowserPages({ browserId: 'held-browser', cdpUrlFor: cdpUrlForPort(stub.port) });
+      assert.equal(during, true);
+      assert.equal(isConnected('held-browser'), false);
+    } finally {
+      await stub.close();
+    }
   });
 });

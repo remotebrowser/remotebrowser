@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  holdBrowser,
+  isConnected,
   parseIdle,
   createIdleSweeper,
   touchBrowser,
@@ -42,17 +44,19 @@ test('parseIdle refuses anything else', () => {
   }
 });
 
-const setup = ({ browsers, suspendResult = { data: true }, busy = new Set() }) => {
+const setup = ({ browsers, suspendResult = { data: true }, busy = new Set(), reload, local = true }) => {
   let clock = 1_000_000;
   const acts = [];
   const sweeper = createIdleSweeper({
     list: async () => ({ data: browsers }),
-    suspend: async (browser) => {
-      acts.push(['suspend', browser.publicId]);
+    reload: reload ?? (async (b) => ({ data: { publicId: b.publicId, status: b.status, config: { idle: b.idle } } })),
+    isLocal: async () => ({ data: local }),
+    suspend: async (b) => {
+      acts.push(['suspend', b.publicId]);
       return suspendResult;
     },
-    terminate: async (browser) => {
-      acts.push(['terminate', browser.publicId]);
+    terminate: async (b) => {
+      acts.push(['terminate', b.publicId]);
       return { data: true };
     },
     isBusy: (id) => busy.has(id),
@@ -61,6 +65,7 @@ const setup = ({ browsers, suspendResult = { data: true }, busy = new Set() }) =
   return {
     sweeper,
     acts,
+    busy,
     advance: (seconds) => {
       clock += seconds * 1000;
     }
@@ -196,6 +201,8 @@ test('an action that throws, or a failing list, does not break the sweep', async
       fail
         ? { error: 'DB_DOWN' }
         : { data: [browser('suspend'), browser('suspend', { publicId: 'B2', internalBrowserId: 'Q2' })] },
+    reload: async (b) => ({ data: { publicId: b.publicId, status: 'running', config: { idle: b.idle } } }),
+    isLocal: async () => ({ data: true }),
     suspend: async (b) => {
       if (b.publicId === 'B1') throw new Error('boom');
       acts.push(b.publicId);
@@ -232,4 +239,143 @@ test('logs one line per action, and nothing when nothing is idle', async () => {
   } finally {
     consola.info = original;
   }
+});
+
+const idleOf = (action, after = 60) => ({ publicId: 'B1', status: 'running', config: { idle: { action, after } } });
+
+test('acts on a fresh read: a policy cleared, changed or a browser no longer running since the list is skipped', async () => {
+  for (const fresh of [
+    { publicId: 'B1', status: 'running', config: {} },
+    idleOf('terminate'),
+    idleOf('suspend', 120),
+    { ...idleOf('suspend'), status: 'suspended' }
+  ]) {
+    const { sweeper, acts, advance } = setup({ browsers: [browser('suspend')], reload: async () => ({ data: fresh }) });
+    resetIdleState();
+    await sweeper.sweep();
+    advance(61);
+    await sweeper.sweep();
+    assert.deepEqual(acts, [], JSON.stringify(fresh));
+  }
+  const { sweeper, acts, advance } = setup({
+    browsers: [browser('suspend')],
+    reload: async () => ({ error: 'DB_DOWN' })
+  });
+  resetIdleState();
+  await sweeper.sweep();
+  advance(61);
+  await sweeper.sweep();
+  assert.deepEqual(acts, []);
+});
+
+test('a client that connects while the fresh read is awaited stops the action', async () => {
+  const { sweeper, acts, advance } = setup({
+    browsers: [browser('terminate')],
+    reload: async () => {
+      clientConnected('Q1');
+      return { data: idleOf('terminate') };
+    }
+  });
+  await sweeper.sweep();
+  advance(61);
+  await sweeper.sweep();
+  assert.deepEqual(acts, []);
+});
+
+test('an operation that begins while the fresh read is awaited stops the action', async () => {
+  const busy = new Set();
+  const { sweeper, acts, advance } = setup({
+    browsers: [browser('suspend')],
+    busy,
+    reload: async () => {
+      busy.add('Q1');
+      return { data: idleOf('suspend') };
+    }
+  });
+  await sweeper.sweep();
+  advance(61);
+  await sweeper.sweep();
+  assert.deepEqual(acts, []);
+});
+
+test('only a browser whose VM is on this host is acted on', async () => {
+  const { sweeper, acts, advance } = setup({ browsers: [browser('terminate')], local: false });
+  await sweeper.sweep();
+  advance(1000);
+  await sweeper.sweep();
+  assert.deepEqual(acts, []);
+});
+
+test('an invalid stored policy is skipped, logged once per browser, and never stops the sweep', async () => {
+  const { consola } = await import('consola/basic');
+  const warnings = [];
+  const original = consola.warn;
+  consola.warn = (...args) => warnings.push(args);
+  try {
+    const { sweeper, acts, advance } = setup({
+      browsers: [
+        browser('wipe', { idle: { after: 60, action: 'wipe' } }),
+        browser('suspend', { publicId: 'B2', internalBrowserId: 'Q2', idle: { after: 1, action: 'suspend' } }),
+        browser('suspend', { publicId: 'B3', internalBrowserId: 'Q3', idle: [] }),
+        browser('suspend', { publicId: 'B4', internalBrowserId: 'Q4' })
+      ]
+    });
+    await sweeper.sweep();
+    advance(1000);
+    await sweeper.sweep();
+    assert.deepEqual(acts, [['suspend', 'B4']]);
+    assert.equal(warnings.length, 3);
+  } finally {
+    consola.warn = original;
+  }
+});
+
+test('a stopped sweeper acts on nothing, even when stopped while the list was awaited', async () => {
+  let release;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  let acted = false;
+  let clock = 0;
+  const sweeper = createIdleSweeper({
+    list: async () => {
+      await gate;
+      return { data: [browser('terminate')] };
+    },
+    reload: async () => ({ data: idleOf('terminate') }),
+    isLocal: async () => ({ data: true }),
+    suspend: async () => ({ data: true }),
+    terminate: async () => {
+      acted = true;
+      return { data: true };
+    },
+    isBusy: () => false,
+    now: () => clock
+  });
+  const running = sweeper.sweep();
+  const stopping = sweeper.stop();
+  clock += 1_000_000;
+  release();
+  await Promise.all([running, stopping]);
+  await sweeper.sweep();
+  assert.equal(acted, false);
+});
+
+test('holdBrowser counts as connected while it runs, and restarts the clock when it ends', async () => {
+  let during;
+  await holdBrowser('Q9', async () => {
+    during = isConnected('Q9');
+  });
+  assert.equal(during, true);
+  assert.equal(isConnected('Q9'), false);
+  await assert.rejects(
+    holdBrowser('Q9', async () => {
+      throw new Error('boom');
+    })
+  );
+  assert.equal(isConnected('Q9'), false);
+});
+
+test('parseIdle refuses an empty-string key', () => {
+  assert.ok(parseIdle({ 'after': 60, 'action': 'suspend', '': 1 }).error);
 });

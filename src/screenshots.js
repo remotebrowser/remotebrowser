@@ -1,6 +1,7 @@
 import { consola } from 'consola/basic';
 import { browserCdpUrl, readAnyBrowserScreenshot, readBrowserScreenshot, saveBrowserScreenshot } from './vms.js';
 import { listBrowserPages } from './cdp.js';
+import { holdBrowser } from './idle.js';
 import { createScreenshotPool } from './workers/screenshot.js';
 
 // A cached frame older than this is served once and refreshed in the background.
@@ -49,7 +50,7 @@ const refreshPage = async (browserId, pageId) => {
     consola.debug(`screenshot capture could not find the CDP URL of ${browserId}`);
     return { error: 'CDP_URL_UNAVAILABLE' };
   }
-  return capturePage(browserId, pageId, url);
+  return holdBrowser(browserId, () => capturePage(browserId, pageId, url));
 };
 
 // Queue one capture per page, reusing an in-flight one so reads cannot stack workers.

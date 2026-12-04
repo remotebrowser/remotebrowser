@@ -11,7 +11,7 @@ export const parseIdle = (value) => {
     return { error: 'The idle setting must be an object with after and action, or null to turn it off.' };
   }
   const unknown = Object.keys(value).find((key) => key !== 'after' && key !== 'action');
-  if (unknown) return { error: `Unknown idle field: ${unknown}.` };
+  if (unknown !== undefined) return { error: `Unknown idle field: ${unknown}.` };
   if (!IDLE_ACTIONS.includes(value.action)) {
     return { error: `The idle action must be exactly one of ${IDLE_ACTIONS.join(', ')}.` };
   }
@@ -50,6 +50,15 @@ export const clientDisconnected = (internalBrowserId, now = Date.now()) => {
   touchBrowser(internalBrowserId, now);
 };
 
+export const holdBrowser = async (internalBrowserId, run) => {
+  clientConnected(internalBrowserId);
+  try {
+    return await run();
+  } finally {
+    clientDisconnected(internalBrowserId);
+  }
+};
+
 export const isConnected = (internalBrowserId) => connections.has(internalBrowserId);
 
 export const resetIdleState = () => {
@@ -57,35 +66,86 @@ export const resetIdleState = () => {
   connections.clear();
 };
 
-export const createIdleSweeper = ({ list, suspend, terminate, isBusy, interval = SWEEP_INTERVAL, now = Date.now }) => {
-  let sweeping = false;
+export const createIdleSweeper = ({
+  list,
+  reload,
+  isLocal,
+  suspend,
+  terminate,
+  isBusy,
+  interval = SWEEP_INTERVAL,
+  now = Date.now
+}) => {
+  let stopped = false;
+  /** @type {Promise<void> | null} */
+  let current = null;
   /** @type {NodeJS.Timeout | null} */
   let timer = null;
+  const warned = new Set();
 
-  const act = async (browser, idleSeconds) => {
-    const { idle, internalBrowserId, publicId } = browser;
-    const result = idle.action === 'suspend' ? await suspend(browser) : await terminate(browser);
+  const idleFor = (id) => Math.floor((now() - lastActivity.get(id)) / 1000);
+
+  const settle = async (browser, idle) => {
+    const { internalBrowserId: id } = browser;
+    const due = () =>
+      !stopped && browser.status === 'running' && !isConnected(id) && !isBusy(id) && idleFor(id) >= idle.after;
+    if (!due()) return;
+    const local = await isLocal(id);
+    if (local?.data !== true || stopped) return;
+    const fresh = await reload(browser);
+    if (stopped || !fresh?.data || fresh.data.status !== 'running') return;
+    const stored = parseIdle(fresh.data.config?.idle).idle;
+    if (!stored || stored.action !== idle.action || stored.after !== idle.after) return;
+    if (!due()) return;
+    const idleSeconds = idleFor(id);
+    const result =
+      idle.action === 'suspend'
+        ? await suspend({ ...fresh.data, workspaceId: browser.workspaceId })
+        : await terminate({ ...fresh.data, workspaceId: browser.workspaceId });
     if (result.error) {
       consola.error('IDLE could not act on a browser', {
         'event.domain': 'idle',
-        'browser.public_id': publicId,
+        'browser.public_id': browser.publicId,
         'idle.action': idle.action,
         'error.type': String(result.error)
       });
-      touchBrowser(internalBrowserId, now());
+      touchBrowser(id, now());
       return;
     }
     consola.info('IDLE acted on a browser', {
       'event.domain': 'idle',
-      'browser.public_id': publicId,
+      'browser.public_id': browser.publicId,
       'idle.action': idle.action,
       'idle.seconds': idleSeconds
     });
   };
 
-  const sweep = async () => {
-    if (sweeping) return;
-    sweeping = true;
+  const visit = async (browser) => {
+    try {
+      const parsed = parseIdle(browser.idle);
+      if (parsed.error) {
+        if (!warned.has(browser.publicId)) {
+          warned.add(browser.publicId);
+          consola.warn('IDLE skips a browser with an invalid policy', {
+            'event.domain': 'idle',
+            'browser.public_id': browser.publicId
+          });
+        }
+        return;
+      }
+      if (!lastActivity.has(browser.internalBrowserId)) touchBrowser(browser.internalBrowserId, now());
+      await settle(browser, parsed.idle);
+    } catch (error) {
+      touchBrowser(browser.internalBrowserId, now());
+      consola.error('IDLE could not act on a browser', {
+        'event.domain': 'idle',
+        'browser.public_id': browser.publicId,
+        'error.type': String(error)
+      });
+    }
+  };
+
+  const run = async () => {
     try {
       const listed = await list();
       if (listed.error) {
@@ -100,38 +160,34 @@ export const createIdleSweeper = ({ list, suspend, terminate, isBusy, interval =
         if (!policed.has(id) && !isConnected(id)) lastActivity.delete(id);
       }
       for (const browser of listed.data) {
-        const id = browser.internalBrowserId;
-        if (browser.status !== 'running' || isConnected(id) || isBusy(id)) continue;
-        if (!lastActivity.has(id)) touchBrowser(id, now());
-        const idleSeconds = Math.floor((now() - lastActivity.get(id)) / 1000);
-        if (idleSeconds < browser.idle.after) continue;
-        try {
-          await act(browser, idleSeconds);
-        } catch (error) {
-          consola.error('IDLE could not act on a browser', {
-            'event.domain': 'idle',
-            'browser.public_id': browser.publicId,
-            'error.type': String(error)
-          });
-          touchBrowser(id, now());
-        }
+        if (stopped) return;
+        await visit(browser);
       }
     } catch (error) {
       consola.error('IDLE sweep failed', { 'event.domain': 'idle', 'error.type': String(error) });
-    } finally {
-      sweeping = false;
     }
+  };
+
+  const sweep = () => {
+    if (stopped || current) return current ?? Promise.resolve();
+    current = run().finally(() => {
+      current = null;
+    });
+    return current;
   };
 
   return {
     sweep,
     start: () => {
+      stopped = false;
       timer ??= setInterval(() => void sweep(), interval);
       timer.unref();
     },
-    stop: () => {
+    stop: async () => {
+      stopped = true;
       if (timer) clearInterval(timer);
       timer = null;
+      await current;
     }
   };
 };

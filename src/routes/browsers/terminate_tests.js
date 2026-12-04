@@ -7,7 +7,8 @@ process.env.PGLITE_DATA_DIR = 'memory://';
 
 const { sign } = await import('../../auth/signing.js');
 const { createSessionCookie } = await import('../../auth/session.js');
-const { routes, MIN_TERMINATE_FEEDBACK } = await import('./terminate.js');
+const { routes, terminateBrowser, MIN_TERMINATE_FEEDBACK } = await import('./terminate.js');
+const { busy } = await import('../../busy.js');
 const { findOrCreateUser } = await import('../../models/users.js');
 const { ensurePersonalWorkspace, createWorkspace, createCollaborator } = await import('../../models/workspaces.js');
 const {
@@ -448,5 +449,53 @@ test('POST /browsers/:browserId/terminate leaves the browser untouched when the 
     assert.equal(fetched.data.internalBrowserId, internalBrowserId);
   } finally {
     restore();
+  }
+});
+
+test('terminateBrowser refuses a browser that is busy, and leaves it', async () => {
+  const workspaceId = await makeUser();
+  const { browserInstanceId, publicId, internalBrowserId } = await makeRunningBrowser(workspaceId);
+  const { calls, restore } = stubVms();
+  busy.add(internalBrowserId);
+  try {
+    const browser = (await getBrowserInstance({ workspaceId, browserInstanceId })).data;
+    const result = await terminateBrowser({ user: {}, workspace: { id: workspaceId }, browser, audit: false });
+    assert.deepEqual(result, { error: 'BUSY' });
+    assert.deepEqual(calls, []);
+    assert.ok((await getBrowserInstance({ workspaceId, browserInstanceId })).data, publicId);
+    assert.ok(busy.has(internalBrowserId), 'the other operation keeps its guard');
+  } finally {
+    busy.clear();
+    restore();
+  }
+});
+
+test('terminateBrowser holds the busy guard while it stops the VM, and frees it after success or failure', async () => {
+  const workspaceId = await makeUser();
+  const { browserInstanceId, internalBrowserId } = await makeRunningBrowser(workspaceId);
+  const during = [];
+  const { restore } = stubVms(async () => {
+    during.push(busy.has(internalBrowserId));
+  });
+  try {
+    const browser = (await getBrowserInstance({ workspaceId, browserInstanceId })).data;
+    const args = { user: {}, workspace: { id: workspaceId }, browser, audit: false };
+    const again = terminateBrowser(args);
+    assert.deepEqual(await terminateBrowser(args), { error: 'BUSY' });
+    assert.deepEqual(await again, { data: true });
+    assert.deepEqual(during, [true]);
+    assert.equal(busy.has(internalBrowserId), false);
+  } finally {
+    restore();
+  }
+  const failing = stubVms(failToStop);
+  try {
+    const second = await makeRunningBrowser(workspaceId, { internalBrowserId: 'br-2' });
+    const browser = (await getBrowserInstance({ workspaceId, browserInstanceId: second.browserInstanceId })).data;
+    const result = await terminateBrowser({ user: {}, workspace: { id: workspaceId }, browser, audit: false });
+    assert.ok(result.error);
+    assert.equal(busy.has('br-2'), false);
+  } finally {
+    failing.restore();
   }
 });

@@ -21,8 +21,13 @@ const {
 const { closeDatabase, getDatabase } = await import('../../db/database.js');
 const { isWellFormedBrowserHandle, hashBrowserHandle } = await import('../../handle.js');
 const { setVmClient, createVmClient } = await import('../../vm/index.js');
+const { busy } = await import('../../busy.js');
+const { isConnected, resetIdleState } = await import('../../idle.js');
+const { patchBrowserInstanceConfig, deleteBrowserInstance } = await import('../../models/browsers.js');
 
 test.afterEach(async () => {
+  busy.clear();
+  resetIdleState();
   setVmClient(createVmClient());
   await closeDatabase();
 });
@@ -1086,4 +1091,145 @@ test('POST /api/v1/browsers launches with an idle policy, which is stored with t
   await waitForBackgroundStarts(workspaceId);
   const stored = await getBrowserInstanceByPublicId({ workspaceId, publicId });
   assert.deepEqual(stored.data.config.idle, { after: 7200, action: 'suspend' });
+});
+
+const idleOnly = { after: 60, action: 'suspend' };
+
+test('PATCH /:id/config answers 409 while the browser is busy, and a busy idle action cannot be undone by clearing', async () => {
+  const { userId, workspaceId } = await makeUser();
+  const apiKey = await makeKey({ workspaceId, userId });
+  const publicId = await makeBrowser({ workspaceId, userId });
+  fakeProxyVms();
+  const path = `/api/v1/browsers/${publicId}/config`;
+  await sendJson('PATCH', path, apiKey, { idle: idleOnly });
+  busy.add('Qabc12345');
+  for (const body of [{ idle: null }, { idle: { after: 120, action: 'terminate' } }, { proxy: null }]) {
+    const res = await sendJson('PATCH', path, apiKey, body);
+    assert.equal(res.status, 409, JSON.stringify(body));
+  }
+  busy.delete('Qabc12345');
+  const read = await setupApp().request(path, { headers: { authorization: `Bearer ${apiKey}` } });
+  assert.deepEqual((await read.json()).idle, idleOnly);
+});
+
+test('PATCH /:id/config holds the busy guard while it writes, and frees it after', async () => {
+  const { userId, workspaceId } = await makeUser();
+  const apiKey = await makeKey({ workspaceId, userId });
+  const publicId = await makeBrowser({ workspaceId, userId });
+  let during;
+  fakeProxyVms({
+    setProxy: async () => {
+      during = busy.has('Qabc12345');
+    }
+  });
+  await sendJson('PATCH', `/api/v1/browsers/${publicId}/config`, apiKey, { proxy: 'socks5://proxy.example.com:1080' });
+  assert.equal(during, true);
+  assert.equal(busy.has('Qabc12345'), false);
+});
+
+test('a proxy change changes only the proxy key, so it cannot bring back an idle policy cleared meanwhile', async () => {
+  const { userId, workspaceId } = await makeUser();
+  const apiKey = await makeKey({ workspaceId, userId });
+  const publicId = await makeBrowser({ workspaceId, userId });
+  const { data: row } = await getBrowserInstanceByPublicId({ workspaceId, publicId });
+  await patchBrowserInstanceConfig({
+    workspaceId,
+    browserInstanceId: row.browserInstanceId,
+    set: { idle: idleOnly, webgl: true }
+  });
+  fakeProxyVms({
+    setProxy: async () => {
+      await patchBrowserInstanceConfig({ workspaceId, browserInstanceId: row.browserInstanceId, remove: ['idle'] });
+    }
+  });
+  const res = await sendJson('PATCH', `/api/v1/browsers/${publicId}/config`, apiKey, {
+    proxy: 'socks5://proxy.example.com:1080'
+  });
+  assert.equal(res.status, 200);
+  const { data: after } = await getBrowserInstanceByPublicId({ workspaceId, publicId });
+  assert.deepEqual(after.config, { webgl: true, proxy: 'socks5://proxy.example.com:1080' });
+});
+
+test('PATCH /:id/config answers 404 when the browser is gone before the settings are stored', async () => {
+  const { userId, workspaceId } = await makeUser();
+  const apiKey = await makeKey({ workspaceId, userId });
+  const publicId = await makeBrowser({ workspaceId, userId });
+  const { data: row } = await getBrowserInstanceByPublicId({ workspaceId, publicId });
+  fakeProxyVms({
+    setProxy: async () => {
+      await deleteBrowserInstance({ workspaceId, browserInstanceId: row.browserInstanceId });
+    }
+  });
+  const res = await sendJson('PATCH', `/api/v1/browsers/${publicId}/config`, apiKey, {
+    proxy: 'socks5://proxy.example.com:1080'
+  });
+  assert.equal(res.status, 404);
+});
+
+test('DELETE /:id answers 409 while the browser is busy, and leaves it', async () => {
+  const { userId, workspaceId } = await makeUser();
+  const apiKey = await makeKey({ workspaceId, userId });
+  const publicId = await makeBrowser({ workspaceId, userId });
+  const calls = fakeVms();
+  busy.add('Qabc12345');
+  const res = await call(setupApp(), `/api/v1/browsers/${publicId}`, { apiKey, method: 'DELETE' });
+  assert.equal(res.status, 409);
+  assert.ok(!calls.includes('stopBrowser'));
+  assert.ok((await getBrowserInstanceByPublicId({ workspaceId, publicId })).data);
+});
+
+test('a keyboard, mouse or proxy call counts as a connected client while it runs', async () => {
+  const { userId, workspaceId } = await makeUser();
+  const apiKey = await makeKey({ workspaceId, userId });
+  const publicId = await makeBrowser({ workspaceId, userId });
+  const seen = [];
+  const note = (name) => async () => {
+    seen.push([name, isConnected('Qabc12345')]);
+  };
+  fakeProxyVms({ useKeyboard: note('keyboard'), useMouse: note('mouse'), setProxy: note('proxy') });
+  await sendJson('POST', `/api/v1/browsers/${publicId}/keyboard`, apiKey, {
+    actions: [{ action: 'press', key: 'KeyL' }]
+  });
+  await sendJson('POST', `/api/v1/browsers/${publicId}/mouse`, apiKey, { actions: [{ action: 'move', x: 1, y: 1 }] });
+  await sendJson('PATCH', `/api/v1/browsers/${publicId}/config`, apiKey, { proxy: 'socks5://proxy.example.com:1080' });
+  assert.deepEqual(seen, [
+    ['keyboard', true],
+    ['mouse', true],
+    ['proxy', true]
+  ]);
+  assert.equal(isConnected('Qabc12345'), false);
+});
+
+test('an empty-string key is refused in a launch or config body, and in the idle object', async () => {
+  const { userId, workspaceId } = await makeUser();
+  const apiKey = await makeKey({ workspaceId, userId });
+  const publicId = await makeBrowser({ workspaceId, userId });
+  fakeProxyVms();
+  for (const body of [{ '': 1 }, { idle: { ...idleOnly, '': 1 } }]) {
+    const patched = await sendJson('PATCH', `/api/v1/browsers/${publicId}/config`, apiKey, body);
+    assert.equal(patched.status, 400, JSON.stringify(body));
+    const launched = await sendJson('POST', '/api/v1/browsers', apiKey, body);
+    assert.equal(launched.status, 400, JSON.stringify(body));
+  }
+  assert.equal(
+    (await sendJson('POST', `/api/v1/browsers/${publicId}/keyboard`, apiKey, { '': 1, 'actions': [] })).status,
+    400
+  );
+  assert.equal((await sendJson('POST', `/api/v1/browsers/${publicId}/handles`, apiKey, { '': 1 })).status, 400);
+});
+
+test('the idle list leaves out a stored policy that is not an object', async () => {
+  const { userId, workspaceId } = await makeUser();
+  const ids = [];
+  for (const [index, idle] of [idleOnly, 'terminate', ['terminate'], 5, null, true].entries()) {
+    const publicId = await makeBrowser({ workspaceId, userId, internalBrowserId: `Qidle${index}0000` });
+    const { data: row } = await getBrowserInstanceByPublicId({ workspaceId, publicId });
+    await patchBrowserInstanceConfig({ workspaceId, browserInstanceId: row.browserInstanceId, set: { idle } });
+    ids.push(publicId);
+  }
+  const listed = await listIdlePolicyBrowserInstances();
+  assert.deepEqual(
+    listed.data.map((browser) => browser.publicId),
+    [ids[0]]
+  );
 });

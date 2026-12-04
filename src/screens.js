@@ -1,3 +1,4 @@
+import { holdBrowser, touchBrowser } from './idle.js';
 import { captureBrowserScreen, readBrowserScreenshot, saveBrowserScreenshot } from './vms.js';
 
 // The whole screen of a VM, while its browser starts. It is read over VNC in
@@ -23,7 +24,7 @@ const cache = {
 };
 
 const captureOnce = async (browserId, entry) => {
-  const data = await cache.capture(browserId);
+  const data = await holdBrowser(browserId, () => cache.capture(browserId));
   if (data) {
     entry.frame = { data, timestamp: Date.now() };
     void saveBrowserScreenshot({ browserId, pageId: SCREEN_PAGE_ID, jpeg: data });
@@ -79,6 +80,7 @@ const startCapture = (browserId) => {
 const getScreen = async (browserId) => {
   const entry = cache.screens.get(browserId) ?? startCapture(browserId);
   entry.lastRead = Date.now();
+  touchBrowser(browserId);
   // Only the first read waits, so the page starts with a picture.
   if (!entry.frame && entry.first) {
     await entry.first;

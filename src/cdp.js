@@ -2,7 +2,7 @@ import { consola } from 'consola/basic';
 import { WebSocket, WebSocketServer } from 'ws';
 import { browserCdpUrl, browserExists } from './vms.js';
 import { config } from './config.js';
-import { clientConnected, clientDisconnected, touchBrowser } from './idle.js';
+import { clientConnected, clientDisconnected, holdBrowser, touchBrowser } from './idle.js';
 import { getBrowserInstanceByPublicId } from './models/browsers.js';
 import { useBrowserHandle as useHandleInDatabase } from './models/browser-handles.js';
 import { getUser } from './models/users.js';
@@ -277,6 +277,16 @@ const mountCdpRelay = ({
       handshakeTimeout: CDP_TIMEOUT
     });
     track(upstream);
+    clientConnected(browserId);
+    let released = false;
+    const release = () => {
+      if (!released) {
+        released = true;
+        clientDisconnected(browserId);
+      }
+    };
+    if (socket.destroyed) release();
+    else socket.once('close', release);
 
     /** @type {'dialing' | 'relaying' | 'aborted'} */
     let state = 'dialing';
@@ -330,9 +340,7 @@ const mountCdpRelay = ({
         client.once('close', () => sessions.delete(session));
         forward(client, upstream);
         forward(upstream, client);
-        clientConnected(browserId);
         client.on('message', () => touchBrowser(browserId));
-        client.once('close', () => clientDisconnected(browserId));
         upstream.resume();
 
         consola.log('CDP relay opened', { 'event.domain': 'cdp', 'rb.browser_id': browserId, ...handleLog });
@@ -649,6 +657,8 @@ const withCdpSession = async (url) => {
   return { socket, send };
 };
 
+const held = (run) => (args) => holdBrowser(args.browserId, () => run(args));
+
 // The same quality as the screencast frames (SCREENCAST_OPTIONS in screencast.js).
 const SCREENSHOT_QUALITY = 60;
 
@@ -694,7 +704,7 @@ const capturePageScreenshot = async ({ browserId, pageId, cdpUrlFor = browserCdp
 };
 
 /** Lists a browser's open page targets over CDP, as full TargetInfo (title and url come free) with non-page targets left out. @param {{browserId: string, cdpUrlFor?: (params: {browserId: string}) => string | null | Promise<string | null>}} params @returns {Promise<{data?: Array<{targetId: string, type: string, title: string, url: string, attached: boolean}>, error?: string}>} */
-const listBrowserPages = async ({ browserId, cdpUrlFor = browserCdpUrl }) => {
+const listBrowserPages = held(async ({ browserId, cdpUrlFor = browserCdpUrl }) => {
   const url = await cdpUrlFor({ browserId });
   if (!url) {
     return { error: 'CDP_URL_UNAVAILABLE' };
@@ -720,10 +730,10 @@ const listBrowserPages = async ({ browserId, cdpUrlFor = browserCdpUrl }) => {
   } finally {
     session.socket.terminate();
   }
-};
+});
 
 /** Navigates the browser's current page (its first `type: 'page'` target) right after provisioning, so something shows instead of Chrome's blank tab. @param {{browserId: string, url: string, cdpUrlFor?: (params: {browserId: string}) => string | null | Promise<string | null>}} params @returns {Promise<{data?: true, error?: string}>} */
-const navigateBrowserToUrl = async ({ browserId, url, cdpUrlFor = browserCdpUrl }) => {
+const navigateBrowserToUrl = held(async ({ browserId, url, cdpUrlFor = browserCdpUrl }) => {
   const cdpUrl = await cdpUrlFor({ browserId });
   if (!cdpUrl) {
     return { error: 'CDP_URL_UNAVAILABLE' };
@@ -754,10 +764,10 @@ const navigateBrowserToUrl = async ({ browserId, url, cdpUrlFor = browserCdpUrl 
   } finally {
     session.socket.terminate();
   }
-};
+});
 
 /** Reads the accessibility tree of the browser's current page (its first `type: 'page'` target, as the playground uses), so the LLM knows what is on it. @param {{browserId: string, cdpUrlFor?: (params: {browserId: string}) => string | null | Promise<string | null>}} params @returns {Promise<{data?: {url: string, title: string, nodes: any[]}, error?: string}>} */
-const readPageAccessibility = async ({ browserId, cdpUrlFor = browserCdpUrl }) => {
+const readPageAccessibility = held(async ({ browserId, cdpUrlFor = browserCdpUrl }) => {
   const url = await cdpUrlFor({ browserId });
   if (!url) {
     return { error: 'CDP_URL_UNAVAILABLE' };
@@ -788,7 +798,7 @@ const readPageAccessibility = async ({ browserId, cdpUrlFor = browserCdpUrl }) =
   } finally {
     session.socket.terminate();
   }
-};
+});
 
 /** Liveness probe: true if the CDP handshake opens; an unconfigured origin counts as false, like any failure. @param {{browserId: string, cdpUrlFor?: (params: {browserId: string}) => string | null | Promise<string | null>}} params @returns {Promise<{data: boolean}>} */
 const checkCdpConnection = async ({ browserId, cdpUrlFor = browserCdpUrl }) => {

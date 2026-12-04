@@ -16,6 +16,7 @@ import { suspendBrowser, resumeBrowser } from '../../vms.js';
 import { browserMonitors } from '../../browser.js';
 import { captureAllPages } from '../../screenshots.js';
 import { touchBrowser } from '../../idle.js';
+import { busy } from '../../busy.js';
 import { loadBrowser } from './terminate.js';
 import { renderBrowser } from './show.js';
 
@@ -33,13 +34,7 @@ const capturePreviews = (browserId) =>
     new Promise((resolve) => setTimeout(() => resolve([]), PREVIEW_CAPTURE_TIMEOUT).unref())
   ]);
 
-// Browsers being suspended or resumed in this process. Both take seconds, and a
-// second request for the same VM meanwhile would fight over its QEMU.
-const busy = new Set();
-
 // Shared with the REST API. The caller checks canTerminateBrowser first. NOT_RUNNING covers a browser busy being suspended.
-const isBrowserBusy = (internalBrowserId) => busy.has(internalBrowserId);
-
 const suspendBrowserInstance = async ({ workspaceId, browser }) => {
   const { browserInstanceId, internalBrowserId } = browser;
   if (browser.status !== 'running' || busy.has(internalBrowserId)) {
@@ -218,4 +213,4 @@ routes.post('/:browserId/resume', requireUser, requireWorkspaceRole('User'), req
   return c.redirect(`/browsers/${browser.publicId}`, 303);
 });
 
-export { suspendBrowserInstance, resumeBrowserInstance, isBrowserBusy };
+export { suspendBrowserInstance, resumeBrowserInstance };

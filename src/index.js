@@ -12,8 +12,10 @@ import { stopScreens } from './screens.js';
 import { stopScreencasts } from './screencast.js';
 import { browserMonitors } from './browser.js';
 import { createIdleSweeper } from './idle.js';
-import { listIdlePolicyBrowserInstances } from './models/browsers.js';
-import { suspendBrowserInstance, isBrowserBusy } from './routes/browsers/suspend.js';
+import { listIdlePolicyBrowserInstances, getBrowserInstance } from './models/browsers.js';
+import { isBrowserBusy } from './busy.js';
+import { browserExists } from './vms.js';
+import { suspendBrowserInstance } from './routes/browsers/suspend.js';
 import { terminateBrowser } from './routes/browsers/terminate.js';
 import { canGenerateCode, startHarness, stopHarness, warmUpChecker } from './llm/harness.js';
 
@@ -91,6 +93,9 @@ const cdpRelay = mountCdpRelay({ server });
 
 const idleSweeper = createIdleSweeper({
   list: listIdlePolicyBrowserInstances,
+  reload: (browser) =>
+    getBrowserInstance({ workspaceId: browser.workspaceId, browserInstanceId: browser.browserInstanceId }),
+  isLocal: (internalBrowserId) => browserExists({ browserId: internalBrowserId }),
   suspend: (browser) => suspendBrowserInstance({ workspaceId: browser.workspaceId, browser }),
   terminate: (browser) => terminateBrowser({ user: {}, workspace: { id: browser.workspaceId }, browser, audit: false }),
   isBusy: isBrowserBusy
@@ -100,9 +105,9 @@ idleSweeper.start();
 // Telemetry batches before exporting; flush now or scale-to-zero drops buffered data.
 const shutdown = async (signal) => {
   consola.info('SERVER shutting down on', signal, { 'event.domain': 'server' });
+  await idleSweeper.stop();
   server.close();
   await drainScheduler().catch(() => {});
-  idleSweeper.stop();
   stopScreens();
   // Open CDP WebSocket sessions would outlive server.close().
   await Promise.allSettled([

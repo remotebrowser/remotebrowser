@@ -187,16 +187,19 @@ const transitionBrowserInstanceStatus = async ({ workspaceId, browserInstanceId,
   return { data: r.rowCount > 0 };
 };
 
-// Replaces the stored settings, after they were applied to the browser.
-const setBrowserInstanceConfig = async ({ workspaceId, browserInstanceId, config }) => {
-  const r = await (
-    await db()
-  ).query('UPDATE browser_instances SET config=$3::jsonb WHERE workspace_id=$1 AND id=$2', [
-    workspaceId,
-    browserInstanceId,
-    JSON.stringify(config)
-  ]);
-  return { data: r.rowCount > 0 };
+const patchBrowserInstanceConfig = async ({ workspaceId, browserInstanceId, set = {}, remove = [] }) => {
+  try {
+    const r = await (
+      await db()
+    ).query(
+      "UPDATE browser_instances SET config = (COALESCE(config, '{}'::jsonb) || $3::jsonb) - $4::text[] WHERE workspace_id=$1 AND id=$2 RETURNING config",
+      [workspaceId, browserInstanceId, JSON.stringify(set), remove]
+    );
+    if (r.rowCount === 0) return { error: 'NO_SUCH_BROWSER' };
+    return { data: r.rows[0].config };
+  } catch (e) {
+    return { error: e.message };
+  }
 };
 
 // Launches older than the window no longer count, so their rows are only
@@ -261,7 +264,7 @@ const listIdlePolicyBrowserInstances = async () => {
     const r = await (
       await db()
     ).query(
-      "SELECT * FROM browser_instances WHERE status='running' AND internal_browser_id <> '' AND config->'idle' IS NOT NULL"
+      "SELECT * FROM browser_instances WHERE status='running' AND internal_browser_id <> '' AND jsonb_typeof(config->'idle') = 'object'"
     );
     return {
       data: r.rows.map((row) => ({ ...map(row), workspaceId: row.workspace_id, idle: row.config.idle }))
@@ -305,7 +308,7 @@ export {
   recordProvisionedBrowser,
   updateBrowserInstanceStatus,
   transitionBrowserInstanceStatus,
-  setBrowserInstanceConfig,
+  patchBrowserInstanceConfig,
   deleteBrowserInstance,
   deleteOldBrowserLaunches,
   listBrowserInstancesByWorkspace,

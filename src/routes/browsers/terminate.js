@@ -15,6 +15,7 @@ import { getBrowserInstanceByPublicId, deleteBrowserInstance } from '../../model
 import { stopBrowser } from '../../vms.js';
 import { browserMonitors } from '../../browser.js';
 import { formString } from '../../form.js';
+import { busy } from '../../busy.js';
 
 export const routes = new Hono();
 
@@ -37,20 +38,29 @@ const loadBrowser = async (c) => {
 
 // Shared with the REST API. The caller checks canTerminateBrowser first.
 const terminateBrowser = async ({ user, workspace, browser, audit = true }) => {
-  // Keep watching until the VM confirms the stop; if it fails, the browser is still running.
-  const stopped = await stopBrowser({ browserId: browser.internalBrowserId });
-  if (stopped.error) {
-    consola.error('stopBrowser failed:', stopped.error);
-    return { error: stopped.error };
+  const { internalBrowserId } = browser;
+  if (busy.has(internalBrowserId)) {
+    return { error: 'BUSY' };
   }
-  await browserMonitors.stopBrowserMonitor({ internalBrowserId: browser.internalBrowserId });
-  const removedInstance = await deleteBrowserInstance({
-    workspaceId: workspace.id,
-    browserInstanceId: browser.browserInstanceId
-  });
-  if (removedInstance.error) {
-    consola.error('deleteBrowserInstance failed:', removedInstance.error);
-    return { error: removedInstance.error };
+  busy.add(internalBrowserId);
+  try {
+    // Keep watching until the VM confirms the stop; if it fails, the browser is still running.
+    const stopped = await stopBrowser({ browserId: internalBrowserId });
+    if (stopped.error) {
+      consola.error('stopBrowser failed:', stopped.error);
+      return { error: stopped.error };
+    }
+    await browserMonitors.stopBrowserMonitor({ internalBrowserId });
+    const removedInstance = await deleteBrowserInstance({
+      workspaceId: workspace.id,
+      browserInstanceId: browser.browserInstanceId
+    });
+    if (removedInstance.error) {
+      consola.error('deleteBrowserInstance failed:', removedInstance.error);
+      return { error: removedInstance.error };
+    }
+  } finally {
+    busy.delete(internalBrowserId);
   }
   if (audit) {
     consola.info('TERMINATE_BROWSER', {

@@ -15,7 +15,7 @@ const {
   listProvisionedBrowserInstances,
   getBrowserInstance,
   getBrowserInstanceByPublicId,
-  setBrowserInstanceConfig,
+  patchBrowserInstanceConfig,
   deleteOldBrowserLaunches,
   listStuckStartingBrowserInstances,
   MAX_BROWSER_LAUNCHES_PER_MINUTE
@@ -324,7 +324,7 @@ test('listProvisionedBrowserInstances skips suspended browsers, which have nothi
   assert.deepEqual((await listProvisionedBrowserInstances()).data, []);
 });
 
-test('a browser starts with the config it was launched with, and setBrowserInstanceConfig replaces it', async () => {
+test('a browser starts with the config it was launched with, and patchBrowserInstanceConfig changes only the keys it names', async () => {
   const { workspaceId, ownerId } = await makeWorkspace();
   const plain = await launchBrowserInstance({ workspaceId, userId: ownerId, browserName: 'plain' });
   assert.deepEqual(
@@ -342,10 +342,24 @@ test('a browser starts with the config it was launched with, and setBrowserInsta
   const config = async () => (await getBrowserInstance({ workspaceId, browserInstanceId })).data.config;
   assert.deepEqual(await config(), { proxy: 'socks5://proxy.example.com:1080' });
 
-  assert.deepEqual(await setBrowserInstanceConfig({ workspaceId, browserInstanceId, config: { proxy: null } }), {
-    data: true
+  assert.deepEqual(
+    await patchBrowserInstanceConfig({
+      workspaceId,
+      browserInstanceId,
+      set: { idle: { after: 60, action: 'suspend' } }
+    }),
+    { data: { proxy: 'socks5://proxy.example.com:1080', idle: { after: 60, action: 'suspend' } } }
+  );
+  assert.deepEqual(await patchBrowserInstanceConfig({ workspaceId, browserInstanceId, set: { proxy: null } }), {
+    data: { proxy: null, idle: { after: 60, action: 'suspend' } }
+  });
+  assert.deepEqual(await patchBrowserInstanceConfig({ workspaceId, browserInstanceId, remove: ['idle'] }), {
+    data: { proxy: null }
   });
   assert.deepEqual(await config(), { proxy: null });
+  assert.deepEqual(await patchBrowserInstanceConfig({ workspaceId, browserInstanceId: 999999, set: { proxy: null } }), {
+    error: 'NO_SUCH_BROWSER'
+  });
 });
 
 describe('browsers starting at once', () => {

@@ -15,7 +15,7 @@ import {
   launchBrowserInstance,
   listBrowserInstancesByWorkspace,
   getBrowserInstanceByPublicId,
-  setBrowserInstanceConfig
+  patchBrowserInstanceConfig
 } from '../../models/browsers.js';
 import {
   generateBrowserName,
@@ -29,7 +29,8 @@ import {
   SCREEN_SCALES,
   DEFAULT_SCREEN_SCALE_CHOICE
 } from '../browsers/launch.js';
-import { parseIdle, touchBrowser } from '../../idle.js';
+import { parseIdle, touchBrowser, holdBrowser } from '../../idle.js';
+import { busy } from '../../busy.js';
 import { terminateBrowser } from '../browsers/terminate.js';
 import { suspendBrowserInstance, resumeBrowserInstance } from '../browsers/suspend.js';
 import {
@@ -110,7 +111,7 @@ const readSettings = async (c, { launch = false } = {}) => {
     return { response: c.json({ error: 'The request body must be a JSON object.' }, 400) };
   }
   const unknown = Object.keys(body).find((key) => !(launch ? LAUNCH_SETTINGS : SETTINGS).has(key));
-  if (unknown) {
+  if (unknown !== undefined) {
     return { response: c.json({ error: `Unknown setting: ${unknown}.` }, 400) };
   }
   const settings = {};
@@ -280,6 +281,7 @@ routes.delete('/:browserId', async (c) => {
     return c.json({ error: 'Only the creator of this browser, or an Admin, may terminate it.' }, 403);
   }
   const terminated = await terminateBrowser({ user, workspace, browser: browser.data });
+  if (terminated.error === 'BUSY') return c.json({ error: 'This browser is busy right now. Please try again.' }, 409);
   if (terminated.error) {
     return c.json({ error: 'Unable to terminate the browser. Please try again.' }, 502);
   }
@@ -362,53 +364,64 @@ routes.patch('/:browserId/config', async (c) => {
   if (!canTerminateBrowser(browser.data, workspace, user)) {
     return c.json({ error: 'Only the creator of this browser, or an Admin, may configure it.' }, 403);
   }
-  let { config } = browser.data;
-  if ('proxy' in settings) {
-    // A suspended or starting browser has no guest to write to.
-    if (browser.data.status !== 'running') {
-      return c.json(
-        {
-          error: 'Only a running browser can be configured.',
-          browser_id: browser.data.publicId,
-          status: browser.data.status
-        },
-        409
+  if (!('proxy' in settings) && !('idle' in settings)) {
+    return c.json(configResponse(browser.data, browser.data.config));
+  }
+  const { internalBrowserId } = browser.data;
+  if (busy.has(internalBrowserId)) {
+    return c.json({ error: 'This browser is busy right now. Please try again.' }, 409);
+  }
+  busy.add(internalBrowserId);
+  try {
+    const set = {};
+    const remove = [];
+    if ('proxy' in settings) {
+      // A suspended or starting browser has no guest to write to.
+      if (browser.data.status !== 'running') {
+        return c.json(
+          {
+            error: 'Only a running browser can be configured.',
+            browser_id: browser.data.publicId,
+            status: browser.data.status
+          },
+          409
+        );
+      }
+      const applied = await holdBrowser(internalBrowserId, () =>
+        settings.proxy ? setBrowserProxy(internalBrowserId, settings.proxy) : clearBrowserProxy(internalBrowserId)
       );
+      if (applied.error) {
+        consola.error('API could not change a browser proxy', {
+          'event.domain': 'api',
+          'error.type': String(applied.error)
+        });
+        return c.json({ error: 'Unable to change the proxy. Please try again.' }, 502);
+      }
+      set.proxy = maskProxyUrl(settings.proxy);
     }
-    const { internalBrowserId } = browser.data;
-    const applied = settings.proxy
-      ? await setBrowserProxy(internalBrowserId, settings.proxy)
-      : await clearBrowserProxy(internalBrowserId);
-    if (applied.error) {
-      consola.error('API could not change a browser proxy', {
-        'event.domain': 'api',
-        'error.type': String(applied.error)
-      });
-      return c.json({ error: 'Unable to change the proxy. Please try again.' }, 502);
+    if ('idle' in settings) {
+      if (settings.idle) set.idle = settings.idle;
+      else remove.push('idle');
     }
-    config = { ...config, proxy: maskProxyUrl(settings.proxy) };
-  }
-  if ('idle' in settings) {
-    const { idle: _previous, ...rest } = config;
-    config = settings.idle ? { ...rest, idle: settings.idle } : rest;
-    touchBrowser(browser.data.internalBrowserId);
-  }
-  if ('proxy' in settings || 'idle' in settings) {
-    const stored = await setBrowserInstanceConfig({
+    const stored = await patchBrowserInstanceConfig({
       workspaceId: workspace.id,
       browserInstanceId: browser.data.browserInstanceId,
-      config
+      set,
+      remove
     });
-    // The browser already uses the new settings; only what GET reports is stale.
+    if (stored.error === 'NO_SUCH_BROWSER') return c.json(NOT_FOUND, 404);
     if (stored.error) {
       consola.error('API could not store a browser config', {
         'event.domain': 'api',
         'error.type': String(stored.error)
       });
+      return c.json({ error: 'Unable to store the settings. Please try again.' }, 502);
     }
     logAction(c, 'API browser configured', browser.data);
+    return c.json(configResponse(browser.data, stored.data));
+  } finally {
+    busy.delete(internalBrowserId);
   }
-  return c.json(configResponse(browser.data, config));
 });
 
 // The body's `name` field, or the 400 response that says why the body is wrong.
@@ -424,7 +437,7 @@ const readInputBody = async (c, name) => {
     return { response: c.json({ error: 'The request body must be a JSON object.' }, 400) };
   }
   const unknown = Object.keys(body).find((key) => key !== name);
-  if (unknown) {
+  if (unknown !== undefined) {
     return { response: c.json({ error: `Unknown field: ${unknown}.` }, 400) };
   }
   return { value: body[name] };
@@ -458,7 +471,9 @@ routes.post('/:browserId/keyboard', async (c) => {
   if (loaded.response) return loaded.response;
   const { browser } = loaded;
   // The call waits for every event and pause, so the caller learns of a failure.
-  const used = await useBrowserKeyboard(browser.internalBrowserId, actions);
+  const used = await holdBrowser(browser.internalBrowserId, () =>
+    useBrowserKeyboard(browser.internalBrowserId, actions)
+  );
   if (used.error) {
     consola.error('API could not use the keyboard of a browser', {
       'event.domain': 'api',
@@ -484,7 +499,7 @@ routes.post('/:browserId/mouse', async (c) => {
   if (loaded.response) return loaded.response;
   const { browser } = loaded;
   // The call waits for every event and pause, so the caller learns of a failure.
-  const used = await useBrowserMouse(browser.internalBrowserId, actions);
+  const used = await holdBrowser(browser.internalBrowserId, () => useBrowserMouse(browser.internalBrowserId, actions));
   if (used.error) {
     consola.error('API could not use the mouse of a browser', {
       'event.domain': 'api',
@@ -502,7 +517,7 @@ routes.get('/:browserId/mouse', async (c) => {
   const loaded = await loadInputBrowser(c, 'Only a running browser has a mouse pointer.');
   if (loaded.response) return loaded.response;
   const { browser } = loaded;
-  const read = await readBrowserMouse(browser.internalBrowserId);
+  const read = await holdBrowser(browser.internalBrowserId, () => readBrowserMouse(browser.internalBrowserId));
   if (read.error || !read.data) {
     if (read.error) {
       consola.error('API could not read the mouse of a browser', {
@@ -540,7 +555,7 @@ const readHandleSettings = async (c) => {
     return { response: c.json({ error: 'The request body must be a JSON object.' }, 400) };
   }
   const unknown = Object.keys(body).find((key) => !HANDLE_SETTINGS.has(key));
-  if (unknown) return { response: c.json({ error: `Unknown setting: ${unknown}.` }, 400) };
+  if (unknown !== undefined) return { response: c.json({ error: `Unknown setting: ${unknown}.` }, 400) };
   const ttlSeconds = body.ttl_seconds ?? DEFAULT_HANDLE_TTL_SECONDS;
   if (!isIntegerIn(ttlSeconds, 1, MAX_HANDLE_TTL_SECONDS)) {
     return {
