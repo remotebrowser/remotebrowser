@@ -17,6 +17,9 @@ nav = [
     { "Playground" = "playground.md" },
     { "Workspaces" = "workspaces.md" },
   ] },
+  { "Integrations" = [
+    { "Hermes" = "hermes.md" },
+  ] },
   { "Self-Hosting" = [
     { "Overview" = "self-hosting.md" },
     { "Controls" = "controls.md" },
