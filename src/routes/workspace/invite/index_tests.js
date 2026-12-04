@@ -196,3 +196,31 @@ test('a personal workspace has no invite page, and no invite may be sent from it
   assert.equal(submitted.headers.get('location'), '/');
   assert.equal(latestSignInCode('someone@example.com'), null, 'no sign-in link is sent from a personal workspace');
 });
+
+test('POST /workspace/invite refuses an email that is already a collaborator', async () => {
+  await makeCollaborator({ role: 'Owner' });
+  const member = await findOrCreateUser({ email: 'member@example.com' });
+  await createCollaborator({
+    workspaceId: SHARED_WORKSPACE_ID,
+    userId: member.data.id,
+    email: 'member@example.com',
+    role: 'User',
+    workspaceName: 'Acme Corp'
+  });
+  const csrfId = 'a'.repeat(32);
+  const res = await setupApp().request('/workspace/invite', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/x-www-form-urlencoded',
+      'cookie': `session=${ownerSession()}; csrf_id=${csrfId}`
+    },
+    body: new URLSearchParams({
+      email: 'Member@Example.com',
+      workspace: SHARED_WORKSPACE_ID,
+      csrf: makeCsrfToken(csrfId)
+    }).toString()
+  });
+  assert.equal(res.status, 400);
+  assert.match(await res.text(), /That person is already a collaborator\./);
+  assert.equal((await listInvitationsByWorkspace({ workspaceId: SHARED_WORKSPACE_ID })).data.length, 0);
+});

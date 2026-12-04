@@ -3,6 +3,9 @@ import { createCsrfToken } from '../../auth/csrf.js';
 import { buildBreadcrumbs } from '../../middleware/workspace.js';
 import { listCollaboratorsByUser } from '../../models/workspaces.js';
 
+const activeWorkspaceStillJoined = (user, shared) =>
+  shared.some((collaborator) => collaborator.workspaceId === user.activeWorkspaceId);
+
 // Personal workspace is an ordinary Collaborator record and leads the list.
 const renderWorkspaces = async (c, data = {}) => {
   const user = c.get('user');
@@ -16,7 +19,7 @@ const renderWorkspaces = async (c, data = {}) => {
     error: null,
     collaborators: [...personal, ...shared],
     personalWorkspaceId: user.personalWorkspaceId,
-    activeWorkspaceId: user.activeWorkspaceId || user.personalWorkspaceId,
+    activeWorkspaceId: activeWorkspaceStillJoined(user, shared) ? user.activeWorkspaceId : user.personalWorkspaceId,
     breadcrumbs: buildBreadcrumbs(null, 'Workspaces'),
     ...data
   });

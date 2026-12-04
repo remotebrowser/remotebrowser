@@ -10,7 +10,7 @@ import {
   buildCollaboratorsBreadcrumbs,
   loadWorkspaceSwitcherItems
 } from '../../../middleware/workspace.js';
-import { createInvitation } from '../../../models/workspaces.js';
+import { createInvitation, listCollaboratorsByWorkspace } from '../../../models/workspaces.js';
 import { sendInviteLink } from '../../../auth/magic.js';
 import { formString } from '../../../form.js';
 import { isEmailAddress } from '../../../email.js';
@@ -57,6 +57,10 @@ routes.post(
     }
     const user = c.get('user');
     const workspace = c.get('workspace');
+    const roster = await listCollaboratorsByWorkspace({ workspaceId: workspace.id });
+    if (roster.data.some((collaborator) => collaborator.email === email)) {
+      return c.html(renderWorkspaceInvite(c, { error: 'That person is already a collaborator.' }), 400);
+    }
     const created = await createInvitation({
       workspaceId: workspace.id,
       email,
