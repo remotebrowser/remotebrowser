@@ -1,4 +1,3 @@
-import { createHash, randomBytes } from 'node:crypto';
 import { writeGuestFile } from './guest-file.js';
 
 const GUEST_FONTS_FILE = '/etc/fonts/conf.d/99-remotebrowser.conf';
@@ -9,7 +8,9 @@ const DEBIAN_POOL = [
   ['Lato'],
   ['Cantarell'],
   ['Fira Code'],
-  ['FreeSans', 'FreeSerif', 'FreeMono'],
+  ['FreeSans'],
+  ['FreeSerif'],
+  ['FreeMono'],
   ['Hack'],
   ['JetBrains Mono', 'JetBrains Mono NL']
 ];
@@ -22,51 +23,33 @@ const POOLS = Object.freeze({
     ['Open Sans'],
     ['Lato'],
     ['Fira Code'],
-    ['FreeSans', 'FreeSerif', 'FreeMono'],
+    ['FreeSans'],
+    ['FreeSerif'],
+    ['FreeMono'],
     ['JetBrains Mono'],
     ['IBM Plex Sans', 'IBM Plex Sans Condensed', 'IBM Plex Mono'],
     ['Source Code Pro']
   ]
 });
 
-const newFontSeed = () => randomBytes(8).toString('hex');
-
-const seededRandom = (seed) => {
-  let state = createHash('sha256').update(seed).digest().readUInt32LE(0);
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = state;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-};
-
-const pickFonts = (seed, os) => {
-  const pool = POOLS[os];
-  if (!pool) {
-    throw new Error(`No font pool for ${os}`);
+const listFamilies = (text, os) => {
+  const items = text
+    .split(',')
+    .map((item) => item.trim())
+    .filter((item) => item.replace(/^-/, '').trim());
+  if (items.length === 0) {
+    return null;
   }
-  const total = pool.flat().length;
-  const min = Math.ceil(total * 0.25);
-  const max = Math.floor(total * 0.6);
-  const random = seededRandom(seed);
-  const order = [...pool];
-  for (let i = order.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(random() * (i + 1));
-    [order[i], order[j]] = [order[j], order[i]];
-  }
-  const target = min + Math.floor(random() * (max - min + 1));
-  const kept = [];
-  for (const group of order) {
-    if (kept.length >= target) {
-      break;
-    }
-    if (kept.length + group.length <= max) {
-      kept.push(...group);
-    }
-  }
-  return { kept };
+  const named = (removal) =>
+    new Set(
+      items
+        .filter((item) => item.startsWith('-') === removal)
+        .map((item) => item.replace(/^-/, '').trim().toLowerCase())
+    );
+  const added = named(false);
+  const removed = named(true);
+  const has = (names) => (group) => group.some((family) => names.has(family.toLowerCase()));
+  return POOLS[os].filter((group) => (added.size === 0 || has(added)(group)) && !has(removed)(group)).flat();
 };
 
 const escapeXml = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;');
@@ -84,12 +67,16 @@ ${families.map((family) => `      <pattern><patelt name="family"><string>${escap
 
 const poolRejectConfig = (os) => fontsConfig('rejectfont', POOLS[os].flat());
 
-const writeGuestFonts = async ({ dir, seed, os, connectQmp, attempts = 20 }) => {
+const writeGuestFonts = async ({ dir, fonts, os, connectQmp, attempts = 20 }) => {
+  const families = listFamilies(fonts, os);
+  if (!families) {
+    return;
+  }
   try {
     await writeGuestFile({
       dir,
       file: GUEST_FONTS_FILE,
-      content: Buffer.from(fontsConfig('acceptfont', pickFonts(seed, os).kept)),
+      content: Buffer.from(fontsConfig('acceptfont', families)),
       connectQmp,
       attempts
     });
@@ -100,4 +87,4 @@ const writeGuestFonts = async ({ dir, seed, os, connectQmp, attempts = 20 }) => 
   }
 };
 
-export { GUEST_FONTS_FILE, POOLS, fontsConfig, newFontSeed, pickFonts, poolRejectConfig, writeGuestFonts };
+export { GUEST_FONTS_FILE, POOLS, fontsConfig, listFamilies, poolRejectConfig, writeGuestFonts };

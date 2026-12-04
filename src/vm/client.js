@@ -199,7 +199,7 @@ const createVmClient = ({
     screenResolution,
     screenScale,
     webgl,
-    fontSeed,
+    fonts,
     app,
     onVmStarted
   }) => {
@@ -219,8 +219,7 @@ const createVmClient = ({
       image: saved.image,
       imageStamp: saved.imageStamp,
       memory: saved.memory,
-      cpus: saved.cpus,
-      ...(fontSeed && { fontSeed })
+      cpus: saved.cpus
     };
     await writeFile(path.join(dir, 'machine.json'), JSON.stringify(machine));
     const started = await startVm({ name, dir, machine, incoming: path.join(path.resolve(snapshotDir), 'vm.state') });
@@ -242,8 +241,8 @@ const createVmClient = ({
       if (webgl) {
         await writeGuestWebgl({ dir, connectQmp });
       }
-      if (fontSeed) {
-        await writeGuestFonts({ dir, seed: fontSeed, os, connectQmp });
+      if (fonts) {
+        await writeGuestFonts({ dir, fonts, os, connectQmp });
       }
       if (proxy) {
         await writeGuestProxy({ dir, proxy, connectQmp });
@@ -343,7 +342,7 @@ const createVmClient = ({
     screenResolution = null,
     screenScale = null,
     webgl = false,
-    fontSeed = null,
+    fonts = '',
     app = DEFAULT_BROWSER_APP,
     onVmStarted
   } = {}) => {
@@ -398,7 +397,7 @@ const createVmClient = ({
         screenResolution: resolution,
         screenScale: scale,
         webgl: Boolean(webgl),
-        fontSeed,
+        fonts,
         app,
         onVmStarted: onVmStarted && (() => onVmStarted({ browserId }))
       });

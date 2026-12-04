@@ -49,7 +49,7 @@ To choose how the browser is set up, send a JSON body. Every setting is optional
 | `screen_resolution` | `full-hd` (1920×1080), `wuxga` (1920×1200), `qhd` (2560×1440), `4k` (3840×2160) | `full-hd`                        |
 | `screen_scale`      | `100`, `125`, `150`, `175`, `200` (percent, a number)                           | `150`                            |
 | `webgl`             | `true` or `false`                                                               | `true`                           |
-| `fonts`             | `true` or `false`                                                               | `false`                          |
+| `fonts`             | A comma-separated list of font names, such as `Lato,Fira Code` or `-FreeMono`   | none                             |
 | `proxy`             | A proxy URL, or `null` to connect directly                                      | `null`                           |
 
 _Example_, with several settings:
@@ -72,7 +72,7 @@ Notes on some settings:
 - **`os`**: Case does not matter, and the dash may be left out. `ubuntu` and `fedora` are short for `ubuntu-26.04` and `fedora-44`.
 - **`browser`**: Case does not matter. `google-chrome` is short for `chrome`.
 - **`webgl`**: The VM has no GPU, so the browser draws WebGL on the CPU, with a software renderer (Mesa's llvmpipe). This is much slower than a real GPU. Set it to `false` if you do not need WebGL.
-- **`fonts`**: When `true`, the browser sees a seeded subset of extra Linux fonts, exposed through fontconfig. The seed is stored with the browser, so the fonts stay the same across suspend and resume. It has no effect on an image built before the font pool.
+- **`fonts`**: Chooses which of the extra Linux fonts the browser sees, besides the base set (Liberation, DejaVu, Noto, CJK, emoji), which is always there. By default none of the extras is visible. A name shows that font family, and `-` before a name removes it: `fonts=-FreeMono` shows every extra font except FreeMono, while `Lato,Fira Code` shows only those two. Case and spaces do not matter. Names that are not extra fonts of the image are ignored. Families that share font files, such as Roboto and Roboto Condensed, go together. The list applies when the browser first boots, so it stays the same across suspend and resume, and it cannot be changed later. It has no effect on an image built before the font pool.
 - **`proxy`**: The browser's traffic goes through this proxy. The URL starts with `http://`, `socks4://`, or `socks5://`; see [Proxy](proxy.md) for what it may hold. The proxy is set before the browser starts, so even its first request takes that route. It is the only setting you can [change later](#configure-a-browser).
 
 The other settings apply only when the browser starts, so they cannot be changed later.
