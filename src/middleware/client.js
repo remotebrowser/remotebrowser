@@ -40,7 +40,7 @@ const matchedRoute = (c) => {
 const client = async (c, next) => {
   const ipAddress = remoteAddress(c);
   c.set('ipAddress', ipAddress);
-  if (c.req.path === '/health') {
+  if (c.req.path === '/health' || c.req.path === '/version') {
     return next();
   }
   const method = c.req.method;
