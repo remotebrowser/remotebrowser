@@ -12,7 +12,12 @@ import { stopScreens } from './screens.js';
 import { stopScreencasts } from './screencast.js';
 import { browserMonitors } from './browser.js';
 import { createIdleSweeper } from './idle.js';
-import { listIdlePolicyBrowserInstances, claimIdleAction, releaseIdleAction } from './models/browsers.js';
+import {
+  listIdlePolicyBrowserInstances,
+  claimIdleAction,
+  refreshIdleAction,
+  releaseIdleAction
+} from './models/browsers.js';
 import { isBrowserBusy } from './busy.js';
 import { browserExists } from './vms.js';
 import { suspendBrowserInstance } from './routes/browsers/suspend.js';
@@ -95,8 +100,10 @@ const idleSweeper = createIdleSweeper({
   list: listIdlePolicyBrowserInstances,
   claim: (browser, idle) =>
     claimIdleAction({ workspaceId: browser.workspaceId, browserInstanceId: browser.browserInstanceId, idle }),
-  release: (browser) =>
-    releaseIdleAction({ workspaceId: browser.workspaceId, browserInstanceId: browser.browserInstanceId }),
+  refresh: (browser, token) =>
+    refreshIdleAction({ workspaceId: browser.workspaceId, browserInstanceId: browser.browserInstanceId, token }),
+  release: (browser, token) =>
+    releaseIdleAction({ workspaceId: browser.workspaceId, browserInstanceId: browser.browserInstanceId, token }),
   isLocal: (internalBrowserId) => browserExists({ browserId: internalBrowserId }),
   suspend: (browser) => suspendBrowserInstance({ workspaceId: browser.workspaceId, browser }),
   terminate: (browser) => terminateBrowser({ user: {}, workspace: { id: browser.workspaceId }, browser, audit: false }),

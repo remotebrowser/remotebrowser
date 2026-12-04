@@ -4,6 +4,7 @@ export const IDLE_ACTIONS = ['suspend', 'terminate'];
 export const MIN_IDLE_SECONDS = 30;
 export const MAX_IDLE_SECONDS = 7 * 24 * 3600;
 const SWEEP_INTERVAL = 10_000;
+const CLAIM_REFRESH_INTERVAL = 60_000;
 
 const UNIT_SECONDS = { s: 1, m: 60, h: 3600, d: 86400 };
 export const parseIdle = (value) => {
@@ -69,12 +70,14 @@ export const resetIdleState = () => {
 export const createIdleSweeper = ({
   list,
   claim,
+  refresh,
   release,
   isLocal,
   suspend,
   terminate,
   isBusy,
   interval = SWEEP_INTERVAL,
+  refreshInterval = CLAIM_REFRESH_INTERVAL,
   now = Date.now
 }) => {
   let stopped = false;
@@ -100,9 +103,13 @@ export const createIdleSweeper = ({
         'browser.public_id': browser.publicId,
         'error.type': String(claimed.error)
       });
+      touchBrowser(id, now());
       return;
     }
     if (!claimed.data) return;
+    const token = claimed.data;
+    const keepClaim = setInterval(() => void Promise.resolve(refresh(browser, token)).catch(() => {}), refreshInterval);
+    keepClaim.unref();
     try {
       if (!due()) return;
       const idleSeconds = idleFor(id);
@@ -124,7 +131,8 @@ export const createIdleSweeper = ({
         'idle.seconds': idleSeconds
       });
     } finally {
-      await Promise.resolve(release(browser)).catch(() => {});
+      clearInterval(keepClaim);
+      await Promise.resolve(release(browser, token)).catch(() => {});
     }
   };
 

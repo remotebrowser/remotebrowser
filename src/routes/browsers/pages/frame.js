@@ -32,6 +32,9 @@ routes.get('/:browserId/pages/:pageId/frame', requireUser, requireWorkspaceRole(
   if (result.error === 'NO_SUCH_PAGE') {
     return c.text('Not found', 404);
   }
+  if (result.error === 'BUSY') {
+    return c.text('The browser is busy right now.', 409);
+  }
   if (result.error) {
     return c.text('The live view is unavailable.', 502);
   }

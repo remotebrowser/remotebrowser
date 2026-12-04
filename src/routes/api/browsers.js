@@ -280,7 +280,8 @@ routes.delete('/:browserId', async (c) => {
   if (!canTerminateBrowser(browser.data, workspace, user)) {
     return c.json({ error: 'Only the creator of this browser, or an Admin, may terminate it.' }, 403);
   }
-  await waitUntilFree(browser.data.internalBrowserId);
+  await waitUntilFree(browser.data.internalBrowserId, c.req.raw.signal);
+  if (c.req.raw.signal.aborted) return c.json({ error: 'The request was cancelled.' }, 499);
   const terminated = await terminateBrowser({ user, workspace, browser: browser.data });
   if (terminated.error === 'BUSY') return c.json({ error: 'This browser is busy right now. Please try again.' }, 409);
   if (terminated.error) {

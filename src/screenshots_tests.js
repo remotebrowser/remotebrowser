@@ -6,6 +6,7 @@ const { getScreenshot, requestScreenshot, stopScreenshots, cleanupScreenshots, c
   await import('./screenshots.js');
 const { consola } = await import('consola/basic');
 const { busy } = await import('./busy.js');
+const { isConnected, resetIdleState } = await import('./idle.js');
 
 // Silence the module's capture-failure logs so the suite's output stays readable.
 consola.level = -999;
@@ -293,6 +294,27 @@ test('a busy browser takes no new screenshot request, except the one that keeps 
     assert.deepEqual(s.captureCalls, []);
     assert.deepEqual(await requestScreenshot('br-1', 'p1', { allowBusy: true }), { ok: true });
     assert.equal(s.captureCalls.length, 1);
+  } finally {
+    busy.clear();
+  }
+});
+
+test('a capture that is still discovering the page when the browser turns busy does not start', async () => {
+  const s = resetCache();
+  resetIdleState();
+  let open;
+  const gate = new Promise((resolve) => {
+    open = resolve;
+  });
+  setVmClient({ ...fakeVms(), resolveCdpUrl: async (browserId) => (await gate, `ws://vm.test/${browserId}`) });
+  try {
+    const pending = requestScreenshot('br-1', 'p1');
+    assert.equal(isConnected('br-1'), true, 'held from the start of the request');
+    busy.add('br-1');
+    open();
+    assert.deepEqual(await pending, { error: 'BUSY' });
+    assert.deepEqual(s.captureCalls, []);
+    assert.equal(isConnected('br-1'), false);
   } finally {
     busy.clear();
   }

@@ -17,6 +17,7 @@ const {
   getBrowserInstanceByPublicId,
   patchBrowserInstanceConfig,
   claimIdleAction,
+  refreshIdleAction,
   releaseIdleAction,
   listIdlePolicyBrowserInstances,
   deleteOldBrowserLaunches,
@@ -486,15 +487,53 @@ const makeIdleBrowser = async (status = 'running') => {
   return { workspaceId, browserInstanceId };
 };
 
+const expireClaim = async (browserInstanceId) =>
+  (await getDatabase()).query(
+    "UPDATE browser_instances SET config = jsonb_set(config, '{idleAction,at}', '0') WHERE id=$1",
+    [browserInstanceId]
+  );
+
 test('claimIdleAction succeeds once for the stored policy, and again only after a release or when the claim is stale', async () => {
   const { workspaceId, browserInstanceId } = await makeIdleBrowser();
   const args = { workspaceId, browserInstanceId, idle };
-  assert.deepEqual(await claimIdleAction({ ...args, now: 1_000_000 }), { data: true });
-  assert.deepEqual(await claimIdleAction({ ...args, now: 1_000_001 }), { data: false });
-  assert.deepEqual(await claimIdleAction({ ...args, now: 1_000_000 + 6 * 60 * 1000 }), { data: true });
-  await releaseIdleAction({ workspaceId, browserInstanceId });
+  const first = (await claimIdleAction(args)).data;
+  assert.equal(typeof first, 'string');
+  assert.deepEqual(await claimIdleAction(args), { data: false });
+  await expireClaim(browserInstanceId);
+  const second = (await claimIdleAction(args)).data;
+  assert.equal(typeof second, 'string');
+  assert.notEqual(second, first);
+  await releaseIdleAction({ workspaceId, browserInstanceId, token: second });
   assert.equal((await getBrowserInstance({ workspaceId, browserInstanceId })).data.config.idleAction, undefined);
-  assert.deepEqual(await claimIdleAction({ ...args, now: 1_000_002 }), { data: true });
+  assert.equal(typeof (await claimIdleAction(args)).data, 'string');
+});
+
+test('a release removes only its own claim, so a stale action cannot free a newer one', async () => {
+  const { workspaceId, browserInstanceId } = await makeIdleBrowser();
+  const args = { workspaceId, browserInstanceId, idle };
+  const first = (await claimIdleAction(args)).data;
+  await expireClaim(browserInstanceId);
+  const second = (await claimIdleAction(args)).data;
+  await releaseIdleAction({ workspaceId, browserInstanceId, token: first });
+  const config = (await getBrowserInstance({ workspaceId, browserInstanceId })).data.config;
+  assert.equal(config.idleAction.id, second);
+  assert.deepEqual(
+    await patchBrowserInstanceConfig({ workspaceId, browserInstanceId, remove: ['idle'], unlessClaimed: true }),
+    { error: 'CLAIMED' }
+  );
+});
+
+test('refreshIdleAction keeps its own claim fresh past the expiry, and ignores another claim', async () => {
+  const { workspaceId, browserInstanceId } = await makeIdleBrowser();
+  const token = (await claimIdleAction({ workspaceId, browserInstanceId, idle })).data;
+  await expireClaim(browserInstanceId);
+  assert.deepEqual(await refreshIdleAction({ workspaceId, browserInstanceId, token: 'other' }), { data: false });
+  assert.deepEqual(await refreshIdleAction({ workspaceId, browserInstanceId, token }), { data: true });
+  assert.deepEqual(await claimIdleAction({ workspaceId, browserInstanceId, idle }), { data: false });
+  assert.deepEqual(
+    await patchBrowserInstanceConfig({ workspaceId, browserInstanceId, remove: ['idle'], unlessClaimed: true }),
+    { error: 'CLAIMED' }
+  );
 });
 
 test('claimIdleAction fails when the policy was cleared or changed, or the browser is not running', async () => {
@@ -512,20 +551,18 @@ test('claimIdleAction fails when the policy was cleared or changed, or the brows
 test('a policy change is refused while a fresh claim exists, and allowed once it is released or stale', async () => {
   const { workspaceId, browserInstanceId } = await makeIdleBrowser();
   const args = { workspaceId, browserInstanceId };
-  await claimIdleAction({ ...args, idle, now: 2_000_000 });
-  assert.deepEqual(
-    await patchBrowserInstanceConfig({ ...args, remove: ['idle'], unlessClaimed: true, now: 2_000_100 }),
-    { error: 'CLAIMED' }
-  );
-  const stale = await patchBrowserInstanceConfig({
-    ...args,
-    remove: ['idle'],
-    unlessClaimed: true,
-    now: 2_000_000 + 6 * 60 * 1000
+  const token = (await claimIdleAction({ ...args, idle })).data;
+  assert.deepEqual(await patchBrowserInstanceConfig({ ...args, remove: ['idle'], unlessClaimed: true }), {
+    error: 'CLAIMED'
   });
+  await expireClaim(browserInstanceId);
+  const stale = await patchBrowserInstanceConfig({ ...args, remove: ['idle'], unlessClaimed: true });
   assert.equal(stale.data.idle, undefined);
-  await releaseIdleAction(args);
+  await patchBrowserInstanceConfig({ ...args, set: { idle } });
+  const again = (await claimIdleAction({ ...args, idle })).data;
+  await releaseIdleAction({ ...args, token: again });
   assert.ok((await patchBrowserInstanceConfig({ ...args, set: { idle }, unlessClaimed: true })).data);
+  assert.ok(token);
 });
 
 test('a config whose root is not an object is treated as empty, so a patch still takes effect', async () => {

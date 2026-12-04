@@ -3,7 +3,8 @@ import sharp from 'sharp';
 import { WebSocket } from 'ws';
 import { browserCdpUrl, saveBrowserScreenshot } from './vms.js';
 import { withCdpSession } from './cdp.js';
-import { touchBrowser } from './idle.js';
+import { holdBrowser, touchBrowser } from './idle.js';
+import { isBrowserBusy } from './busy.js';
 
 // JPEG is much smaller than PNG; the size cap keeps big windows from flooding viewers.
 // Every frame: Chrome renders only when the page changes, so skipping frames can
@@ -152,6 +153,9 @@ const startScreencast = async (entry, { browserId, pageId, cdpUrlFor }) => {
   if (!url) {
     return { error: 'CDP_URL_UNAVAILABLE' };
   }
+  if (isBrowserBusy(browserId)) {
+    return { error: 'BUSY' };
+  }
   /** @type {{socket: import('ws').WebSocket, send: (method: string, params: any, sessionId?: string) => Promise<any>}} */
   let session;
   try {
@@ -272,10 +276,13 @@ const openScreencast = ({ browserId, pageId, cdpUrlFor }) => {
 };
 
 /** Waits for a frame newer than `after`, starting the page's screencast if needed; no data and no error means the wait timed out. @param {{browserId: string, pageId: string, after?: number, timeout?: number, signal?: AbortSignal, cdpUrlFor?: (params: {browserId: string}) => string | null | Promise<string | null>}} params @returns {Promise<{data?: {seq: number, data: Buffer, timestamp: number}, error?: string}>} */
-const nextFrame = async ({ browserId, pageId, after = 0, timeout = FRAME_WAIT, signal, cdpUrlFor = browserCdpUrl }) => {
+const readFrame = async ({ browserId, pageId, after = 0, timeout = FRAME_WAIT, signal, cdpUrlFor = browserCdpUrl }) => {
   const key = screencastKey({ browserId, pageId });
   let entry = cache.screencasts.get(key);
   if (!entry) {
+    if (isBrowserBusy(browserId)) {
+      return { error: 'BUSY' };
+    }
     entry = openScreencast({ browserId, pageId, cdpUrlFor });
     cache.screencasts.set(key, entry);
   }
@@ -315,5 +322,7 @@ const stopScreencasts = async () => {
     [...cache.screencasts.values()].map((entry) => closeScreencast(entry, 'SCREENCAST_STOPPED'))
   );
 };
+
+const nextFrame = (params) => holdBrowser(params.browserId, () => readFrame(params));
 
 export { nextFrame, encodeFrame, viewerWidth, stopScreencasts, cache, SCREENCAST_OPTIONS };

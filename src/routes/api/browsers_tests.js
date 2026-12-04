@@ -28,7 +28,7 @@ const { patchBrowserInstanceConfig, deleteBrowserInstance, claimIdleAction, rele
 
 test.afterEach(async () => {
   busy.clear();
-  busyWait.timeout = 12000;
+  busyWait.timeout = 6000;
   busyWait.step = 100;
   resetIdleState();
   setVmClient(createVmClient());
@@ -1247,7 +1247,8 @@ test('an idle change is refused with 409 while an idle action holds a claim, and
   const { data: row } = await getBrowserInstanceByPublicId({ workspaceId, publicId });
   const target = { workspaceId, browserInstanceId: row.browserInstanceId };
 
-  assert.deepEqual(await claimIdleAction({ ...target, idle: idleOnly }), { data: true });
+  const token = (await claimIdleAction({ ...target, idle: idleOnly })).data;
+  assert.ok(token);
   for (const body of [{ idle: null }, { idle: { after: 120, action: 'terminate' } }]) {
     const res = await sendJson('PATCH', path, apiKey, body);
     assert.equal(res.status, 409, JSON.stringify(body));
@@ -1255,7 +1256,7 @@ test('an idle change is refused with 409 while an idle action holds a claim, and
   const read = await setupApp().request(path, { headers: { authorization: `Bearer ${apiKey}` } });
   assert.deepEqual((await read.json()).idle, idleOnly);
 
-  await releaseIdleAction(target);
+  await releaseIdleAction({ ...target, token });
   assert.equal((await sendJson('PATCH', path, apiKey, { idle: null })).status, 200);
   assert.deepEqual(await claimIdleAction({ ...target, idle: idleOnly }), { data: false });
 });
@@ -1316,4 +1317,31 @@ test('PATCH /:id/config takes effect when the stored config root is not an objec
   assert.equal(res.status, 200);
   const read = await setupApp().request(path, { headers: { authorization: `Bearer ${apiKey}` } });
   assert.deepEqual((await read.json()).idle, idleOnly);
+});
+
+test('DELETE /:id stops waiting for a busy browser when the client goes away, and ends nothing', async () => {
+  const { userId, workspaceId } = await makeUser();
+  const apiKey = await makeKey({ workspaceId, userId });
+  const publicId = await makeBrowser({ workspaceId, userId });
+  const calls = fakeVms();
+  busyWait.step = 10;
+  busy.add('Qabc12345');
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(), 40);
+  const started = Date.now();
+  const res = await setupApp()
+    .request(`/api/v1/browsers/${publicId}`, {
+      method: 'DELETE',
+      headers: { authorization: `Bearer ${apiKey}` },
+      signal: controller.signal
+    })
+    .catch(() => null);
+  assert.ok(Date.now() - started < 1000);
+  assert.ok(!calls.includes('stopBrowser'));
+  assert.ok((await getBrowserInstanceByPublicId({ workspaceId, publicId })).data);
+  assert.ok(res === null || res.status !== 200);
+});
+
+test('the DELETE wait is clearly under the 10 s read timeout of its main caller', () => {
+  assert.ok(busyWait.timeout <= 7000);
 });

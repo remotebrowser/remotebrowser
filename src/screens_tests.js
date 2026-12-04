@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 const { setVmClient } = await import('./vm/index.js');
 const { getScreen, stopScreens, cache } = await import('./screens.js');
+const { busy } = await import('./busy.js');
 
 const FRAME_A = Buffer.from('frame a');
 const FRAME_B = Buffer.from('frame b');
@@ -64,4 +65,16 @@ test('capture repeats in the background and stops when nobody reads', async () =
   const stopped = calls();
   await wait(30);
   assert.equal(calls(), stopped);
+});
+
+test('the VNC fallback does not capture while the browser is busy', async () => {
+  const { calls } = setup({ frames: [FRAME_A] });
+  busy.add('br-1');
+  try {
+    assert.equal(await getScreen('br-1'), null);
+    await wait(30);
+    assert.equal(calls(), 0);
+  } finally {
+    busy.clear();
+  }
 });

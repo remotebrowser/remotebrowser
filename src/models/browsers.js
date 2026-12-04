@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { getDatabase } from '../db/database.js';
 import { generateShortId } from '../id.js';
 import { workspaceExists, repairPersonalWorkspace } from './workspaces.js';
@@ -189,13 +190,14 @@ const transitionBrowserInstanceStatus = async ({ workspaceId, browserInstanceId,
 
 const IDLE_CLAIM_TTL_MS = 5 * 60 * 1000;
 
+const DB_NOW_MS = '(extract(epoch from clock_timestamp()) * 1000)::bigint';
+
 const patchBrowserInstanceConfig = async ({
   workspaceId,
   browserInstanceId,
   set = {},
   remove = [],
-  unlessClaimed = false,
-  now = Date.now()
+  unlessClaimed = false
 }) => {
   try {
     const r = await (
@@ -205,9 +207,9 @@ const patchBrowserInstanceConfig = async ({
        SET config = (CASE WHEN jsonb_typeof(config) = 'object' THEN config ELSE '{}'::jsonb END || $3::jsonb) - $4::text[]
        WHERE workspace_id=$1 AND id=$2
          AND ($5::boolean = false OR jsonb_typeof(config) IS DISTINCT FROM 'object' OR NOT (config ? 'idleAction')
-              OR (config->'idleAction'->>'at')::bigint < $6::bigint)
+              OR (config->'idleAction'->>'at')::bigint < ${DB_NOW_MS} - $6::bigint)
        RETURNING config`,
-      [workspaceId, browserInstanceId, JSON.stringify(set), remove, unlessClaimed, now - IDLE_CLAIM_TTL_MS]
+      [workspaceId, browserInstanceId, JSON.stringify(set), remove, unlessClaimed, IDLE_CLAIM_TTL_MS]
     );
     if (r.rowCount > 0) return { data: r.rows[0].config };
     const exists = await (
@@ -219,17 +221,35 @@ const patchBrowserInstanceConfig = async ({
   }
 };
 
-const claimIdleAction = async ({ workspaceId, browserInstanceId, idle, now = Date.now() }) => {
+const claimIdleAction = async ({ workspaceId, browserInstanceId, idle }) => {
+  const token = randomUUID();
   try {
     const r = await (
       await db()
     ).query(
       `UPDATE browser_instances
-       SET config = config || jsonb_build_object('idleAction', jsonb_build_object('action', $3::text, 'at', $4::bigint))
+       SET config = config || jsonb_build_object('idleAction',
+         jsonb_build_object('action', $3::text, 'id', $4::text, 'at', ${DB_NOW_MS}))
        WHERE workspace_id=$1 AND id=$2 AND status='running'
          AND jsonb_typeof(config) = 'object' AND config->'idle' = $5::jsonb
-         AND (NOT (config ? 'idleAction') OR (config->'idleAction'->>'at')::bigint < $6::bigint)`,
-      [workspaceId, browserInstanceId, idle.action, now, JSON.stringify(idle), now - IDLE_CLAIM_TTL_MS]
+         AND (NOT (config ? 'idleAction') OR (config->'idleAction'->>'at')::bigint < ${DB_NOW_MS} - $6::bigint)`,
+      [workspaceId, browserInstanceId, idle.action, token, JSON.stringify(idle), IDLE_CLAIM_TTL_MS]
+    );
+    return { data: r.rowCount > 0 ? token : false };
+  } catch (e) {
+    return { error: e.message };
+  }
+};
+
+const refreshIdleAction = async ({ workspaceId, browserInstanceId, token }) => {
+  try {
+    const r = await (
+      await db()
+    ).query(
+      `UPDATE browser_instances
+       SET config = jsonb_set(config, '{idleAction,at}', to_jsonb(${DB_NOW_MS}))
+       WHERE workspace_id=$1 AND id=$2 AND jsonb_typeof(config) = 'object' AND config->'idleAction'->>'id' = $3`,
+      [workspaceId, browserInstanceId, token]
     );
     return { data: r.rowCount > 0 };
   } catch (e) {
@@ -237,13 +257,13 @@ const claimIdleAction = async ({ workspaceId, browserInstanceId, idle, now = Dat
   }
 };
 
-const releaseIdleAction = async ({ workspaceId, browserInstanceId }) => {
+const releaseIdleAction = async ({ workspaceId, browserInstanceId, token }) => {
   try {
     await (
       await db()
     ).query(
-      "UPDATE browser_instances SET config = config - 'idleAction' WHERE workspace_id=$1 AND id=$2 AND jsonb_typeof(config) = 'object'",
-      [workspaceId, browserInstanceId]
+      "UPDATE browser_instances SET config = config - 'idleAction' WHERE workspace_id=$1 AND id=$2 AND jsonb_typeof(config) = 'object' AND config->'idleAction'->>'id' = $3",
+      [workspaceId, browserInstanceId, token]
     );
     return { data: true };
   } catch (e) {
@@ -359,6 +379,7 @@ export {
   transitionBrowserInstanceStatus,
   patchBrowserInstanceConfig,
   claimIdleAction,
+  refreshIdleAction,
   releaseIdleAction,
   deleteBrowserInstance,
   deleteOldBrowserLaunches,

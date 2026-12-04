@@ -1,4 +1,5 @@
 import { holdBrowser, touchBrowser } from './idle.js';
+import { isBrowserBusy } from './busy.js';
 import { captureBrowserScreen, readBrowserScreenshot, saveBrowserScreenshot } from './vms.js';
 
 // The whole screen of a VM, while its browser starts. It is read over VNC in
@@ -24,6 +25,7 @@ const cache = {
 };
 
 const captureOnce = async (browserId, entry) => {
+  if (isBrowserBusy(browserId)) return;
   const data = await holdBrowser(browserId, () => cache.capture(browserId));
   if (data) {
     entry.frame = { data, timestamp: Date.now() };

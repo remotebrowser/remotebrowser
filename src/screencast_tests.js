@@ -5,6 +5,8 @@ import { WebSocketServer } from 'ws';
 
 const { setVmClient } = await import('./vm/index.js');
 const { nextFrame, stopScreencasts, cache, SCREENCAST_OPTIONS } = await import('./screencast.js');
+const { busy } = await import('./busy.js');
+const { isConnected, resetIdleState } = await import('./idle.js');
 
 consola.level = -999;
 
@@ -258,4 +260,31 @@ test('a screencast nobody reads is stopped within a few seconds', async () => {
 test('nextFrame reports a browser without a CDP URL', async () => {
   const result = await nextFrame({ browserId: 'br-1', pageId: 'page1', cdpUrlFor: () => null });
   assert.deepEqual(result, { error: 'CDP_URL_UNAVAILABLE' });
+});
+
+test('a new screencast is refused while the browser is busy, also when it turns busy during discovery', async () => {
+  resetIdleState();
+  try {
+    busy.add('br-1');
+    assert.deepEqual(await nextFrame({ browserId: 'br-1', pageId: 'page1', cdpUrlFor: () => 'ws://127.0.0.1:1/x' }), {
+      error: 'BUSY'
+    });
+    busy.clear();
+    let open;
+    const gate = new Promise((resolve) => {
+      open = resolve;
+    });
+    const pending = nextFrame({
+      browserId: 'br-1',
+      pageId: 'page1',
+      cdpUrlFor: async () => (await gate, 'ws://127.0.0.1:1/x')
+    });
+    assert.equal(isConnected('br-1'), true, 'held from the start of the request');
+    busy.add('br-1');
+    open();
+    assert.deepEqual(await pending, { error: 'BUSY' });
+    assert.equal(isConnected('br-1'), false);
+  } finally {
+    busy.clear();
+  }
 });

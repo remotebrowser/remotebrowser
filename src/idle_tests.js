@@ -47,6 +47,7 @@ test('parseIdle refuses anything else', () => {
 const setup = ({ browsers, suspendResult = { data: true }, busy = new Set(), claim, local = true }) => {
   const claims = [];
   const releases = [];
+  const tokens = [];
   let clock = 1_000_000;
   const acts = [];
   const sweeper = createIdleSweeper({
@@ -55,10 +56,11 @@ const setup = ({ browsers, suspendResult = { data: true }, busy = new Set(), cla
       claim ??
       (async (b, idle) => {
         claims.push([b.publicId, idle]);
-        return { data: true };
+        return { data: 'token-1' };
       }),
-    release: async (b) => {
+    release: async (b, token) => {
       releases.push(b.publicId);
+      tokens.push(token);
       return { data: true };
     },
     isLocal: async () => ({ data: local }),
@@ -78,6 +80,7 @@ const setup = ({ browsers, suspendResult = { data: true }, busy = new Set(), cla
     acts,
     claims,
     releases,
+    tokens,
     busy,
     advance: (seconds) => {
       clock += seconds * 1000;
@@ -256,13 +259,14 @@ test('logs one line per action, and nothing when nothing is idle', async () => {
 });
 
 test('claims the row with the decided policy, acts only when the claim succeeds, and releases it after', async () => {
-  const { sweeper, acts, claims, releases, advance } = setup({ browsers: [browser('terminate')] });
+  const { sweeper, acts, claims, releases, tokens, advance } = setup({ browsers: [browser('terminate')] });
   await sweeper.sweep();
   advance(61);
   await sweeper.sweep();
   assert.deepEqual(claims, [['B1', { after: 60, action: 'terminate' }]]);
   assert.deepEqual(acts, [['terminate', 'B1']]);
   assert.deepEqual(releases, ['B1']);
+  assert.deepEqual(tokens, ['token-1']);
 });
 
 test('does not act when the claim is refused, because the policy was cleared or changed elsewhere', async () => {
@@ -431,4 +435,57 @@ test('holdBrowser counts as connected while it runs, and restarts the clock when
 
 test('parseIdle refuses an empty-string key', () => {
   assert.ok(parseIdle({ 'after': 60, 'action': 'suspend', '': 1 }).error);
+});
+
+test('keeps the claim fresh with its token while a long action runs, and stops when it ends', async () => {
+  const refreshed = [];
+  let clock = 0;
+  const sweeper = createIdleSweeper({
+    list: async () => ({ data: [browser('suspend')] }),
+    claim: async () => ({ data: 'tok' }),
+    refresh: async (b, token) => {
+      refreshed.push(token);
+      return { data: true };
+    },
+    release: async () => ({ data: true }),
+    isLocal: async () => ({ data: true }),
+    suspend: async () => {
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      return { data: true };
+    },
+    terminate: async () => ({ data: true }),
+    isBusy: () => false,
+    refreshInterval: 10,
+    now: () => clock
+  });
+  await sweeper.sweep();
+  clock += 61_000;
+  await sweeper.sweep();
+  const during = refreshed.length;
+  assert.ok(during >= 2);
+  assert.ok(refreshed.every((token) => token === 'tok'));
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  assert.equal(refreshed.length, during);
+});
+
+test('a claim that fails backs off for a full idle period instead of retrying every sweep', async () => {
+  let tries = 0;
+  const { sweeper, advance } = setup({
+    browsers: [browser('terminate')],
+    claim: async () => {
+      tries += 1;
+      return { error: 'DB_DOWN' };
+    }
+  });
+  await sweeper.sweep();
+  advance(61);
+  await sweeper.sweep();
+  advance(10);
+  await sweeper.sweep();
+  advance(10);
+  await sweeper.sweep();
+  assert.equal(tries, 1);
+  advance(60);
+  await sweeper.sweep();
+  assert.equal(tries, 2);
 });

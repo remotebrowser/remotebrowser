@@ -45,13 +45,16 @@ const capturePage = async (browserId, pageId, url) => {
   return { ok: true };
 };
 
-const refreshPage = async (browserId, pageId) => {
+const refreshPage = async (browserId, pageId, allowBusy) => {
   const url = await browserCdpUrl({ browserId });
   if (!url) {
     consola.debug(`screenshot capture could not find the CDP URL of ${browserId}`);
     return { error: 'CDP_URL_UNAVAILABLE' };
   }
-  return holdBrowser(browserId, () => capturePage(browserId, pageId, url));
+  if (!allowBusy && isBrowserBusy(browserId)) {
+    return { error: 'BUSY' };
+  }
+  return capturePage(browserId, pageId, url);
 };
 
 // Queue one capture per page, reusing an in-flight one so reads cannot stack workers.
@@ -64,7 +67,7 @@ const requestScreenshot = (browserId, pageId, { allowBusy = false } = {}) => {
   if (pending) {
     return pending;
   }
-  const capture = refreshPage(browserId, pageId)
+  const capture = holdBrowser(browserId, () => refreshPage(browserId, pageId, allowBusy))
     .catch((error) => {
       consola.debug(`screenshot capture failed for ${browserId}:${pageId}: ${String(error)}`);
       return { error: 'CAPTURE_FAILED' };

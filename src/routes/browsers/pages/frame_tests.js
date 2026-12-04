@@ -178,6 +178,18 @@ test('GET /browsers/:browserId/pages/:pageId/frame answers 404 when the page is 
   assert.equal(res.status, 404);
 });
 
+test('GET /browsers/:browserId/pages/:pageId/frame answers 409 when the browser is busy', async () => {
+  const workspaceId = await makeUser();
+  const browserPublicId = await makeBrowser(workspaceId, { internalBrowserId: BROWSER_ID });
+  const entry = seedScreencast();
+  entry.ready = Promise.resolve({ error: 'BUSY' });
+
+  const res = await setupApp().request(`/browsers/${browserPublicId}/pages/page1/frame`, {
+    headers: { cookie: `session=${makeSessionCookie()}` }
+  });
+  assert.equal(res.status, 409);
+});
+
 test('GET /browsers/:browserId/pages/:pageId/frame answers 502 when the screencast cannot start', async () => {
   const workspaceId = await makeUser();
   const browserPublicId = await makeBrowser(workspaceId, { internalBrowserId: BROWSER_ID });
