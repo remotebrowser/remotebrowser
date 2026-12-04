@@ -6,6 +6,7 @@ const { describe } = test;
 const { sessionCdpBrowserId } = await import('./cdp.js');
 const { recheckApiSessions } = await import('./routes/api/sessions.js');
 const { isConnected, resetIdleState } = await import('./idle.js');
+const { busy } = await import('./busy.js');
 
 // BROWSER_ID is the public id a client sends; UPSTREAM_ID is what the stubbed
 // check resolves it to and what the relay must dial.
@@ -1511,5 +1512,41 @@ describe('idle tracking', () => {
     } finally {
       await stub.close();
     }
+  });
+
+  test('a relay counts as connected while the upstream URL is still being discovered', async () => {
+    resetIdleState();
+    let finish;
+    const discovery = new Promise((resolve) => {
+      finish = resolve;
+    });
+    const relay = await startRelay({ cdpUrlFor: () => discovery });
+    const client = new WebSocket(`ws://127.0.0.1:${relay.port}${CDP_PATH}`, { headers: pageHeaders(relay.port) });
+    client.on('error', () => {});
+    try {
+      assert.equal(await waitUntil(() => isConnected(UPSTREAM_ID)), true);
+      finish(null);
+      assert.equal(await waitUntil(() => !isConnected(UPSTREAM_ID)), true);
+    } finally {
+      client.terminate();
+      await relay.close();
+    }
+  });
+
+  test('a relay upgrade for a busy browser is refused with 409, and dials nothing', async () => {
+    resetIdleState();
+    await withRelay(async ({ upstream, connect }) => {
+      busy.add(UPSTREAM_ID);
+      try {
+        await assert.rejects(connect(), (error) => {
+          assert.equal(error.statusCode, 409);
+          return true;
+        });
+        assert.deepEqual(upstream.dialed, []);
+        assert.equal(await waitUntil(() => !isConnected(UPSTREAM_ID)), true);
+      } finally {
+        busy.clear();
+      }
+    });
   });
 });

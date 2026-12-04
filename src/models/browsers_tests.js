@@ -16,6 +16,9 @@ const {
   getBrowserInstance,
   getBrowserInstanceByPublicId,
   patchBrowserInstanceConfig,
+  claimIdleAction,
+  releaseIdleAction,
+  listIdlePolicyBrowserInstances,
   deleteOldBrowserLaunches,
   listStuckStartingBrowserInstances,
   MAX_BROWSER_LAUNCHES_PER_MINUTE
@@ -23,7 +26,7 @@ const {
 const { findOrCreateUser } = await import('./users.js');
 const { createWorkspace, deleteWorkspace, getCollaborator } = await import('./workspaces.js');
 const { generateShortId } = await import('../id.js');
-const { closeDatabase } = await import('../db/database.js');
+const { closeDatabase, getDatabase } = await import('../db/database.js');
 
 test.afterEach(async () => closeDatabase());
 
@@ -469,5 +472,84 @@ describe('launch rate', () => {
     await launch(workspaceId, ownerId, { now: NOW - 30_000 });
     assert.deepEqual(await deleteOldBrowserLaunches({ now: NOW }), { data: 1 });
     assert.deepEqual(await deleteOldBrowserLaunches({ now: NOW }), { data: 0 });
+  });
+});
+
+const idle = { after: 60, action: 'terminate' };
+
+const makeIdleBrowser = async (status = 'running') => {
+  const { workspaceId, ownerId } = await makeWorkspace();
+  const launched = await launchBrowserInstance({ workspaceId, userId: ownerId, browserName: 'idle', config: { idle } });
+  const { browserInstanceId } = launched.data;
+  await recordProvisionedBrowser({ workspaceId, browserInstanceId, internalBrowserId: 'Qidle00001', userId: ownerId });
+  await updateBrowserInstanceStatus({ workspaceId, browserInstanceId, toStatus: status });
+  return { workspaceId, browserInstanceId };
+};
+
+test('claimIdleAction succeeds once for the stored policy, and again only after a release or when the claim is stale', async () => {
+  const { workspaceId, browserInstanceId } = await makeIdleBrowser();
+  const args = { workspaceId, browserInstanceId, idle };
+  assert.deepEqual(await claimIdleAction({ ...args, now: 1_000_000 }), { data: true });
+  assert.deepEqual(await claimIdleAction({ ...args, now: 1_000_001 }), { data: false });
+  assert.deepEqual(await claimIdleAction({ ...args, now: 1_000_000 + 6 * 60 * 1000 }), { data: true });
+  await releaseIdleAction({ workspaceId, browserInstanceId });
+  assert.equal((await getBrowserInstance({ workspaceId, browserInstanceId })).data.config.idleAction, undefined);
+  assert.deepEqual(await claimIdleAction({ ...args, now: 1_000_002 }), { data: true });
+});
+
+test('claimIdleAction fails when the policy was cleared or changed, or the browser is not running', async () => {
+  const { workspaceId, browserInstanceId } = await makeIdleBrowser();
+  const args = { workspaceId, browserInstanceId };
+  assert.deepEqual(await claimIdleAction({ ...args, idle: { after: 60, action: 'suspend' } }), { data: false });
+  assert.deepEqual(await claimIdleAction({ ...args, idle: { after: 61, action: 'terminate' } }), { data: false });
+  await patchBrowserInstanceConfig({ ...args, remove: ['idle'] });
+  assert.deepEqual(await claimIdleAction({ ...args, idle }), { data: false });
+  await patchBrowserInstanceConfig({ ...args, set: { idle } });
+  await updateBrowserInstanceStatus({ ...args, toStatus: 'suspended' });
+  assert.deepEqual(await claimIdleAction({ ...args, idle }), { data: false });
+});
+
+test('a policy change is refused while a fresh claim exists, and allowed once it is released or stale', async () => {
+  const { workspaceId, browserInstanceId } = await makeIdleBrowser();
+  const args = { workspaceId, browserInstanceId };
+  await claimIdleAction({ ...args, idle, now: 2_000_000 });
+  assert.deepEqual(
+    await patchBrowserInstanceConfig({ ...args, remove: ['idle'], unlessClaimed: true, now: 2_000_100 }),
+    { error: 'CLAIMED' }
+  );
+  const stale = await patchBrowserInstanceConfig({
+    ...args,
+    remove: ['idle'],
+    unlessClaimed: true,
+    now: 2_000_000 + 6 * 60 * 1000
+  });
+  assert.equal(stale.data.idle, undefined);
+  await releaseIdleAction(args);
+  assert.ok((await patchBrowserInstanceConfig({ ...args, set: { idle }, unlessClaimed: true })).data);
+});
+
+test('a config whose root is not an object is treated as empty, so a patch still takes effect', async () => {
+  for (const raw of ['null', '[]', '5', '"text"']) {
+    const { workspaceId, browserInstanceId } = await makeIdleBrowser();
+    const database = await getDatabase();
+    await database.query(`UPDATE browser_instances SET config='${raw}'::jsonb WHERE id=$1`, [browserInstanceId]);
+    assert.deepEqual((await getBrowserInstance({ workspaceId, browserInstanceId })).data.config, {}, raw);
+    assert.deepEqual(await listIdlePolicyBrowserInstances().then((r) => r.data), [], raw);
+    assert.deepEqual(await claimIdleAction({ workspaceId, browserInstanceId, idle }), { data: false }, raw);
+    const patched = await patchBrowserInstanceConfig({
+      workspaceId,
+      browserInstanceId,
+      set: { idle },
+      unlessClaimed: true
+    });
+    assert.deepEqual(patched, { data: { idle } }, raw);
+    assert.equal((await listIdlePolicyBrowserInstances()).data.length, 1, raw);
+    await database.query('DELETE FROM browser_instances WHERE id=$1', [browserInstanceId]);
+  }
+  const { workspaceId, browserInstanceId } = await makeIdleBrowser();
+  const database = await getDatabase();
+  await database.query('UPDATE browser_instances SET config=NULL WHERE id=$1', [browserInstanceId]);
+  assert.deepEqual(await patchBrowserInstanceConfig({ workspaceId, browserInstanceId, set: { idle } }), {
+    data: { idle }
   });
 });

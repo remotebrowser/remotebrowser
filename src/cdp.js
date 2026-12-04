@@ -3,6 +3,7 @@ import { WebSocket, WebSocketServer } from 'ws';
 import { browserCdpUrl, browserExists } from './vms.js';
 import { config } from './config.js';
 import { clientConnected, clientDisconnected, holdBrowser, touchBrowser } from './idle.js';
+import { isBrowserBusy } from './busy.js';
 import { getBrowserInstanceByPublicId } from './models/browsers.js';
 import { useBrowserHandle as useHandleInDatabase } from './models/browser-handles.js';
 import { getUser } from './models/users.js';
@@ -277,16 +278,6 @@ const mountCdpRelay = ({
       handshakeTimeout: CDP_TIMEOUT
     });
     track(upstream);
-    clientConnected(browserId);
-    let released = false;
-    const release = () => {
-      if (!released) {
-        released = true;
-        clientDisconnected(browserId);
-      }
-    };
-    if (socket.destroyed) release();
-    else socket.once('close', release);
 
     /** @type {'dialing' | 'relaying' | 'aborted'} */
     let state = 'dialing';
@@ -499,6 +490,20 @@ const mountCdpRelay = ({
       if (browserId === null) {
         return;
       }
+      if (isBrowserBusy(browserId)) {
+        refuseUpgrade(socket, 409, 'Conflict');
+        return;
+      }
+      clientConnected(browserId);
+      let released = false;
+      const release = () => {
+        if (!released) {
+          released = true;
+          clientDisconnected(browserId);
+        }
+      };
+      if (socket.destroyed) release();
+      else socket.once('close', release);
       // Ask the server before dialing: a stopped browser gets a clean status here instead of an opaque close code later.
       const probe = await checkBrowserExists({ browserId });
       if (probe.error) {

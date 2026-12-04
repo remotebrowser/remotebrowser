@@ -23,7 +23,7 @@ const map = (r) => ({
   // bigint comes back as a string from Postgres.
   creationTimestamp: r.creation_timestamp === null ? null : Number(r.creation_timestamp),
   // Settings applied to the browser, e.g. { proxy }, with secrets already masked.
-  config: r.config || {}
+  config: r.config && typeof r.config === 'object' && !Array.isArray(r.config) ? r.config : {}
 });
 
 // Repairs a deleted personal workspace before the query runs; a browser count
@@ -187,16 +187,65 @@ const transitionBrowserInstanceStatus = async ({ workspaceId, browserInstanceId,
   return { data: r.rowCount > 0 };
 };
 
-const patchBrowserInstanceConfig = async ({ workspaceId, browserInstanceId, set = {}, remove = [] }) => {
+const IDLE_CLAIM_TTL_MS = 5 * 60 * 1000;
+
+const patchBrowserInstanceConfig = async ({
+  workspaceId,
+  browserInstanceId,
+  set = {},
+  remove = [],
+  unlessClaimed = false,
+  now = Date.now()
+}) => {
   try {
     const r = await (
       await db()
     ).query(
-      "UPDATE browser_instances SET config = (COALESCE(config, '{}'::jsonb) || $3::jsonb) - $4::text[] WHERE workspace_id=$1 AND id=$2 RETURNING config",
-      [workspaceId, browserInstanceId, JSON.stringify(set), remove]
+      `UPDATE browser_instances
+       SET config = (CASE WHEN jsonb_typeof(config) = 'object' THEN config ELSE '{}'::jsonb END || $3::jsonb) - $4::text[]
+       WHERE workspace_id=$1 AND id=$2
+         AND ($5::boolean = false OR jsonb_typeof(config) IS DISTINCT FROM 'object' OR NOT (config ? 'idleAction')
+              OR (config->'idleAction'->>'at')::bigint < $6::bigint)
+       RETURNING config`,
+      [workspaceId, browserInstanceId, JSON.stringify(set), remove, unlessClaimed, now - IDLE_CLAIM_TTL_MS]
     );
-    if (r.rowCount === 0) return { error: 'NO_SUCH_BROWSER' };
-    return { data: r.rows[0].config };
+    if (r.rowCount > 0) return { data: r.rows[0].config };
+    const exists = await (
+      await db()
+    ).query('SELECT 1 FROM browser_instances WHERE workspace_id=$1 AND id=$2', [workspaceId, browserInstanceId]);
+    return { error: exists.rows.length > 0 ? 'CLAIMED' : 'NO_SUCH_BROWSER' };
+  } catch (e) {
+    return { error: e.message };
+  }
+};
+
+const claimIdleAction = async ({ workspaceId, browserInstanceId, idle, now = Date.now() }) => {
+  try {
+    const r = await (
+      await db()
+    ).query(
+      `UPDATE browser_instances
+       SET config = config || jsonb_build_object('idleAction', jsonb_build_object('action', $3::text, 'at', $4::bigint))
+       WHERE workspace_id=$1 AND id=$2 AND status='running'
+         AND jsonb_typeof(config) = 'object' AND config->'idle' = $5::jsonb
+         AND (NOT (config ? 'idleAction') OR (config->'idleAction'->>'at')::bigint < $6::bigint)`,
+      [workspaceId, browserInstanceId, idle.action, now, JSON.stringify(idle), now - IDLE_CLAIM_TTL_MS]
+    );
+    return { data: r.rowCount > 0 };
+  } catch (e) {
+    return { error: e.message };
+  }
+};
+
+const releaseIdleAction = async ({ workspaceId, browserInstanceId }) => {
+  try {
+    await (
+      await db()
+    ).query(
+      "UPDATE browser_instances SET config = config - 'idleAction' WHERE workspace_id=$1 AND id=$2 AND jsonb_typeof(config) = 'object'",
+      [workspaceId, browserInstanceId]
+    );
+    return { data: true };
   } catch (e) {
     return { error: e.message };
   }
@@ -264,7 +313,7 @@ const listIdlePolicyBrowserInstances = async () => {
     const r = await (
       await db()
     ).query(
-      "SELECT * FROM browser_instances WHERE status='running' AND internal_browser_id <> '' AND jsonb_typeof(config->'idle') = 'object'"
+      "SELECT * FROM browser_instances WHERE status='running' AND internal_browser_id <> '' AND jsonb_typeof(config) = 'object' AND jsonb_typeof(config->'idle') = 'object'"
     );
     return {
       data: r.rows.map((row) => ({ ...map(row), workspaceId: row.workspace_id, idle: row.config.idle }))
@@ -309,6 +358,8 @@ export {
   updateBrowserInstanceStatus,
   transitionBrowserInstanceStatus,
   patchBrowserInstanceConfig,
+  claimIdleAction,
+  releaseIdleAction,
   deleteBrowserInstance,
   deleteOldBrowserLaunches,
   listBrowserInstancesByWorkspace,

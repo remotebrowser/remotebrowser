@@ -68,7 +68,8 @@ export const resetIdleState = () => {
 
 export const createIdleSweeper = ({
   list,
-  reload,
+  claim,
+  release,
   isLocal,
   suspend,
   terminate,
@@ -91,33 +92,40 @@ export const createIdleSweeper = ({
       !stopped && browser.status === 'running' && !isConnected(id) && !isBusy(id) && idleFor(id) >= idle.after;
     if (!due()) return;
     const local = await isLocal(id);
-    if (local?.data !== true || stopped) return;
-    const fresh = await reload(browser);
-    if (stopped || !fresh?.data || fresh.data.status !== 'running') return;
-    const stored = parseIdle(fresh.data.config?.idle).idle;
-    if (!stored || stored.action !== idle.action || stored.after !== idle.after) return;
-    if (!due()) return;
-    const idleSeconds = idleFor(id);
-    const result =
-      idle.action === 'suspend'
-        ? await suspend({ ...fresh.data, workspaceId: browser.workspaceId })
-        : await terminate({ ...fresh.data, workspaceId: browser.workspaceId });
-    if (result.error) {
-      consola.error('IDLE could not act on a browser', {
+    if (local?.data !== true || !due()) return;
+    const claimed = await claim(browser, idle);
+    if (claimed.error) {
+      consola.error('IDLE could not claim a browser', {
+        'event.domain': 'idle',
+        'browser.public_id': browser.publicId,
+        'error.type': String(claimed.error)
+      });
+      return;
+    }
+    if (!claimed.data) return;
+    try {
+      if (!due()) return;
+      const idleSeconds = idleFor(id);
+      const result = idle.action === 'suspend' ? await suspend(browser) : await terminate(browser);
+      if (result.error) {
+        consola.error('IDLE could not act on a browser', {
+          'event.domain': 'idle',
+          'browser.public_id': browser.publicId,
+          'idle.action': idle.action,
+          'error.type': String(result.error)
+        });
+        touchBrowser(id, now());
+        return;
+      }
+      consola.info('IDLE acted on a browser', {
         'event.domain': 'idle',
         'browser.public_id': browser.publicId,
         'idle.action': idle.action,
-        'error.type': String(result.error)
+        'idle.seconds': idleSeconds
       });
-      touchBrowser(id, now());
-      return;
+    } finally {
+      await Promise.resolve(release(browser)).catch(() => {});
     }
-    consola.info('IDLE acted on a browser', {
-      'event.domain': 'idle',
-      'browser.public_id': browser.publicId,
-      'idle.action': idle.action,
-      'idle.seconds': idleSeconds
-    });
   };
 
   const visit = async (browser) => {

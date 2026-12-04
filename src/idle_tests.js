@@ -44,12 +44,23 @@ test('parseIdle refuses anything else', () => {
   }
 });
 
-const setup = ({ browsers, suspendResult = { data: true }, busy = new Set(), reload, local = true }) => {
+const setup = ({ browsers, suspendResult = { data: true }, busy = new Set(), claim, local = true }) => {
+  const claims = [];
+  const releases = [];
   let clock = 1_000_000;
   const acts = [];
   const sweeper = createIdleSweeper({
     list: async () => ({ data: browsers }),
-    reload: reload ?? (async (b) => ({ data: { publicId: b.publicId, status: b.status, config: { idle: b.idle } } })),
+    claim:
+      claim ??
+      (async (b, idle) => {
+        claims.push([b.publicId, idle]);
+        return { data: true };
+      }),
+    release: async (b) => {
+      releases.push(b.publicId);
+      return { data: true };
+    },
     isLocal: async () => ({ data: local }),
     suspend: async (b) => {
       acts.push(['suspend', b.publicId]);
@@ -65,6 +76,8 @@ const setup = ({ browsers, suspendResult = { data: true }, busy = new Set(), rel
   return {
     sweeper,
     acts,
+    claims,
+    releases,
     busy,
     advance: (seconds) => {
       clock += seconds * 1000;
@@ -201,7 +214,8 @@ test('an action that throws, or a failing list, does not break the sweep', async
       fail
         ? { error: 'DB_DOWN' }
         : { data: [browser('suspend'), browser('suspend', { publicId: 'B2', internalBrowserId: 'Q2' })] },
-    reload: async (b) => ({ data: { publicId: b.publicId, status: 'running', config: { idle: b.idle } } }),
+    claim: async () => ({ data: true }),
+    release: async () => ({ data: true }),
     isLocal: async () => ({ data: true }),
     suspend: async (b) => {
       if (b.publicId === 'B1') throw new Error('boom');
@@ -241,40 +255,32 @@ test('logs one line per action, and nothing when nothing is idle', async () => {
   }
 });
 
-const idleOf = (action, after = 60) => ({ publicId: 'B1', status: 'running', config: { idle: { action, after } } });
+test('claims the row with the decided policy, acts only when the claim succeeds, and releases it after', async () => {
+  const { sweeper, acts, claims, releases, advance } = setup({ browsers: [browser('terminate')] });
+  await sweeper.sweep();
+  advance(61);
+  await sweeper.sweep();
+  assert.deepEqual(claims, [['B1', { after: 60, action: 'terminate' }]]);
+  assert.deepEqual(acts, [['terminate', 'B1']]);
+  assert.deepEqual(releases, ['B1']);
+});
 
-test('acts on a fresh read: a policy cleared, changed or a browser no longer running since the list is skipped', async () => {
-  for (const fresh of [
-    { publicId: 'B1', status: 'running', config: {} },
-    idleOf('terminate'),
-    idleOf('suspend', 120),
-    { ...idleOf('suspend'), status: 'suspended' }
-  ]) {
-    const { sweeper, acts, advance } = setup({ browsers: [browser('suspend')], reload: async () => ({ data: fresh }) });
-    resetIdleState();
-    await sweeper.sweep();
-    advance(61);
-    await sweeper.sweep();
-    assert.deepEqual(acts, [], JSON.stringify(fresh));
-  }
-  const { sweeper, acts, advance } = setup({
-    browsers: [browser('suspend')],
-    reload: async () => ({ error: 'DB_DOWN' })
+test('does not act when the claim is refused, because the policy was cleared or changed elsewhere', async () => {
+  const { sweeper, acts, releases, advance } = setup({
+    browsers: [browser('terminate')],
+    claim: async () => ({ data: false })
   });
-  resetIdleState();
   await sweeper.sweep();
   advance(61);
   await sweeper.sweep();
   assert.deepEqual(acts, []);
+  assert.deepEqual(releases, []);
 });
 
-test('a client that connects while the fresh read is awaited stops the action', async () => {
+test('does not act when the claim fails', async () => {
   const { sweeper, acts, advance } = setup({
     browsers: [browser('terminate')],
-    reload: async () => {
-      clientConnected('Q1');
-      return { data: idleOf('terminate') };
-    }
+    claim: async () => ({ error: 'DB_DOWN' })
   });
   await sweeper.sweep();
   advance(61);
@@ -282,20 +288,66 @@ test('a client that connects while the fresh read is awaited stops the action', 
   assert.deepEqual(acts, []);
 });
 
-test('an operation that begins while the fresh read is awaited stops the action', async () => {
-  const busy = new Set();
-  const { sweeper, acts, advance } = setup({
-    browsers: [browser('suspend')],
-    busy,
-    reload: async () => {
-      busy.add('Q1');
-      return { data: idleOf('suspend') };
+test('a client that connects while the claim is awaited stops the action and releases the claim', async () => {
+  const { sweeper, acts, releases, advance } = setup({
+    browsers: [browser('terminate')],
+    claim: async () => {
+      clientConnected('Q1');
+      return { data: true };
     }
   });
   await sweeper.sweep();
   advance(61);
   await sweeper.sweep();
   assert.deepEqual(acts, []);
+  assert.deepEqual(releases, ['B1']);
+});
+
+test('an operation that begins while the claim is awaited stops the action', async () => {
+  const busy = new Set();
+  const { sweeper, acts, releases, advance } = setup({
+    browsers: [browser('suspend')],
+    busy,
+    claim: async () => {
+      busy.add('Q1');
+      return { data: true };
+    }
+  });
+  await sweeper.sweep();
+  advance(61);
+  await sweeper.sweep();
+  assert.deepEqual(acts, []);
+  assert.deepEqual(releases, ['B1']);
+});
+
+test('the claim is released after a failed or throwing action too', async () => {
+  const failed = setup({ browsers: [browser('suspend')], suspendResult: { error: 'QMP_FAILED' } });
+  await failed.sweeper.sweep();
+  failed.advance(61);
+  await failed.sweeper.sweep();
+  assert.deepEqual(failed.releases, ['B1']);
+  resetIdleState();
+  let released = 0;
+  let clock = 0;
+  const sweeper = createIdleSweeper({
+    list: async () => ({ data: [browser('suspend')] }),
+    claim: async () => ({ data: true }),
+    release: async () => {
+      released += 1;
+      return { data: true };
+    },
+    isLocal: async () => ({ data: true }),
+    suspend: async () => {
+      throw new Error('boom');
+    },
+    terminate: async () => ({ data: true }),
+    isBusy: () => false,
+    now: () => clock
+  });
+  await sweeper.sweep();
+  clock += 61_000;
+  await sweeper.sweep();
+  assert.equal(released, 1);
 });
 
 test('only a browser whose VM is on this host is acted on', async () => {
@@ -342,7 +394,8 @@ test('a stopped sweeper acts on nothing, even when stopped while the list was aw
       await gate;
       return { data: [browser('terminate')] };
     },
-    reload: async () => ({ data: idleOf('terminate') }),
+    claim: async () => ({ data: true }),
+    release: async () => ({ data: true }),
     isLocal: async () => ({ data: true }),
     suspend: async () => ({ data: true }),
     terminate: async () => {

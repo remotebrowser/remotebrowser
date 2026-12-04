@@ -5,6 +5,7 @@ const { setVmClient } = await import('./vm/index.js');
 const { getScreenshot, requestScreenshot, stopScreenshots, cleanupScreenshots, cache } =
   await import('./screenshots.js');
 const { consola } = await import('consola/basic');
+const { busy } = await import('./busy.js');
 
 // Silence the module's capture-failure logs so the suite's output stays readable.
 consola.level = -999;
@@ -280,4 +281,19 @@ test('getScreenshot prefers a capture that lands while the disk is read', async 
     }
   });
   assert.equal(await getScreenshot('br-1', 'PAGE1'), fresh);
+});
+
+test('a busy browser takes no new screenshot request, except the one that keeps previews for a suspend', async () => {
+  const s = resetCache();
+  busy.add('br-1');
+  try {
+    assert.deepEqual(await requestScreenshot('br-1', 'p1'), { error: 'BUSY' });
+    assert.equal(await getScreenshot('br-1', 'p1'), null);
+    await flush();
+    assert.deepEqual(s.captureCalls, []);
+    assert.deepEqual(await requestScreenshot('br-1', 'p1', { allowBusy: true }), { ok: true });
+    assert.equal(s.captureCalls.length, 1);
+  } finally {
+    busy.clear();
+  }
 });

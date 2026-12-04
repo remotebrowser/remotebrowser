@@ -30,7 +30,7 @@ import {
   DEFAULT_SCREEN_SCALE_CHOICE
 } from '../browsers/launch.js';
 import { parseIdle, touchBrowser, holdBrowser } from '../../idle.js';
-import { busy } from '../../busy.js';
+import { busy, waitUntilFree } from '../../busy.js';
 import { terminateBrowser } from '../browsers/terminate.js';
 import { suspendBrowserInstance, resumeBrowserInstance } from '../browsers/suspend.js';
 import {
@@ -280,6 +280,7 @@ routes.delete('/:browserId', async (c) => {
   if (!canTerminateBrowser(browser.data, workspace, user)) {
     return c.json({ error: 'Only the creator of this browser, or an Admin, may terminate it.' }, 403);
   }
+  await waitUntilFree(browser.data.internalBrowserId);
   const terminated = await terminateBrowser({ user, workspace, browser: browser.data });
   if (terminated.error === 'BUSY') return c.json({ error: 'This browser is busy right now. Please try again.' }, 409);
   if (terminated.error) {
@@ -407,9 +408,13 @@ routes.patch('/:browserId/config', async (c) => {
       workspaceId: workspace.id,
       browserInstanceId: browser.data.browserInstanceId,
       set,
-      remove
+      remove,
+      unlessClaimed: 'idle' in settings
     });
     if (stored.error === 'NO_SUCH_BROWSER') return c.json(NOT_FOUND, 404);
+    if (stored.error === 'CLAIMED') {
+      return c.json({ error: 'This browser is busy right now. Please try again.' }, 409);
+    }
     if (stored.error) {
       consola.error('API could not store a browser config', {
         'event.domain': 'api',
@@ -453,6 +458,11 @@ const loadInputBrowser = async (c, refusal) => {
   if (browser.data.status !== 'running') {
     return {
       response: c.json({ error: refusal, browser_id: browser.data.publicId, status: browser.data.status }, 409)
+    };
+  }
+  if (busy.has(browser.data.internalBrowserId)) {
+    return {
+      response: c.json({ error: 'This browser is busy right now. Please try again.' }, 409)
     };
   }
   return { browser: browser.data };

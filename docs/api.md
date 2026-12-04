@@ -73,7 +73,7 @@ Notes on some settings:
 - **`browser`**: Case does not matter. `google-chrome` is short for `chrome`.
 - **`webgl`**: The VM has no GPU, so the browser draws WebGL on the CPU, with a software renderer (Mesa's llvmpipe). This is much slower than a real GPU. Set it to `false` if you do not need WebGL.
 - **`proxy`**: The browser's traffic goes through this proxy. The URL starts with `http://`, `socks4://`, or `socks5://`; see [Proxy](proxy.md) for what it may hold. The proxy is set before the browser starts, so even its first request takes that route. It can be [changed later](#configure-a-browser), as can `idle`.
-- **`idle`**: Acts on the browser once no client is connected to it and nothing has used it for `after`. The `action` is exactly `suspend` or `terminate`; a failed suspend never leads to a terminate. A client is connected while its CDP WebSocket is open, and any CDP message or API call on the browser counts as use. `after` is a number of seconds or a string like `30m` or `2h`, from 30 seconds to 7 days. Only a running browser is acted on, and a server restart starts the idle time again. A server acts only on browsers whose VM runs on that same server, so with several servers on one database each looks after its own. A call that changes a setting while the browser is being suspended, resumed, or terminated gets HTTP 409.
+- **`idle`**: Acts on the browser once no client is connected to it and nothing has used it for `after`. The `action` is exactly `suspend` or `terminate`; a failed suspend never leads to a terminate. A client is connected while its CDP WebSocket is open, and any CDP message or API call on the browser counts as use. `after` is a number of seconds or a string like `30m` or `2h`, from 30 seconds to 7 days. Only a running browser is acted on, and a server restart starts the idle time again. A server acts only on browsers whose VM runs on that same server, so with several servers on one database each looks after its own. While an idle action runs, a call that changes `idle`, sends key or mouse input, or opens a CDP connection gets HTTP 409. An action that a crash left half done stops blocking after 5 minutes.
 
 The other settings apply only when the browser starts, so they cannot be changed later.
 
@@ -88,7 +88,7 @@ The other settings apply only when the browser starts, so they cannot be changed
 
 ## Terminate a browser
 
-`DELETE /api/v1/browsers/{browser_id}` terminates the browser. If the browser does not exist, the server returns HTTP 404. Only the person who launched the browser, or a workspace Admin, may terminate it; anyone else gets HTTP 403.
+`DELETE /api/v1/browsers/{browser_id}` terminates the browser. If the browser does not exist, the server returns HTTP 404. Only the person who launched the browser, or a workspace Admin, may terminate it; anyone else gets HTTP 403. If the browser is busy being suspended or resumed, the call waits up to 12 seconds for that to end, then gets HTTP 409.
 
 _Example_: `curl -X DELETE -H "Authorization: Bearer $API_KEY" http://localhost:3000/api/v1/browsers/B5xqk2m` returns:
 

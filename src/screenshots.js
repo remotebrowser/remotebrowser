@@ -2,6 +2,7 @@ import { consola } from 'consola/basic';
 import { browserCdpUrl, readAnyBrowserScreenshot, readBrowserScreenshot, saveBrowserScreenshot } from './vms.js';
 import { listBrowserPages } from './cdp.js';
 import { holdBrowser } from './idle.js';
+import { isBrowserBusy } from './busy.js';
 import { createScreenshotPool } from './workers/screenshot.js';
 
 // A cached frame older than this is served once and refreshed in the background.
@@ -54,7 +55,10 @@ const refreshPage = async (browserId, pageId) => {
 };
 
 // Queue one capture per page, reusing an in-flight one so reads cannot stack workers.
-const requestScreenshot = (browserId, pageId) => {
+const requestScreenshot = (browserId, pageId, { allowBusy = false } = {}) => {
+  if (!allowBusy && isBrowserBusy(browserId)) {
+    return Promise.resolve({ error: 'BUSY' });
+  }
   const key = screenshotKey({ browserId, pageId });
   const pending = cache.inFlight.get(key);
   if (pending) {
@@ -74,7 +78,7 @@ const requestScreenshot = (browserId, pageId) => {
 
 // Look up the browser's first page in the background and remember it for the next read.
 const resolveFirstPage = (browserId) => {
-  if (cache.resolving.has(browserId)) {
+  if (cache.resolving.has(browserId) || isBrowserBusy(browserId)) {
     return;
   }
   cache.resolving.add(browserId);
@@ -164,7 +168,7 @@ const captureAllPages = async (browserId) => {
   }
   const frames = await Promise.all(
     listed.data.map(async ({ targetId: pageId, title, url }) => {
-      const captured = await requestScreenshot(browserId, pageId);
+      const captured = await requestScreenshot(browserId, pageId, { allowBusy: true });
       const frame = cache.screenshots.get(screenshotKey({ browserId, pageId }));
       return captured.error || !frame ? null : { pageId, title, url, data: frame.data };
     })
