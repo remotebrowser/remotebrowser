@@ -37,10 +37,9 @@ agent-browser get title
 
 Run `agent-browser --help` for more commands.
 
-Otherwise, use Playwright (`playwright-core` is enough, as the browser is remote). Reuse the open page, so that the browser's state stays in one place:
+Otherwise, use Playwright (`playwright-core` is enough, as the browser is remote). Reuse the open page, so that the browser's state stays in one place. Save this as `task.mjs`:
 
 ```js
-// task.mjs
 import { chromium } from 'playwright-core';
 const [cdpUrl, token] = process.argv.slice(2);
 const browser = await chromium.connectOverCDP(cdpUrl, { headers: { Authorization: `Bearer ${token}` } });

@@ -51,7 +51,6 @@ jobs:
       - name: Build docs
         run: uv run zensical build --clean
 
-      # After the build, as the docs would turn SKILL.md into an HTML page.
       - name: Publish the skills
         run: cp -r skills site/skills
 
