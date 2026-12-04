@@ -12,7 +12,7 @@ Use the `remotebrowser` CLI to launch and manage browsers. Check that it is logg
 Launch a new one. `--wait` returns once it runs:
 
 ```bash
-ID=$(remotebrowser create --browser chrome --wait)
+ID=$(remotebrowser create --wait)
 ```
 
 To continue earlier work, resume the browser the user names instead. Its pages, cookies and logins are still there. Check that it runs before you connect:
