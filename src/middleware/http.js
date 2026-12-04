@@ -115,11 +115,15 @@ const responseAttributes = ({ route, status, contentLength }) => {
   return attributes;
 };
 
+// Warn only on failed access (401, 403); scanner 404s and other 4xx are info.
 const consolaTypeForStatus = (status) => {
   if (status >= 500) {
     return 'error';
   }
-  return status >= 400 ? 'warn' : 'log';
+  if (status === 401 || status === 403) {
+    return 'warn';
+  }
+  return status >= 400 ? 'info' : 'log';
 };
 
 export {

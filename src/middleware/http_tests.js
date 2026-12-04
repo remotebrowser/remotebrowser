@@ -199,13 +199,15 @@ describe('responseAttributes', () => {
 });
 
 describe('consolaTypeForStatus', () => {
-  test('maps success to log, client errors to warn and server errors to error', () => {
+  test('maps success to log, failed access to warn, other client errors to info and server errors to error', () => {
     assert.equal(consolaTypeForStatus(200), 'log');
     assert.equal(consolaTypeForStatus(302), 'log');
     assert.equal(consolaTypeForStatus(399), 'log');
-    assert.equal(consolaTypeForStatus(400), 'warn');
-    assert.equal(consolaTypeForStatus(404), 'warn');
-    assert.equal(consolaTypeForStatus(499), 'warn');
+    assert.equal(consolaTypeForStatus(401), 'warn');
+    assert.equal(consolaTypeForStatus(403), 'warn');
+    assert.equal(consolaTypeForStatus(400), 'info');
+    assert.equal(consolaTypeForStatus(404), 'info');
+    assert.equal(consolaTypeForStatus(499), 'info');
     assert.equal(consolaTypeForStatus(500), 'error');
     assert.equal(consolaTypeForStatus(503), 'error');
   });
