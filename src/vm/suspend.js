@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { consola } from 'consola/basic';
 import { compressSuspendedState, hasSuspendedState, loadableSuspendedState, removeSuspendedState } from './compress.js';
@@ -33,6 +33,21 @@ const createSuspender = ({
     const run = queue.then(task);
     queue = run.catch(() => {});
     return run;
+  };
+
+  const forgetPorts = async (dir, { pid, cdpHostPort, vncHostPort }) => {
+    const running = await readPid(dir);
+    if (running !== null && running !== pid && (await isAlive(running, dir))) {
+      return;
+    }
+    for (const [file, port] of [
+      ['cdp-port', cdpHostPort],
+      ['vnc-port', vncHostPort]
+    ]) {
+      if ((await readPort(dir, file)) === port) {
+        await rm(path.join(dir, file), { force: true });
+      }
+    }
   };
 
   const browserIsSuspended = async (browserId) => {
@@ -91,13 +106,15 @@ const createSuspender = ({
       throw new Error(`Unable to resume ${name}: ${error.message}`, { cause: error });
     });
     const ports = { cdp: await readPort(dir, 'cdp-port'), vnc: await readPort(dir, 'vnc-port') };
-    const { pid } = await startVm({
+    const started = await startVm({
       name,
       dir,
       machine,
       incoming,
-      ports: Number.isInteger(ports.cdp) && Number.isInteger(ports.vnc) ? ports : undefined
+      ports: Number.isInteger(ports.cdp) && Number.isInteger(ports.vnc) ? ports : undefined,
+      settle: true
     });
+    const { pid } = started;
     try {
       const qmp = await connectQmp(path.join(dir, 'qmp.sock'), { timeoutMs: SLOW_QMP_TIMEOUT_MS });
       try {
@@ -107,8 +124,11 @@ const createSuspender = ({
       }
     } catch (error) {
       // Keep suspended.state, so the resume can be tried again.
-      kill(pid, 'SIGKILL');
+      await Promise.resolve()
+        .then(() => kill(pid, 'SIGKILL'))
+        .catch(() => {});
       await waitForExit(pid, dir);
+      await forgetPorts(dir, started);
       throw new Error(`Unable to resume ${name}: ${error instanceof Error ? error.message : String(error)}`, {
         cause: error
       });

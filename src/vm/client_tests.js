@@ -41,6 +41,7 @@ const startStub = (fails = () => null) => {
       return { pid: 4242, exited: Promise.resolve(1) };
     }
     writeFileSync(valueAfter(argv, '-pidfile'), '4242\n');
+    writeFileSync(valueAfter(argv, '-qmp').match(/unix:([^,]+)/)[1], '');
     open.add(valueAfter(argv, '-netdev').match(/127\.0\.0\.1:(\d+)-/)[1]);
     return { pid: 4242, exited: new Promise(() => {}) };
   };
@@ -65,6 +66,7 @@ const client = (overrides = {}) =>
     isAlive: async () => false,
     cdpRetry: { attempts: 2, delayMs: 0, timeoutMs: 1000 },
     stopGraceMs: 0,
+    settleMs: 0,
     browserStartTimeoutMs: 100,
     runCommand: async () => ({ code: 0, stdout: 'none\n', stderr: '' }),
     ...overrides
