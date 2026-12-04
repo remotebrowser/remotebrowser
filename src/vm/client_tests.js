@@ -819,9 +819,8 @@ test('launchBrowser records the machine, so a resume starts the same one', async
   const { vm } = await launcher({ start, portOpen, dataDir, memory: '3G', cpus: 4 }, { memory: '3G', cpus: 4 });
   const { browserId } = await vm.launchBrowser();
   const machine = JSON.parse(readFileSync(path.join(dataDir, 'machines', browserId, 'machine.json'), 'utf8'));
-  // Without the snapshot's stamp and version.
-  assert.deepEqual(Object.keys(machine), ['os', 'arch', 'accel', 'image', 'imageStamp', 'memory', 'cpus']);
-  assert.deepEqual([machine.memory, machine.cpus], ['3G', 4]);
+  assert.deepEqual(Object.keys(machine), ['os', 'arch', 'accel', 'image', 'imageStamp', 'memory', 'cpus', 'version']);
+  assert.deepEqual([machine.memory, machine.cpus, machine.version], ['3G', 4, MACHINE_VERSION]);
 });
 
 test('launchBrowser refuses, and logs why, when there is no usable snapshot', async (t) => {

@@ -209,7 +209,8 @@ const createVmClient = ({
       fsConstants.COPYFILE_FICLONE
     );
     // The image build, and its stamp, so a resume can check that it is
-    // still the same.
+    // still the same. The version keeps the devices it starts with, even
+    // after an app update.
     const machine = {
       os,
       arch: saved.arch,
@@ -217,7 +218,8 @@ const createVmClient = ({
       image: saved.image,
       imageStamp: saved.imageStamp,
       memory: saved.memory,
-      cpus: saved.cpus
+      cpus: saved.cpus,
+      version: saved.version
     };
     await writeFile(path.join(dir, 'machine.json'), JSON.stringify(machine));
     const started = await startVm({ name, dir, machine, incoming: path.join(path.resolve(snapshotDir), 'vm.state') });
