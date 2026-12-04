@@ -15,7 +15,8 @@ const {
   recordProvisionedBrowser,
   updateBrowserInstanceStatus,
   getBrowserInstanceByPublicId,
-  listBrowserInstancesByWorkspace
+  listBrowserInstancesByWorkspace,
+  listIdlePolicyBrowserInstances
 } = await import('../../models/browsers.js');
 const { closeDatabase, getDatabase } = await import('../../db/database.js');
 const { isWellFormedBrowserHandle, hashBrowserHandle } = await import('../../handle.js');
@@ -1010,4 +1011,79 @@ test('POST /handles answers 404 for a browser outside the key’s workspace, and
   const res = await postHandle(app, suspended, apiKey);
   assert.equal(res.status, 409);
   assert.equal((await res.json()).status, 'suspended');
+});
+
+test('PATCH /:id/config stores an idle policy that is listed from the database, and null clears it', async () => {
+  const { userId, workspaceId } = await makeUser();
+  const apiKey = await makeKey({ workspaceId, userId });
+  const publicId = await makeBrowser({ workspaceId, userId });
+  const suspendedId = await makeBrowser({ workspaceId, userId, status: 'suspended', internalBrowserId: 'Qdef12345' });
+  fakeProxyVms();
+  const path = `/api/v1/browsers/${publicId}/config`;
+
+  const res = await sendJson('PATCH', path, apiKey, { idle: { after: '30m', action: 'terminate' } });
+  assert.equal(res.status, 200);
+  const expected = { browser_id: publicId, proxy: null, idle: { after: 1800, action: 'terminate' } };
+  assert.deepEqual(await res.json(), expected);
+  await sendJson('PATCH', `/api/v1/browsers/${suspendedId}/config`, apiKey, { idle: { after: 60, action: 'suspend' } });
+
+  const listed = await listIdlePolicyBrowserInstances();
+  assert.deepEqual(
+    listed.data.map((browser) => [browser.publicId, browser.idle]),
+    [[publicId, { after: 1800, action: 'terminate' }]]
+  );
+  const read = await setupApp().request(path, { headers: { authorization: `Bearer ${apiKey}` } });
+  assert.deepEqual(await read.json(), expected);
+
+  const cleared = await sendJson('PATCH', path, apiKey, { idle: null });
+  assert.deepEqual(await cleared.json(), { browser_id: publicId, proxy: null });
+  assert.deepEqual((await listIdlePolicyBrowserInstances()).data, []);
+});
+
+test('PATCH /:id/config keeps the idle policy when the proxy changes', async () => {
+  const { userId, workspaceId } = await makeUser();
+  const apiKey = await makeKey({ workspaceId, userId });
+  const publicId = await makeBrowser({ workspaceId, userId });
+  fakeProxyVms();
+  const path = `/api/v1/browsers/${publicId}/config`;
+  await sendJson('PATCH', path, apiKey, { idle: { after: 120, action: 'suspend' } });
+  const res = await sendJson('PATCH', path, apiKey, { proxy: 'socks5://proxy.example.com:1080' });
+  assert.deepEqual((await res.json()).idle, { after: 120, action: 'suspend' });
+});
+
+test('PATCH /:id/config refuses an invalid idle policy with 400, and changes nothing', async () => {
+  const { userId, workspaceId } = await makeUser();
+  const apiKey = await makeKey({ workspaceId, userId });
+  const publicId = await makeBrowser({ workspaceId, userId });
+  fakeProxyVms();
+  for (const idle of [
+    { after: 60, action: 'delete' },
+    { after: 5, action: 'suspend' },
+    { after: 'soon', action: 'suspend' },
+    { after: 60 },
+    'suspend',
+    42
+  ]) {
+    const res = await sendJson('PATCH', `/api/v1/browsers/${publicId}/config`, apiKey, { idle });
+    assert.equal(res.status, 400, JSON.stringify(idle));
+  }
+  assert.deepEqual((await listIdlePolicyBrowserInstances()).data, []);
+});
+
+test('POST /api/v1/browsers launches with an idle policy, which is stored with the config', async () => {
+  const { userId, workspaceId } = await makeUser();
+  const apiKey = await makeKey({ workspaceId, userId });
+  fakeVms({
+    launchBrowser: async () => {
+      throw new Error('no VM in tests');
+    }
+  });
+  const bad = await sendJson('POST', '/api/v1/browsers', apiKey, { idle: { after: 1, action: 'suspend' } });
+  assert.equal(bad.status, 400);
+  const res = await sendJson('POST', '/api/v1/browsers', apiKey, { idle: { after: '2h', action: 'suspend' } });
+  assert.equal(res.status, 200);
+  const { browser_id: publicId } = await res.json();
+  await waitForBackgroundStarts(workspaceId);
+  const stored = await getBrowserInstanceByPublicId({ workspaceId, publicId });
+  assert.deepEqual(stored.data.config.idle, { after: 7200, action: 'suspend' });
 });

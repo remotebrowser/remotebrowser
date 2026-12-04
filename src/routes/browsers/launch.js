@@ -61,7 +61,8 @@ const SCREEN_SCALES = [100, 125, DEFAULT_SCREEN_SCALE, 175, 200].map((scale) => 
 }));
 const DEFAULT_SCREEN_SCALE_CHOICE = String(DEFAULT_SCREEN_SCALE);
 
-const launchConfig = ({ proxy = null, screenResolution = null, screenScale = null, webgl, app }) => ({
+const launchConfig = ({ proxy = null, screenResolution = null, screenScale = null, webgl, app, idle = null }) => ({
+  ...(idle && { idle }),
   ...(proxy && { proxy: maskProxyUrl(proxy) }),
   browser: app,
   screenResolution: screenResolution ?? { ...DEFAULT_SCREEN_RESOLUTION },

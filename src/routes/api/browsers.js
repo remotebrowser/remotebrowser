@@ -29,6 +29,7 @@ import {
   SCREEN_SCALES,
   DEFAULT_SCREEN_SCALE_CHOICE
 } from '../browsers/launch.js';
+import { parseIdle, touchBrowser } from '../../idle.js';
 import { terminateBrowser } from '../browsers/terminate.js';
 import { suspendBrowserInstance, resumeBrowserInstance } from '../browsers/suspend.js';
 import {
@@ -73,6 +74,7 @@ const loadBrowser = async (c) => {
     consola.error('API could not read a browser', { 'event.domain': 'api', 'error.type': String(result.error) });
     return { error: result.error };
   }
+  if (result.data) touchBrowser(result.data.internalBrowserId);
   return { data: result.data };
 };
 
@@ -80,7 +82,7 @@ const loadBrowser = async (c) => {
 // e.g. the allow and deny lists. The rest are only for a launch, as they apply
 // when the browser starts. They match the web UI's launch form, with the same
 // choices and limits.
-const SETTINGS = new Set(['proxy']);
+const SETTINGS = new Set(['proxy', 'idle']);
 const LAUNCH_SETTINGS = new Set([
   ...SETTINGS,
   'name',
@@ -175,11 +177,24 @@ const readSettings = async (c, { launch = false } = {}) => {
       return { response: c.json({ error: `${error.message}.` }, 400) };
     }
   }
+  if ('idle' in body) {
+    if (body.idle === null) {
+      settings.idle = null;
+    } else {
+      const parsed = parseIdle(body.idle);
+      if (parsed.error) return { response: c.json({ error: parsed.error }, 400) };
+      settings.idle = parsed.idle;
+    }
+  }
   return { settings };
 };
 
 // Secrets in the stored config are masked already.
-const configResponse = (browser, config) => ({ browser_id: browser.publicId, proxy: config.proxy ?? null });
+const configResponse = (browser, config) => ({
+  browser_id: browser.publicId,
+  proxy: config.proxy ?? null,
+  ...(config.idle && { idle: config.idle })
+});
 
 routes.post('/', async (c) => {
   const { settings, response } = await readSettings(c, { launch: true });
@@ -372,12 +387,19 @@ routes.patch('/:browserId/config', async (c) => {
       return c.json({ error: 'Unable to change the proxy. Please try again.' }, 502);
     }
     config = { ...config, proxy: maskProxyUrl(settings.proxy) };
+  }
+  if ('idle' in settings) {
+    const { idle: _previous, ...rest } = config;
+    config = settings.idle ? { ...rest, idle: settings.idle } : rest;
+    touchBrowser(browser.data.internalBrowserId);
+  }
+  if ('proxy' in settings || 'idle' in settings) {
     const stored = await setBrowserInstanceConfig({
       workspaceId: workspace.id,
       browserInstanceId: browser.data.browserInstanceId,
       config
     });
-    // The browser already uses the new proxy; only what GET reports is stale.
+    // The browser already uses the new settings; only what GET reports is stale.
     if (stored.error) {
       consola.error('API could not store a browser config', {
         'event.domain': 'api',

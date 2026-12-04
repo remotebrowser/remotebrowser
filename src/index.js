@@ -11,6 +11,10 @@ import { stopScreenshots } from './screenshots.js';
 import { stopScreens } from './screens.js';
 import { stopScreencasts } from './screencast.js';
 import { browserMonitors } from './browser.js';
+import { createIdleSweeper } from './idle.js';
+import { listIdlePolicyBrowserInstances } from './models/browsers.js';
+import { suspendBrowserInstance, isBrowserBusy } from './routes/browsers/suspend.js';
+import { terminateBrowser } from './routes/browsers/terminate.js';
 import { canGenerateCode, startHarness, stopHarness, warmUpChecker } from './llm/harness.js';
 
 // Opens the database and runs migrations in every environment: Postgres when
@@ -85,11 +89,20 @@ server.on('error', (error) => {
 // CDP needs the raw socket for WebSocket handshake, which app.fetch does not expose.
 const cdpRelay = mountCdpRelay({ server });
 
+const idleSweeper = createIdleSweeper({
+  list: listIdlePolicyBrowserInstances,
+  suspend: (browser) => suspendBrowserInstance({ workspaceId: browser.workspaceId, browser }),
+  terminate: (browser) => terminateBrowser({ user: {}, workspace: { id: browser.workspaceId }, browser, audit: false }),
+  isBusy: isBrowserBusy
+});
+idleSweeper.start();
+
 // Telemetry batches before exporting; flush now or scale-to-zero drops buffered data.
 const shutdown = async (signal) => {
   consola.info('SERVER shutting down on', signal, { 'event.domain': 'server' });
   server.close();
   await drainScheduler().catch(() => {});
+  idleSweeper.stop();
   stopScreens();
   // Open CDP WebSocket sessions would outlive server.close().
   await Promise.allSettled([

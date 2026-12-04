@@ -2,6 +2,7 @@ import { consola } from 'consola/basic';
 import { WebSocket, WebSocketServer } from 'ws';
 import { browserCdpUrl, browserExists } from './vms.js';
 import { config } from './config.js';
+import { clientConnected, clientDisconnected, touchBrowser } from './idle.js';
 import { getBrowserInstanceByPublicId } from './models/browsers.js';
 import { useBrowserHandle as useHandleInDatabase } from './models/browser-handles.js';
 import { getUser } from './models/users.js';
@@ -329,6 +330,9 @@ const mountCdpRelay = ({
         client.once('close', () => sessions.delete(session));
         forward(client, upstream);
         forward(upstream, client);
+        clientConnected(browserId);
+        client.on('message', () => touchBrowser(browserId));
+        client.once('close', () => clientDisconnected(browserId));
         upstream.resume();
 
         consola.log('CDP relay opened', { 'event.domain': 'cdp', 'rb.browser_id': browserId, ...handleLog });

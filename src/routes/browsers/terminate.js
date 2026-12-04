@@ -36,7 +36,7 @@ const loadBrowser = async (c) => {
 };
 
 // Shared with the REST API. The caller checks canTerminateBrowser first.
-const terminateBrowser = async ({ user, workspace, browser }) => {
+const terminateBrowser = async ({ user, workspace, browser, audit = true }) => {
   // Keep watching until the VM confirms the stop; if it fails, the browser is still running.
   const stopped = await stopBrowser({ browserId: browser.internalBrowserId });
   if (stopped.error) {
@@ -52,13 +52,15 @@ const terminateBrowser = async ({ user, workspace, browser }) => {
     consola.error('deleteBrowserInstance failed:', removedInstance.error);
     return { error: removedInstance.error };
   }
-  consola.info('TERMINATE_BROWSER', {
-    'event.domain': 'browser',
-    'user.id': user.id,
-    'user.email': user.email,
-    'workspace.id': workspace.id,
-    'browser.public_id': browser.publicId
-  });
+  if (audit) {
+    consola.info('TERMINATE_BROWSER', {
+      'event.domain': 'browser',
+      'user.id': user.id,
+      'user.email': user.email,
+      'workspace.id': workspace.id,
+      'browser.public_id': browser.publicId
+    });
+  }
   return { data: true };
 };
 

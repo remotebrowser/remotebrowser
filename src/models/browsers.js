@@ -256,6 +256,21 @@ const listProvisionedBrowserInstances = async () => {
   };
 };
 
+const listIdlePolicyBrowserInstances = async () => {
+  try {
+    const r = await (
+      await db()
+    ).query(
+      "SELECT * FROM browser_instances WHERE status='running' AND internal_browser_id <> '' AND config->'idle' IS NOT NULL"
+    );
+    return {
+      data: r.rows.map((row) => ({ ...map(row), workspaceId: row.workspace_id, idle: row.config.idle }))
+    };
+  } catch (e) {
+    return { error: e.message };
+  }
+};
+
 const listBrowserInstancesByWorkspace = async ({ workspaceId, personalWorkspaceRepair }) => {
   await ensureWorkspaceForRepair(workspaceId, personalWorkspaceRepair);
   const r = await (
@@ -295,6 +310,7 @@ export {
   deleteOldBrowserLaunches,
   listBrowserInstancesByWorkspace,
   listProvisionedBrowserInstances,
+  listIdlePolicyBrowserInstances,
   getBrowserInstance,
   getBrowserInstanceByPublicId
 };

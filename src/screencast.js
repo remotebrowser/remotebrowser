@@ -3,6 +3,7 @@ import sharp from 'sharp';
 import { WebSocket } from 'ws';
 import { browserCdpUrl, saveBrowserScreenshot } from './vms.js';
 import { withCdpSession } from './cdp.js';
+import { touchBrowser } from './idle.js';
 
 // JPEG is much smaller than PNG; the size cap keeps big windows from flooding viewers.
 // Every frame: Chrome renders only when the page changes, so skipping frames can
@@ -279,6 +280,7 @@ const nextFrame = async ({ browserId, pageId, after = 0, timeout = FRAME_WAIT, s
     cache.screencasts.set(key, entry);
   }
   entry.lastRead = Date.now();
+  touchBrowser(browserId);
   const ready = await entry.ready;
   if (ready.error) {
     return { error: ready.error };

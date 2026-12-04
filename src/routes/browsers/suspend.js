@@ -15,6 +15,7 @@ import { transitionBrowserInstanceStatus } from '../../models/browsers.js';
 import { suspendBrowser, resumeBrowser } from '../../vms.js';
 import { browserMonitors } from '../../browser.js';
 import { captureAllPages } from '../../screenshots.js';
+import { touchBrowser } from '../../idle.js';
 import { loadBrowser } from './terminate.js';
 import { renderBrowser } from './show.js';
 
@@ -37,6 +38,8 @@ const capturePreviews = (browserId) =>
 const busy = new Set();
 
 // Shared with the REST API. The caller checks canTerminateBrowser first. NOT_RUNNING covers a browser busy being suspended.
+const isBrowserBusy = (internalBrowserId) => busy.has(internalBrowserId);
+
 const suspendBrowserInstance = async ({ workspaceId, browser }) => {
   const { browserInstanceId, internalBrowserId } = browser;
   if (browser.status !== 'running' || busy.has(internalBrowserId)) {
@@ -98,6 +101,7 @@ const resumeBrowserInstance = async ({ workspaceId, browser }) => {
   } finally {
     busy.delete(internalBrowserId);
   }
+  touchBrowser(internalBrowserId);
   // Watch the browser again; best-effort, as at launch.
   void browserMonitors.startBrowserMonitor({ workspaceId, browserInstanceId, internalBrowserId }).then((monitored) => {
     if (monitored.error) {
@@ -214,4 +218,4 @@ routes.post('/:browserId/resume', requireUser, requireWorkspaceRole('User'), req
   return c.redirect(`/browsers/${browser.publicId}`, 303);
 });
 
-export { suspendBrowserInstance, resumeBrowserInstance };
+export { suspendBrowserInstance, resumeBrowserInstance, isBrowserBusy };

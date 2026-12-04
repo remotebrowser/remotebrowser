@@ -50,6 +50,7 @@ To choose how the browser is set up, send a JSON body. Every setting is optional
 | `screen_scale`      | `100`, `125`, `150`, `175`, `200` (percent, a number)                           | `150`                            |
 | `webgl`             | `true` or `false`                                                               | `true`                           |
 | `proxy`             | A proxy URL, or `null` to connect directly                                      | `null`                           |
+| `idle`              | `{ "after": "30m", "action": "suspend" }`, or `null` for no idle policy         | `null`                           |
 
 _Example_, with several settings:
 
@@ -71,7 +72,8 @@ Notes on some settings:
 - **`os`**: Case does not matter, and the dash may be left out. `ubuntu` and `fedora` are short for `ubuntu-26.04` and `fedora-44`.
 - **`browser`**: Case does not matter. `google-chrome` is short for `chrome`.
 - **`webgl`**: The VM has no GPU, so the browser draws WebGL on the CPU, with a software renderer (Mesa's llvmpipe). This is much slower than a real GPU. Set it to `false` if you do not need WebGL.
-- **`proxy`**: The browser's traffic goes through this proxy. The URL starts with `http://`, `socks4://`, or `socks5://`; see [Proxy](proxy.md) for what it may hold. The proxy is set before the browser starts, so even its first request takes that route. It is the only setting you can [change later](#configure-a-browser).
+- **`proxy`**: The browser's traffic goes through this proxy. The URL starts with `http://`, `socks4://`, or `socks5://`; see [Proxy](proxy.md) for what it may hold. The proxy is set before the browser starts, so even its first request takes that route. It can be [changed later](#configure-a-browser), as can `idle`.
+- **`idle`**: Acts on the browser once no client is connected to it and nothing has used it for `after`. The `action` is exactly `suspend` or `terminate`; a failed suspend never leads to a terminate. A client is connected while its CDP WebSocket is open, and any CDP message or API call on the browser counts as use. `after` is a number of seconds or a string like `30m` or `2h`, from 30 seconds to 7 days. Only a running browser is acted on, and a server restart starts the idle time again.
 
 The other settings apply only when the browser starts, so they cannot be changed later.
 
@@ -152,11 +154,11 @@ returns:
 { "browser_id": "B5xqk2m", "proxy": "http://user:****@proxy.example.com:8080" }
 ```
 
-The only setting for now is `proxy`, the upstream proxy that the browser's traffic goes through. The URL starts with `http://`, `socks4://`, or `socks5://`; see [Proxy](proxy.md) for what it may hold. Set it to `null` to connect directly again. The password is never shown back.
+Two settings can change: `proxy` and `idle` (see [Launch a browser](#launch-a-browser); `null` turns it off). `proxy` is the upstream proxy that the browser's traffic goes through. The URL starts with `http://`, `socks4://`, or `socks5://`; see [Proxy](proxy.md) for what it may hold. Set it to `null` to connect directly again. The password is never shown back.
 
 Changing the proxy ends the browser's open connections, so none of them keep the old route, and requests in flight at that moment fail. The call returns once the new proxy is in use.
 
-Only a running browser can be configured; any other gets HTTP 409, with its `browser_id` and current `status`. The same people may configure a browser as may terminate it. A setting that is unknown, or a proxy URL that is not valid, gets HTTP 400.
+Only a running browser can have its proxy changed; any other gets HTTP 409, with its `browser_id` and current `status`. The same people may configure a browser as may terminate it. A setting that is unknown, a proxy URL that is not valid, or an `idle` that is not valid gets HTTP 400.
 
 ## List all browsers
 
