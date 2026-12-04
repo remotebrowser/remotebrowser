@@ -29,7 +29,7 @@ const {
   getBrowserInstance,
   getBrowserInstanceByPublicId,
   listBrowserInstancesByWorkspace,
-  deleteBrowserInstance
+  terminateBrowserInstance
 } = await import('../../models/browsers.js');
 const { closeDatabase } = await import('../../db/database.js');
 const { setVmClient, createVmClient } = await import('../../vm/index.js');
@@ -215,7 +215,7 @@ test('startBrowser marks the browser terminated when its VM ran but the launch f
   assert.equal(fetched.data.status, 'terminated');
 });
 
-const terminateWhileStarting = deleteBrowserInstance;
+const terminateWhileStarting = terminateBrowserInstance;
 
 for (const when of ['before', 'after']) {
   test(`startBrowser stops its VM when the browser was terminated ${when} the VM id was recorded`, async () => {

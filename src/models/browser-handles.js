@@ -20,6 +20,13 @@ const generatePublicId = () => generateShortId('h', 10);
 const MAX_PUBLIC_ID_ATTEMPTS = 5;
 const isPublicIdCollision = (e) => e.code === '23505' && e.constraint === 'browser_handles_public_id_unique_idx';
 
+const lockLiveBrowserRow = async (tx, browserInstanceId) => {
+  const r = await tx.query("SELECT id FROM browser_instances WHERE id=$1 AND status <> 'terminated' FOR UPDATE", [
+    browserInstanceId
+  ]);
+  return r.rows.length > 0;
+};
+
 // Returns the secret once; only its digest is stored. Refuses with
 // TOO_MANY_HANDLES when the browser already has MAX_LIVE_HANDLES usable ones.
 // generateId and now are injectable only for tests.
@@ -37,10 +44,7 @@ const createBrowserHandle = async ({
     const handle = generateBrowserHandle();
     try {
       return await database.transaction(async (tx) => {
-        // Locks the browser's row, so two requests cannot both pass the count,
-        // and a browser deleted meanwhile is not given a handle.
-        const browser = await tx.query('SELECT id FROM browser_instances WHERE id=$1 FOR UPDATE', [browserInstanceId]);
-        if (!browser.rows[0]) return { error: 'NO_SUCH_BROWSER' };
+        if (!(await lockLiveBrowserRow(tx, browserInstanceId))) return { error: 'NO_SUCH_BROWSER' };
         const live = await tx.query(
           'SELECT count(*) AS count FROM browser_handles WHERE browser_instance_id=$1 AND usage_count > 0 AND expires_timestamp > $2',
           [browserInstanceId, now]

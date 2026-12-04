@@ -13,6 +13,7 @@ const {
   deleteBrowserInstance,
   listBrowserInstancesByWorkspace,
   listProvisionedBrowserInstances,
+  terminateBrowserInstance,
   getBrowserInstance,
   getBrowserInstanceByPublicId,
   setBrowserInstanceConfig,
@@ -260,6 +261,21 @@ test('listProvisionedBrowserInstances returns only browsers that have an interna
   assert.deepEqual(listed.data, [
     { workspaceId, browserInstanceId: provisioned.data.browserInstanceId, internalBrowserId: 'br-1' }
   ]);
+});
+
+test('listProvisionedBrowserInstances leaves out terminated browsers', async () => {
+  const { workspaceId, browserInstanceId } = await makeProvisionedBrowser();
+  await terminateBrowserInstance({ workspaceId, browserInstanceId });
+  assert.deepEqual((await listProvisionedBrowserInstances()).data, []);
+});
+
+test('updateBrowserInstanceStatus never moves a browser out of terminated', async () => {
+  const { workspaceId, browserInstanceId, status } = await makeProvisionedBrowser();
+  assert.deepEqual(await terminateBrowserInstance({ workspaceId, browserInstanceId }), { data: true });
+  assert.deepEqual(await updateBrowserInstanceStatus({ workspaceId, browserInstanceId, toStatus: 'running' }), {
+    data: false
+  });
+  assert.equal(await status(), 'terminated');
 });
 
 const makeProvisionedBrowser = async () => {

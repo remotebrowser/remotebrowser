@@ -78,5 +78,8 @@ test('the REST API launches, lists, queries, drives over CDP, and terminates a b
 
   const terminated = await request.delete(`/api/v1/browsers/${browserId}`, { headers });
   expect(await terminated.json()).toEqual({ browser_id: browserId, status: 'terminated' });
-  expect((await request.get(`/api/v1/browsers/${browserId}`, { headers })).status()).toBe(404);
+  const queried = await request.get(`/api/v1/browsers/${browserId}`, { headers });
+  expect(queried.status()).toBe(200);
+  expect((await queried.json()).status).toBe('terminated');
+  expect(await (await request.get('/api/v1/browsers', { headers })).json()).not.toContain(browserId);
 });

@@ -11,7 +11,7 @@ import {
   loadWorkspaceSwitcherItems,
   canTerminateBrowser
 } from '../../middleware/workspace.js';
-import { getBrowserInstanceByPublicId, deleteBrowserInstance } from '../../models/browsers.js';
+import { getBrowserInstanceByPublicId, terminateBrowserInstance } from '../../models/browsers.js';
 import { stopBrowser } from '../../vms.js';
 import { browserMonitors } from '../../browser.js';
 import { formString } from '../../form.js';
@@ -44,13 +44,13 @@ const terminateBrowser = async ({ user, workspace, browser }) => {
     return { error: stopped.error };
   }
   await browserMonitors.stopBrowserMonitor({ internalBrowserId: browser.internalBrowserId });
-  const removedInstance = await deleteBrowserInstance({
+  const marked = await terminateBrowserInstance({
     workspaceId: workspace.id,
     browserInstanceId: browser.browserInstanceId
   });
-  if (removedInstance.error) {
-    consola.error('deleteBrowserInstance failed:', removedInstance.error);
-    return { error: removedInstance.error };
+  if (marked.error) {
+    consola.error('terminateBrowserInstance failed:', marked.error);
+    return { error: marked.error };
   }
   consola.info('TERMINATE_BROWSER', {
     'event.domain': 'browser',

@@ -15,7 +15,7 @@ const {
 const { isWellFormedBrowserHandle, hashBrowserHandle } = await import('../handle.js');
 const { findOrCreateUser } = await import('./users.js');
 const { ensurePersonalWorkspace } = await import('./workspaces.js');
-const { launchBrowserInstance } = await import('./browsers.js');
+const { launchBrowserInstance, terminateBrowserInstance } = await import('./browsers.js');
 const { getDatabase, closeDatabase } = await import('../db/database.js');
 
 test.afterEach(async () => closeDatabase());
@@ -36,6 +36,13 @@ const makeBrowser = async () => {
 
 const rows = async () => (await (await getDatabase()).query('SELECT * FROM browser_handles ORDER BY id')).rows;
 const NOW = 1_700_000_000_000;
+
+test('createBrowserHandle refuses a terminated browser', async () => {
+  const { userId, workspaceId, browserInstanceId } = await makeBrowser();
+  await terminateBrowserInstance({ workspaceId, browserInstanceId });
+  assert.equal((await createBrowserHandle({ browserInstanceId, workspaceId, userId })).error, 'NO_SUCH_BROWSER');
+  assert.deepEqual(await rows(), []);
+});
 
 test('the defaults are 2 hours and one use', () => {
   assert.equal(DEFAULT_HANDLE_TTL_SECONDS, 2 * 60 * 60);

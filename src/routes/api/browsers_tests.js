@@ -196,7 +196,29 @@ test('DELETE /api/v1/browsers/:id terminates the browser', async () => {
   assert.equal(res.status, 200);
   assert.deepEqual(await res.json(), { browser_id: publicId, status: 'terminated' });
   assert.deepEqual(stopped, ['Qabc12345']);
-  assert.deepEqual(await getBrowserInstanceByPublicId({ workspaceId, publicId }), { data: null });
+  assert.equal((await getBrowserInstanceByPublicId({ workspaceId, publicId })).data.status, 'terminated');
+});
+
+test('GET /api/v1/browsers/:id reports a terminated browser as terminated', async () => {
+  const { userId, workspaceId } = await makeUser();
+  const apiKey = await makeKey({ workspaceId, userId });
+  const publicId = await makeBrowser({ workspaceId, userId });
+  fakeVms({ stopBrowser: async () => {} });
+  await call(setupApp(), `/api/v1/browsers/${publicId}`, { method: 'DELETE', apiKey });
+  const res = await call(setupApp(), `/api/v1/browsers/${publicId}`, { apiKey });
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).status, 'terminated');
+});
+
+test('DELETE /api/v1/browsers/:id deletes the handles of the browser', async () => {
+  const { userId, workspaceId } = await makeUser();
+  const apiKey = await makeKey({ workspaceId, userId });
+  const publicId = await makeBrowser({ workspaceId, userId });
+  fakeVms({ stopBrowser: async () => {} });
+  const created = await call(setupApp(), `/api/v1/browsers/${publicId}/handles`, { method: 'POST', apiKey });
+  assert.equal(created.status, 201);
+  await call(setupApp(), `/api/v1/browsers/${publicId}`, { method: 'DELETE', apiKey });
+  assert.deepEqual((await (await getDatabase()).query('SELECT * FROM browser_handles')).rows, []);
 });
 
 test('DELETE /api/v1/browsers/:id answers 502 and keeps the browser when the VM fails to stop', async () => {

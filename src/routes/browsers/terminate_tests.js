@@ -232,7 +232,7 @@ test('POST /browsers/:browserId/terminate refuses a submission for a workspace t
   }
 });
 
-test('POST /browsers/:browserId/terminate stops the browser, deletes the instance, and redirects', async () => {
+test('POST /browsers/:browserId/terminate stops the browser, marks it terminated, and redirects', async () => {
   const workspaceId = await makeUser();
   const { browserInstanceId, publicId, internalBrowserId } = await makeRunningBrowser(workspaceId);
   const { calls, restore } = stubVms();
@@ -243,7 +243,7 @@ test('POST /browsers/:browserId/terminate stops the browser, deletes the instanc
     assert.deepEqual(calls, [internalBrowserId], 'the VM of the internal browser id must be stopped');
 
     const fetched = await getBrowserInstance({ workspaceId, browserInstanceId });
-    assert.equal(fetched.data, null, 'the instance record must be deleted');
+    assert.equal(fetched.data.status, 'terminated', 'the instance record is kept, marked terminated');
   } finally {
     restore();
   }
@@ -269,7 +269,7 @@ test('POST /browsers/:browserId/terminate from htmx answers with the result page
     assert.doesNotMatch(body, /Back to browsers/);
     assert.doesNotMatch(body, /hx-post=/);
     const fetched = await getBrowserInstance({ workspaceId, browserInstanceId });
-    assert.equal(fetched.data, null);
+    assert.equal(fetched.data.status, 'terminated');
   } finally {
     restore();
   }
@@ -322,7 +322,6 @@ test('POST /browsers/:browserId/terminate keeps the monitor when the browser fai
   }
 });
 
-// A 'starting' browser has no VM to stop; just clean up the row.
 test('POST /browsers/:browserId/terminate terminates a browser that never finished provisioning', async () => {
   const workspaceId = await makeUser();
   const launched = await launchBrowserInstance({
@@ -338,14 +337,14 @@ test('POST /browsers/:browserId/terminate terminates a browser that never finish
     assert.equal(res.status, 303);
     assert.equal(calls.length, 0, 'no VM to stop');
     const fetched = await getBrowserInstance({ workspaceId, browserInstanceId });
-    assert.equal(fetched.data, null);
+    assert.equal(fetched.data.status, 'terminated');
   } finally {
     restore();
   }
 });
 
 for (const status of ['suspended', 'error']) {
-  test(`POST /browsers/:browserId/terminate stops the VM of a ${status} browser and deletes it`, async () => {
+  test(`POST /browsers/:browserId/terminate stops the VM of a ${status} browser and marks it terminated`, async () => {
     const workspaceId = await makeUser();
     const { browserInstanceId, publicId, internalBrowserId } = await makeRunningBrowser(workspaceId);
     await (status === 'suspended'
@@ -362,7 +361,7 @@ for (const status of ['suspended', 'error']) {
       const res = await postTerminate(setupApp(), workspaceId, publicId, { name: 'calm-otter' });
       assert.equal(res.status, 303);
       assert.deepEqual(calls, [internalBrowserId]);
-      assert.equal((await getBrowserInstance({ workspaceId, browserInstanceId })).data, null);
+      assert.equal((await getBrowserInstance({ workspaceId, browserInstanceId })).data.status, 'terminated');
     } finally {
       restore();
     }
@@ -412,7 +411,7 @@ test('POST /browsers/:browserId/terminate lets an Admin terminate a browser they
     });
     assert.equal(res.status, 303);
     const fetched = await getBrowserInstance({ workspaceId, browserInstanceId });
-    assert.equal(fetched.data, null, 'an Admin may terminate any browser');
+    assert.equal(fetched.data.status, 'terminated', 'an Admin may terminate any browser');
   } finally {
     restore();
   }
@@ -429,7 +428,7 @@ test('POST /browsers/:browserId/terminate lets an Owner terminate a browser they
     });
     assert.equal(res.status, 303);
     const fetched = await getBrowserInstance({ workspaceId, browserInstanceId });
-    assert.equal(fetched.data, null, 'an Owner may terminate any browser');
+    assert.equal(fetched.data.status, 'terminated', 'an Owner may terminate any browser');
   } finally {
     restore();
   }
