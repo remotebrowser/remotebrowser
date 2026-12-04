@@ -19,6 +19,7 @@ nav = [
   ] },
   { "Integrations" = [
     { "Agent Browser" = "agent-browser.md" },
+    { "Claude Code" = "claude-code.md" },
     { "Cline" = "cline.md" },
     { "Pi" = "pi.md" },
   ] },
