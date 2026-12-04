@@ -517,6 +517,7 @@ test('POST /api/v1/browsers with a proxy launches the VM with it, and records it
         screenResolution: null,
         screenScale: null,
         webgl: true,
+        fontSeed: null,
         app: 'chromium'
       }
     ]
