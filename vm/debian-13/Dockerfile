@@ -52,7 +52,6 @@ RUN install -d /etc/apt/keyrings \
 RUN useradd --create-home --shell /usr/sbin/nologin browser
 
 COPY linux/files/ /
-COPY debian-13/files/ /
 
 # Chromium is not enabled: chromium-start.timer starts it, once a VM starts
 # from the snapshot.

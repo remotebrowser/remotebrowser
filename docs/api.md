@@ -40,17 +40,17 @@ returns:
 
 To choose how the browser is set up, send a JSON body. Every setting is optional, and a setting you leave out takes its default. These are the same choices as in the web UI's launch form.
 
-| Setting             | Values                                                                          | Default                          |
-| ------------------- | ------------------------------------------------------------------------------- | -------------------------------- |
-| `name`              | Text, 1 to 80 characters                                                        | A random name, like `calm-otter` |
-| `description`       | Text, up to 140 characters                                                      | Empty                            |
-| `os`                | `debian-13`, `ubuntu-26.04`, `fedora-44` (see [VM](vm.md))                      | `debian-13`                      |
-| `browser`           | `chromium`, `chrome` (Google Chrome)                                            | `chromium`                       |
-| `screen_resolution` | `full-hd` (1920×1080), `wuxga` (1920×1200), `qhd` (2560×1440), `4k` (3840×2160) | `full-hd`                        |
-| `screen_scale`      | `100`, `125`, `150`, `175`, `200` (percent, a number)                           | `150`                            |
-| `webgl`             | `true` or `false`                                                               | `true`                           |
-| `fonts`             | A comma-separated list of font names, such as `Lato,Fira Code` or `-FreeMono`   | none                             |
-| `proxy`             | A proxy URL, or `null` to connect directly                                      | `null`                           |
+| Setting             | Values                                                                             | Default                          |
+| ------------------- | ---------------------------------------------------------------------------------- | -------------------------------- |
+| `name`              | Text, 1 to 80 characters                                                           | A random name, like `calm-otter` |
+| `description`       | Text, up to 140 characters                                                         | Empty                            |
+| `os`                | `debian-13`, `ubuntu-26.04`, `fedora-44` (see [VM](vm.md))                         | `debian-13`                      |
+| `browser`           | `chromium`, `chrome` (Google Chrome)                                               | `chromium`                       |
+| `screen_resolution` | `full-hd` (1920×1080), `wuxga` (1920×1200), `qhd` (2560×1440), `4k` (3840×2160)    | `full-hd`                        |
+| `screen_scale`      | `100`, `125`, `150`, `175`, `200` (percent, a number)                              | `150`                            |
+| `webgl`             | `true` or `false`                                                                  | `true`                           |
+| `fonts`             | A comma-separated list of `-Name` items that hide fonts, such as `-FreeMono,-Hack` | none                             |
+| `proxy`             | A proxy URL, or `null` to connect directly                                         | `null`                           |
 
 _Example_, with several settings:
 
@@ -72,7 +72,7 @@ Notes on some settings:
 - **`os`**: Case does not matter, and the dash may be left out. `ubuntu` and `fedora` are short for `ubuntu-26.04` and `fedora-44`.
 - **`browser`**: Case does not matter. `google-chrome` is short for `chrome`.
 - **`webgl`**: The VM has no GPU, so the browser draws WebGL on the CPU, with a software renderer (Mesa's llvmpipe). This is much slower than a real GPU. Set it to `false` if you do not need WebGL.
-- **`fonts`**: Chooses which of the extra Linux fonts the browser sees, besides the base set (Liberation, DejaVu, Noto, CJK, emoji), which is always there. By default none of the extras is visible. A name shows that font family, and `-` before a name removes it: `fonts=-FreeMono` shows every extra font except FreeMono, while `Lato,Fira Code` shows only those two. Matching ignores case and the spaces around each name (inside a name the spacing must match, e.g. Fira Code). Names that are not extra fonts of the image are ignored, so a list of only removals that match nothing in the pool leaves all extra fonts visible. Families that share font files go together: naming or removing one can affect its group (for example Roboto and Roboto Condensed). The list applies when the browser first boots, so it stays the same across suspend and resume, and it cannot be changed later. It has no effect on an image built before the font pool.
+- **`fonts`**: Every extra Linux font (Roboto, Lato, FreeMono and others) is visible by default, on top of the base set. A comma-separated list hides fonts: `-FreeMono,-Hack` hides those two. Matching ignores case and the spaces around each name; items without `-` and empty items are ignored.
 - **`proxy`**: The browser's traffic goes through this proxy. The URL starts with `http://`, `socks4://`, or `socks5://`; see [Proxy](proxy.md) for what it may hold. The proxy is set before the browser starts, so even its first request takes that route. It is the only setting you can [change later](#configure-a-browser).
 
 The other settings apply only when the browser starts, so they cannot be changed later.

@@ -67,7 +67,7 @@ const launchConfig = ({ proxy = null, screenResolution = null, screenScale = nul
   screenResolution: screenResolution ?? { ...DEFAULT_SCREEN_RESOLUTION },
   screenScale: screenScale ?? DEFAULT_SCREEN_SCALE,
   webgl,
-  ...(fonts && { fonts })
+  fonts
 });
 
 export const routes = new Hono();
@@ -218,7 +218,7 @@ const startBrowser = async ({
     screenResolution,
     screenScale,
     webgl,
-    ...(fonts && { fonts }),
+    fonts,
     app,
     onVmStarted: ({ browserId }) => void record(browserId)
   });

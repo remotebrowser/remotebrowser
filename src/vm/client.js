@@ -242,7 +242,7 @@ const createVmClient = ({
         await writeGuestWebgl({ dir, connectQmp });
       }
       if (fonts) {
-        await writeGuestFonts({ dir, fonts, os, connectQmp });
+        await writeGuestFonts({ dir, fonts, connectQmp });
       }
       if (proxy) {
         await writeGuestProxy({ dir, proxy, connectQmp });

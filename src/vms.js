@@ -58,7 +58,7 @@ const startBrowser = async ({
       screenResolution,
       screenScale,
       webgl,
-      ...(fonts && { fonts }),
+      fonts,
       app,
       ...(onVmStarted && { onVmStarted })
     });

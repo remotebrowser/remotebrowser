@@ -517,6 +517,7 @@ test('POST /api/v1/browsers with a proxy launches the VM with it, and records it
         screenResolution: null,
         screenScale: null,
         webgl: true,
+        fonts: '',
         app: 'chromium'
       }
     ]
@@ -527,7 +528,8 @@ test('POST /api/v1/browsers with a proxy launches the VM with it, and records it
     browser: 'chromium',
     screenResolution: { width: 1920, height: 1080 },
     screenScale: 150,
-    webgl: true
+    webgl: true,
+    fonts: ''
   });
   assert.equal(stored.data.os, 'debian-13');
 });
