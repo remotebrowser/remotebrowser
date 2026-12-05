@@ -45,6 +45,7 @@ jobs:
         run: |
           docker buildx build \
             --platform ${{ matrix.platform }} \
+            --build-arg GIT_REV=${{ github.sha }} \
             --tag remotebrowser:ci \
             --load .
 

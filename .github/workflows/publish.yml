@@ -47,6 +47,7 @@ jobs:
         run: |
           docker buildx build \
             --platform ${{ matrix.platform }} \
+            --build-arg GIT_REV=${{ github.sha }} \
             --tag remotebrowser:ci \
             --load .
 
@@ -121,6 +122,7 @@ jobs:
         run: |
           docker buildx build \
             --platform linux/amd64,linux/arm64 \
+            --build-arg GIT_REV=${{ github.sha }} \
             --tag ${{ env.IMAGE }}:latest \
             --push .
 
