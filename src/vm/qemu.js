@@ -13,6 +13,9 @@ const VNC_PORT = 5900;
 // server shows, in place of Xvnc.
 const MACHINE_VERSION = 6;
 
+// VMs from before they recorded their version have none.
+const machineVersion = (machine) => machine?.version ?? 6;
+
 // Every VM started from a snapshot has the same memory, random number state
 // included. vmgenid tells the guest kernel that it is a new copy, so it
 // reseeds. It needs ACPI, which the aarch64 machine does not have here.
@@ -175,4 +178,4 @@ const buildQemuArgs = ({
   ];
 };
 
-export { ARCHES, MACHINE_VERSION, MAX_SOCKET_PATH, buildQemuArgs, detectAccel, hostArch, imageFiles };
+export { ARCHES, MACHINE_VERSION, MAX_SOCKET_PATH, buildQemuArgs, detectAccel, hostArch, imageFiles, machineVersion };
