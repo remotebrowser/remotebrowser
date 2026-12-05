@@ -34,7 +34,6 @@ import { routes as activate } from './activate.js';
 import { routes as cliSessionsShow } from './cli/show.js';
 import { routes as signout } from './signout.js';
 import { routes as health } from './health.js';
-import { routes as version } from './version.js';
 import { routes as dev } from './dev.js';
 import { routes as staticRoutes } from './static.js';
 
@@ -75,6 +74,5 @@ routes.route('/activate', activate);
 routes.route('/cli', cliSessionsShow);
 routes.route('/signout', signout);
 routes.route('/health', health);
-routes.route('/version', version);
 routes.route('/dev', dev);
 routes.route('/', staticRoutes);

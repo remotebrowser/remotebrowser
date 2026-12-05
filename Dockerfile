@@ -30,10 +30,8 @@ RUN mkdir -p /app/.data/vm && chown -R node:node /app/.data
 
 EXPOSE 3000
 
-ARG GIT_SHA=unknown
-ARG BUILD_TIME=unknown
-ENV GIT_SHA=$GIT_SHA
-ENV BUILD_TIME=$BUILD_TIME
+ARG GIT_REV=unknown
+ENV GIT_REV=$GIT_REV
 ENV NODE_ENV=production
 ENV HOST=0.0.0.0
 ENV HOME=/home/node
