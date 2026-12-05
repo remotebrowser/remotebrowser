@@ -88,6 +88,7 @@ const LAUNCH_SETTINGS = new Set([
   'os',
   'browser',
   'webgl',
+  'fonts',
   'screen_resolution',
   'screen_scale'
 ]);
@@ -164,6 +165,12 @@ const readSettings = async (c, { launch = false } = {}) => {
     }
     settings.webgl = body.webgl;
   }
+  if ('fonts' in body) {
+    if (typeof body.fonts !== 'string') {
+      return { response: c.json({ error: 'The fonts setting must be a string.' }, 400) };
+    }
+    settings.fonts = body.fonts;
+  }
   if ('proxy' in body) {
     if (body.proxy !== null && typeof body.proxy !== 'string') {
       return { response: c.json({ error: 'The proxy must be a URL, or null to connect directly.' }, 400) };
@@ -223,6 +230,7 @@ routes.post('/', async (c) => {
     screenResolution: settings.screenResolution ?? null,
     screenScale: settings.screenScale ?? null,
     webgl,
+    fonts: settings.fonts ?? '',
     app
   });
   logAction(c, 'API browser launched', launched.data);
