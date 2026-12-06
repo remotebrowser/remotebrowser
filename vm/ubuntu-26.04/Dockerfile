@@ -49,6 +49,8 @@ RUN apt-get update \
         chromium labwc wlr-randr seatd xkb-data \
         libgl1-mesa-dri libegl-mesa0 \
         fonts-liberation fonts-dejavu-core fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji \
+        fonts-roboto fonts-open-sans fonts-lato fonts-cantarell fonts-firacode \
+        fonts-freefont-ttf fonts-hack fonts-jetbrains-mono fonts-ubuntu \
     && rm -rf /var/lib/apt/lists/*
 
 # Google Chrome, which a launch may pick instead of Chromium (see

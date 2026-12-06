@@ -21,6 +21,7 @@ import {
 import { normalizeScreenScale, writeGuestScreenScale } from './screen-scale.js';
 import { normalizeProxyUrl, writeGuestProxy } from './proxy.js';
 import { writeGuestWebgl } from './webgl.js';
+import { writeGuestFonts } from './fonts.js';
 import { DEFAULT_BROWSER_APP, isBrowserApp, writeGuestBrowserApp } from './browser-app.js';
 import {
   readAnyScreenshot,
@@ -198,6 +199,7 @@ const createVmClient = ({
     screenResolution,
     screenScale,
     webgl,
+    fonts,
     app,
     onVmStarted
   }) => {
@@ -238,6 +240,9 @@ const createVmClient = ({
       }
       if (webgl) {
         await writeGuestWebgl({ dir, connectQmp });
+      }
+      if (fonts) {
+        await writeGuestFonts({ dir, fonts, connectQmp });
       }
       if (proxy) {
         await writeGuestProxy({ dir, proxy, connectQmp });
@@ -337,6 +342,7 @@ const createVmClient = ({
     screenResolution = null,
     screenScale = null,
     webgl = false,
+    fonts = '',
     app = DEFAULT_BROWSER_APP,
     onVmStarted
   } = {}) => {
@@ -391,6 +397,7 @@ const createVmClient = ({
         screenResolution: resolution,
         screenScale: scale,
         webgl: Boolean(webgl),
+        fonts,
         app,
         onVmStarted: onVmStarted && (() => onVmStarted({ browserId }))
       });
