@@ -48,6 +48,8 @@ The services are all in `vm/linux/files`:
 
 The browser has a display rather than running headless. It reads its flags from `/etc/remotebrowser/browser.env`, which points it at tinyproxy. The VM has no GPU, so WebGL is off, unless the host enables it at launch. Then the app writes `/etc/drirc`, so the GPU blocklist lets WebGL through, and the browser renders WebGL on the CPU. WebGPU is not available.
 
+Each image has extra Linux fonts (Roboto, Lato, FreeMono and others) on top of the base set, and all are visible. If the launch sets `fonts` with `-Name` items, the app writes a fontconfig `rejectfont` file, `/etc/fonts/conf.d/99-remotebrowser.conf`, before the browser first starts, so the hidden fonts stay hidden across suspend and resume.
+
 Each image has every browser that it offers, and the snapshot runs none of them, so one snapshot serves them all. At launch, before it sets the clock, the app writes the binary of the browser that was picked into `/etc/remotebrowser/app.env`, and `/usr/local/bin/browser` runs it, else Chromium. The browser does not start without `nftables` and `tinyproxy`.
 
 When a browser's VM is suspended, the app saves the VM's memory and devices to `suspended.state` in its dir, stops QEMU, and compresses the file with [zstd](https://facebook.github.io/zstd/) to `suspended.state.zst`. The disk overlay stays next to it. The state is much bigger than the snapshot's, because the snapshot is saved before any browser runs. The table below shows one example, with Debian 13 and the default `VM_MEMORY` of `4G`: a new VM with the browser on `about:blank`, and the same after it loads one Wikipedia page. The state grows as the browser uses more memory, up to `VM_MEMORY` before compression.

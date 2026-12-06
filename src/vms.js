@@ -35,10 +35,10 @@ const orFallback = async (browserId, run, fallback) => {
  * Starts a browser in a local VM of `os` (see src/vm/os.js), optionally with
  * an upstream `proxy` URL (see src/vm/proxy.js), a `screenResolution`, the
  * screen size (see src/vm/screen-resolution.js), a `screenScale` in percent
- * (see src/vm/screen-scale.js), `webgl` on (see src/vm/webgl.js), and the
- * browser `app` (see src/vm/browser-app.js). `onVmStarted` gets the id as
+ * (see src/vm/screen-scale.js), `webgl` on (see src/vm/webgl.js), `fonts` (see
+ * src/vm/fonts.js), and the browser `app` (see src/vm/browser-app.js). `onVmStarted` gets the id as
  * soon as the VM runs, before its browser does, so its screen can be shown.
- * @param {{os?: string, proxy?: string | null, screenResolution?: {width: number, height: number} | null, screenScale?: number | null, webgl?: boolean, app?: string, onVmStarted?: (started: {browserId: string}) => void}} [params]
+ * @param {{os?: string, proxy?: string | null, screenResolution?: {width: number, height: number} | null, screenScale?: number | null, webgl?: boolean, fonts?: string, app?: string, onVmStarted?: (started: {browserId: string}) => void}} [params]
  * @returns {Promise<{data?: {browserId: string}, error?: string}>}
  */
 const startBrowser = async ({
@@ -47,6 +47,7 @@ const startBrowser = async ({
   screenResolution = null,
   screenScale = null,
   webgl = false,
+  fonts = '',
   app = DEFAULT_BROWSER_APP,
   onVmStarted
 } = {}) => {
@@ -57,6 +58,7 @@ const startBrowser = async ({
       screenResolution,
       screenScale,
       webgl,
+      fonts,
       app,
       ...(onVmStarted && { onVmStarted })
     });
