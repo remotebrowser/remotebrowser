@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { buildQemuArgs, detectAccel, hostArch, imageFiles } from './qemu.js';
+import { buildQemuArgs, detectAccel, hostArch, imageFiles, machineVersion } from './qemu.js';
 
 const valueAfter = (args, flag) => args[args.indexOf(flag) + 1];
 
@@ -232,4 +232,9 @@ test('buildQemuArgs has no window, and a D-Bus display only when asked', () => {
   };
   assert.equal(valueAfter(buildQemuArgs(machine), '-display'), 'none');
   assert.equal(valueAfter(buildQemuArgs({ ...machine, dbusDisplay: true }), '-display'), 'dbus,p2p=yes');
+});
+
+test('machineVersion takes a VM from before machine.json had a version as version 6', () => {
+  assert.equal(machineVersion({}), 6);
+  assert.equal(machineVersion({ version: 7 }), 7);
 });
