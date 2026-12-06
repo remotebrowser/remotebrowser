@@ -539,6 +539,7 @@ test('POST /api/v1/browsers with a proxy launches the VM with it, and records it
         screenResolution: null,
         screenScale: null,
         webgl: true,
+        fonts: '',
         app: 'chromium'
       }
     ]
@@ -549,7 +550,8 @@ test('POST /api/v1/browsers with a proxy launches the VM with it, and records it
     browser: 'chromium',
     screenResolution: { width: 1920, height: 1080 },
     screenScale: 150,
-    webgl: true
+    webgl: true,
+    fonts: ''
   });
   assert.equal(stored.data.os, 'debian-13');
 });
@@ -705,6 +707,55 @@ test('POST /api/v1/browsers refuses a webgl setting that is not true or false, a
     const res = await sendJson('POST', '/api/v1/browsers', apiKey, { webgl });
     assert.equal(res.status, 400, String(webgl));
     assert.deepEqual(await res.json(), { error: 'The webgl setting must be true or false.' });
+  }
+  assert.ok(!calls.includes('launchBrowser'));
+  assert.deepEqual((await listBrowserInstancesByWorkspace({ workspaceId })).data, []);
+});
+
+test('POST /api/v1/browsers launches the VM with the fonts list, and records it', async () => {
+  const { userId, workspaceId } = await makeUser();
+  const apiKey = await makeKey({ workspaceId, userId });
+  const launches = [];
+  fakeVms({
+    canLaunchBrowser: async () => true,
+    launchBrowser: async (options) => {
+      launches.push(options);
+      throw new Error('no VM in tests');
+    }
+  });
+  const res = await sendJson('POST', '/api/v1/browsers', apiKey, { fonts: 'Lato, -Hack' });
+  assert.equal(res.status, 200);
+  const { browser_id: publicId } = await res.json();
+  for (let i = 0; i < 100 && launches.length === 0; i += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+  await waitForBackgroundStarts(workspaceId);
+  assert.equal(launches[0].fonts, 'Lato, -Hack');
+  const stored = await getBrowserInstanceByPublicId({ workspaceId, publicId });
+  assert.equal(stored.data.config.fonts, 'Lato, -Hack');
+});
+
+test('POST /api/v1/browsers refuses a fonts setting that is not a string, and launches nothing', async () => {
+  const { userId, workspaceId } = await makeUser();
+  const apiKey = await makeKey({ workspaceId, userId });
+  const calls = fakeVms();
+  for (const fonts of [true, 1, null, ['Lato']]) {
+    const res = await sendJson('POST', '/api/v1/browsers', apiKey, { fonts });
+    assert.equal(res.status, 400, String(fonts));
+    assert.deepEqual(await res.json(), { error: 'The fonts setting must be a string.' });
+  }
+  assert.ok(!calls.includes('launchBrowser'));
+  assert.deepEqual((await listBrowserInstancesByWorkspace({ workspaceId })).data, []);
+});
+
+test('POST /api/v1/browsers refuses a fonts list with a bad item next to a good one, and launches nothing', async () => {
+  const { userId, workspaceId } = await makeUser();
+  const apiKey = await makeKey({ workspaceId, userId });
+  const calls = fakeVms();
+  for (const bad of ['a\nb', 'a\u0000b', 'a\ud800b', 'a\uFFFEb', 'a\uFFFFb']) {
+    const res = await sendJson('POST', '/api/v1/browsers', apiKey, { fonts: `-FreeMono,-${bad}` });
+    assert.equal(res.status, 400, JSON.stringify(bad));
+    assert.deepEqual(await res.json(), { error: 'The fonts setting must not hold control or invalid characters.' });
   }
   assert.ok(!calls.includes('launchBrowser'));
   assert.deepEqual((await listBrowserInstancesByWorkspace({ workspaceId })).data, []);

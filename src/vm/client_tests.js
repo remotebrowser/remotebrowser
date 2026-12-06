@@ -26,6 +26,7 @@ const { MACHINE_VERSION } = await import('./qemu.js');
 const { fileStamp } = await import('./snapshot.js');
 const { writeSuspendedPreviews } = await import('./previews.js');
 const { DRIRC } = await import('./webgl.js');
+const { rejectConfig } = await import('./fonts.js');
 const { consola } = await import('consola/basic');
 
 // Stands in for spawning QEMU. `fails(argv)` returns a log line for a QEMU
@@ -684,6 +685,15 @@ test('launchBrowser enables WebGL before the clock, which starts the browser', a
   await vm.launchBrowser({ webgl: true });
   assert.equal(names(commands).at(-1), 'guest-set-time');
   assert.deepEqual(guestWrites(commands), [['/etc/drirc', DRIRC]]);
+});
+
+test('launchBrowser hides the fonts before the clock, which starts the browser', async () => {
+  const { start, portOpen } = startStub();
+  const { commands, connectQmp } = writingQmp({ 'query-status': { status: 'paused' } });
+  const { vm } = await launcher({ start, portOpen, connectQmp });
+  await vm.launchBrowser({ fonts: 'Lato,-FreeMono' });
+  assert.equal(names(commands).at(-1), 'guest-set-time');
+  assert.deepEqual(guestWrites(commands), [['/etc/fonts/conf.d/99-remotebrowser.conf', rejectConfig(['FreeMono'])]]);
 });
 
 test('launchBrowser picks Google Chrome before the clock, which starts the browser', async () => {
