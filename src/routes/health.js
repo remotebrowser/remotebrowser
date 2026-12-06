@@ -6,6 +6,6 @@ routes.get('/', (c) =>
   c.json({
     status: 'ok',
     timestamp: new Date().toISOString(),
-    sha: (process.env.GIT_REV || 'unknown').slice(0, 7)
+    commit: (process.env.GIT_REV || 'unknown').slice(0, 7)
   })
 );
