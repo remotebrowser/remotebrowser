@@ -35,6 +35,8 @@ agent-browser snapshot -i
 agent-browser get title
 ```
 
+After `connect`, agent-browser prints `launched browser` and may warn that Chrome is out of date. Both are about the remote browser, not a local one: go on with it, and do not launch another browser or run `agent-browser install`.
+
 Run `agent-browser --help` for more commands.
 
 Otherwise, use Playwright (`playwright-core` is enough, as the browser is remote). Reuse the open page, so that the browser's state stays in one place. Save this as `task.mjs`:
