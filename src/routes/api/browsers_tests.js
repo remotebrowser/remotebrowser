@@ -13,6 +13,7 @@ const {
   MAX_BROWSER_LAUNCHES_PER_MINUTE,
   launchBrowserInstance,
   recordProvisionedBrowser,
+  recordBrowserActivity,
   updateBrowserInstanceStatus,
   getBrowserInstanceByPublicId,
   listBrowserInstancesByWorkspace
@@ -154,7 +155,13 @@ test('GET /api/v1/browsers/:id returns the browser’s id, status, description, 
   const res = await call(setupApp(), `/api/v1/browsers/${publicId}`, { apiKey });
   assert.equal(res.status, 200);
   const { creation_timestamp: created, ...body } = await res.json();
-  assert.deepEqual(body, { browser_id: publicId, status: 'running', description: 'For QA testing', os: 'debian-13' });
+  assert.deepEqual(body, {
+    browser_id: publicId,
+    status: 'running',
+    description: 'For QA testing',
+    os: 'debian-13',
+    last_active_at: null
+  });
   assert.ok(Number.isSafeInteger(created) && created >= before && created <= Date.now(), String(created));
 
   // No description, e.g. one launched through the API, is an empty string.
@@ -167,7 +174,26 @@ test('GET /api/v1/browsers/:id returns the browser’s id, status, description, 
   });
   const res2 = await call(setupApp(), `/api/v1/browsers/${suspended}`, { apiKey });
   const { creation_timestamp: _, ...body2 } = await res2.json();
-  assert.deepEqual(body2, { browser_id: suspended, status: 'suspended', description: '', os: 'fedora-44' });
+  assert.deepEqual(body2, {
+    browser_id: suspended,
+    status: 'suspended',
+    description: '',
+    os: 'fedora-44',
+    last_active_at: null
+  });
+});
+
+test('GET /api/v1/browsers/:id reads the activity from the database and does not move it', async () => {
+  const { userId, workspaceId } = await makeUser();
+  const apiKey = await makeKey({ workspaceId, userId });
+  const publicId = await makeBrowser({ workspaceId, userId });
+  const [{ browserInstanceId }] = (await listBrowserInstancesByWorkspace({ workspaceId })).data;
+  await recordBrowserActivity({ browserInstanceId, at: 1793754000000 });
+  const first = await (await call(setupApp(), `/api/v1/browsers/${publicId}`, { apiKey })).json();
+  await call(setupApp(), '/api/v1/browsers', { apiKey });
+  const second = await (await call(setupApp(), `/api/v1/browsers/${publicId}`, { apiKey })).json();
+  assert.equal(first.last_active_at, 1793754000000);
+  assert.equal(second.last_active_at, 1793754000000);
 });
 
 test('GET and DELETE answer 404 for a browser in another workspace, or none at all', async () => {
@@ -932,6 +958,75 @@ test('POST /:id/mouse answers once the VM took the events, or 502 when it did no
   const failed = await sendJson('POST', `/api/v1/browsers/${publicId}/mouse`, apiKey, { actions });
   assert.equal(failed.status, 502);
   assert.deepEqual(await failed.json(), { error: 'Unable to use the mouse. Please try again.' });
+});
+
+test('POST keyboard and mouse save the activity once a minute, and a failed call or GET mouse do not', async (t) => {
+  const { userId, workspaceId } = await makeUser();
+  const apiKey = await makeKey({ workspaceId, userId });
+  const publicId = await makeBrowser({ workspaceId, userId });
+  const other = await makeBrowser({ workspaceId, userId, internalBrowserId: 'Qother123' });
+  const database = await getDatabase();
+  const query = database.query.bind(database);
+  const writes = [];
+  t.mock.method(database, 'query', (sql, params) => {
+    const result = query(sql, params);
+    if (String(sql).includes('SET last_active_at=')) writes.push(result);
+    return result;
+  });
+  const lastActive = async (id) => {
+    await new Promise((resolve) => setImmediate(resolve));
+    await Promise.all(writes);
+    return (await (await call(setupApp(), `/api/v1/browsers/${id}`, { apiKey })).json()).last_active_at;
+  };
+  const click = (id) =>
+    sendJson('POST', `/api/v1/browsers/${id}/mouse`, apiKey, { actions: [{ action: 'click', x: 1, y: 2 }] });
+  fakeVms({ useKeyboard: async () => {}, useMouse: async () => {}, readMouse: async () => ({ x: 1, y: 2 }) });
+  assert.equal(await lastActive(publicId), null);
+  await sendJson('POST', `/api/v1/browsers/${publicId}/keyboard`, apiKey, {
+    actions: [{ action: 'press', key: 'KeyL' }]
+  });
+  const saved = await lastActive(publicId);
+  assert.equal(typeof saved, 'number');
+  await click(publicId);
+  assert.equal(await lastActive(publicId), saved);
+  const stored = await getBrowserInstanceByPublicId({ workspaceId, publicId: other });
+  await recordBrowserActivity({ browserInstanceId: stored.data.browserInstanceId, at: 1000 });
+  const read = await call(setupApp(), `/api/v1/browsers/${other}/mouse`, { apiKey });
+  assert.equal(read.status, 200);
+  assert.equal(await lastActive(other), 1000);
+  fakeVms({ useMouse: async () => Promise.reject(new Error('QMP went away')) });
+  await click(other);
+  assert.equal(await lastActive(other), 1000);
+  fakeVms({ useMouse: async () => {} });
+  await click(other);
+  assert.ok((await lastActive(other)) > 1000);
+});
+
+test('POST keyboard and mouse answer while the activity write waits for the database', async (t) => {
+  const { userId, workspaceId } = await makeUser();
+  const apiKey = await makeKey({ workspaceId, userId });
+  const publicId = await makeBrowser({ workspaceId, userId });
+  fakeVms({ useKeyboard: async () => {}, useMouse: async () => {} });
+  const database = await getDatabase();
+  const query = database.query.bind(database);
+  const held = [];
+  const writes = [];
+  t.mock.method(database, 'query', (sql, params) => {
+    if (!String(sql).includes('SET last_active_at=')) return query(sql, params);
+    const write = new Promise((resolve) => held.push(() => resolve(query(sql, params))));
+    writes.push(write);
+    return write;
+  });
+  const answer = (path, actions) =>
+    Promise.race([
+      sendJson('POST', `/api/v1/browsers/${publicId}/${path}`, apiKey, { actions }).then((res) => res.status),
+      new Promise((resolve) => setTimeout(() => resolve('waiting'), 5000).unref())
+    ]);
+  assert.equal(await answer('keyboard', [{ action: 'press', key: 'KeyL' }]), 200);
+  assert.equal(await answer('mouse', [{ action: 'click', x: 1, y: 2 }]), 200);
+  assert.equal(held.length, 2);
+  held.forEach((release) => release());
+  await Promise.all(writes);
 });
 
 test('POST /:id/mouse refuses a bad body or action, and answers 409 for a browser that is not running', async () => {

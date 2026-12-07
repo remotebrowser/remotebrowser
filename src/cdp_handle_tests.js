@@ -30,7 +30,8 @@ test('authorizeHandleBrowser reaches the browser for the owner of a personal wor
   const { userId, personalWorkspaceId } = await makeUser('owner@example.com');
   const browserPublicId = await makeBrowser({ workspaceId: personalWorkspaceId, userId });
   const result = await authorizeHandleBrowser({ userId, workspaceId: personalWorkspaceId, browserPublicId });
-  assert.deepEqual(result, { data: 'Qabc12345' });
+  const [{ id }] = (await (await getDatabase()).query('SELECT id FROM browser_instances')).rows;
+  assert.deepEqual(result, { data: 'Qabc12345', browserInstanceId: id });
 });
 
 test('authorizeHandleBrowser refuses once the creator left a shared workspace', async () => {
@@ -46,11 +47,13 @@ test('authorizeHandleBrowser refuses once the creator left a shared workspace', 
     workspaceName: 'Team'
   });
   const browserPublicId = await makeBrowser({ workspaceId, userId: owner.userId });
+  const [{ id: browserInstanceId }] = (await (await getDatabase()).query('SELECT id FROM browser_instances')).rows;
   assert.deepEqual(await authorizeHandleBrowser({ userId: member.userId, workspaceId, browserPublicId }), {
-    data: 'Qabc12345'
+    data: 'Qabc12345',
+    browserInstanceId
   });
   await createBrowserHandle({
-    browserInstanceId: (await (await getDatabase()).query('SELECT id FROM browser_instances')).rows[0].id,
+    browserInstanceId,
     workspaceId,
     userId: member.userId
   });

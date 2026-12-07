@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 
 const { describe } = test;
 
+process.env.PGLITE_DATA_DIR = 'memory://';
+
 const { sessionCdpBrowserId } = await import('./cdp.js');
+const { closeDatabase, getDatabase } = await import('./db/database.js');
 const { recheckApiSessions } = await import('./routes/api/sessions.js');
 
 // BROWSER_ID is the public id a client sends; UPSTREAM_ID is what the stubbed
@@ -107,7 +110,7 @@ const startUpstream = (onConnection) =>
 const SESSION_COOKIE = 'session=test-session';
 const defaultAuthorizeSession = async ({ cookie, publicId }) => {
   if (cookie !== SESSION_COOKIE) return { error: 'UNAUTHORIZED' };
-  return { data: publicId === BROWSER_ID ? UPSTREAM_ID : null };
+  return { data: publicId === BROWSER_ID ? UPSTREAM_ID : null, browserInstanceId: 42 };
 };
 
 // Stands in for the VM existence check. Injected so relay tests stay
@@ -1454,5 +1457,135 @@ describe('checkCdpConnection', () => {
   test('reports false without dialing when the origin is unconfigured', async () => {
     const result = await checkCdpConnection({ browserId: 'anything', cdpUrlFor: () => null });
     assert.deepEqual(result, { data: false });
+  });
+});
+
+describe('mountCdpRelay saving the activity of clients', () => {
+  test.after(closeDatabase);
+
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
+
+  const watchSaves = async (t, ids = []) => {
+    const saves = [];
+    t.mock.method(await getDatabase(), 'query', async (_sql, params) => {
+      ids.push(params[0]);
+      saves.push(params[1]);
+      return { rows: [], rowCount: 1 };
+    });
+    return saves;
+  };
+
+  test('saves a connect, saves a message at most once a minute, and saves a close that the client starts', async (t) => {
+    t.mock.timers.enable({ apis: ['Date'], now: 1000 });
+    const saves = await watchSaves(t);
+    const browser = upstreamSocket();
+    await withRelay(
+      async ({ connect }) => {
+        const client = await connect();
+        const socket = await browser.promise;
+        const send = async () => {
+          const received = nextMessage(socket);
+          client.send('{"id":1}');
+          await received;
+          await settle();
+        };
+        t.mock.timers.setTime(60_999);
+        await send();
+        assert.deepEqual(saves, [1000]);
+        t.mock.timers.setTime(61_000);
+        await send();
+        assert.deepEqual(saves, [1000, 61_000]);
+        t.mock.timers.setTime(62_000);
+        const closed = nextClose(client);
+        client.close();
+        await closed;
+        await settle();
+        assert.deepEqual(saves, [1000, 61_000, 62_000]);
+      },
+      { onUpstreamConnection: browser.onUpstreamConnection }
+    );
+  });
+
+  test('saves the row that the API or handle check resolved', async (t) => {
+    const ids = [];
+    await watchSaves(t, ids);
+    const resolved = (browserInstanceId) => async () => ({ data: UPSTREAM_ID, browserInstanceId });
+    await withRelay(
+      async ({ relay }) => {
+        for (const path of ['/api/v1/browsers/Bapi234/cdp', `/cdp/handle/H${'a'.repeat(32)}`]) {
+          const client = await connectWithHeaders(relay.port, path, {});
+          await settle();
+          client.terminate();
+          await settle();
+        }
+      },
+      {
+        authorizeApiBrowser: resolved(7),
+        useBrowserHandle: async () => ({ data: { handleId: 'hid2345678', browserPublicId: 'Bhandle' } }),
+        authorizeHandleBrowser: resolved(8)
+      }
+    );
+    assert.deepEqual([...new Set(ids)], [7, 8]);
+  });
+
+  test('saves a close that the client starts when the browser stops before the close ends', async (t) => {
+    const saves = await watchSaves(t);
+    const browser = upstreamSocket();
+    await withRelay(
+      async ({ connect }) => {
+        const client = await connect();
+        const socket = await browser.promise;
+        const closed = nextClose(client);
+        client.close();
+        client._socket.pause();
+        await settle();
+        socket.terminate();
+        await settle();
+        client._socket.resume();
+        await closed;
+        await settle();
+        assert.equal(saves.length, 2);
+      },
+      { onUpstreamConnection: browser.onUpstreamConnection }
+    );
+  });
+
+  test('does not save a time for a close that the browser starts', async (t) => {
+    const saves = await watchSaves(t);
+    const browser = upstreamSocket();
+    await withRelay(
+      async ({ connect }) => {
+        const client = await connect();
+        const socket = await browser.promise;
+        const closed = nextClose(client);
+        socket.close();
+        await closed;
+        await settle();
+        assert.equal(saves.length, 1);
+      },
+      { onUpstreamConnection: browser.onUpstreamConnection }
+    );
+  });
+
+  test('does not save a time when the server closes a session whose credential stopped working', async (t) => {
+    const saves = await watchSaves(t);
+    const browser = upstreamSocket();
+    let revoked = false;
+    await withRelay(
+      async ({ connect }) => {
+        const client = await connect();
+        await browser.promise;
+        const closed = nextClose(client);
+        revoked = true;
+        recheckApiSessions();
+        await closed;
+        await settle();
+        assert.equal(saves.length, 1);
+      },
+      {
+        onUpstreamConnection: browser.onUpstreamConnection,
+        authorizeSessionBrowser: async () => (revoked ? { error: 'UNAUTHORIZED' } : { data: UPSTREAM_ID })
+      }
+    );
   });
 });

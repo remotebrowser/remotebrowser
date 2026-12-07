@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { consola } from 'consola/basic';
 import { handleCdpUrlFor } from '../../origin.js';
+import { touchBrowser } from '../../activity.js';
 import { requireApiKey } from '../../middleware/apikey.js';
 import {
   DEFAULT_HANDLE_TTL_SECONDS,
@@ -255,13 +256,14 @@ routes.get('/:browserId', async (c) => {
   const browser = await loadBrowser(c);
   if (browser.error) return c.json({ error: 'Unable to read the browser. Please try again.' }, 503);
   if (!browser.data) return c.json(NOT_FOUND, 404);
-  const { publicId, status, browserDescription, os, creationTimestamp } = browser.data;
+  const { publicId, status, browserDescription, os, creationTimestamp, lastActiveAt } = browser.data;
   return c.json({
     browser_id: publicId,
     status,
     description: browserDescription,
     os,
-    creation_timestamp: creationTimestamp
+    creation_timestamp: creationTimestamp,
+    last_active_at: lastActiveAt
   });
 });
 
@@ -456,6 +458,7 @@ routes.post('/:browserId/keyboard', async (c) => {
     });
     return c.json({ error: 'Unable to use the keyboard. Please try again.' }, 502);
   }
+  void touchBrowser(browser.browserInstanceId);
   logAction(c, 'API browser keyboard', browser);
   return c.json({ browser_id: browser.publicId });
 });
@@ -482,6 +485,7 @@ routes.post('/:browserId/mouse', async (c) => {
     });
     return c.json({ error: 'Unable to use the mouse. Please try again.' }, 502);
   }
+  void touchBrowser(browser.browserInstanceId);
   logAction(c, 'API browser mouse', browser);
   return c.json({ browser_id: browser.publicId });
 });

@@ -53,7 +53,8 @@ test('the REST API launches, lists, queries, drives over CDP, and terminates a b
     description: '',
     // The default OS, as its full name.
     os: 'debian-13',
-    creation_timestamp: expect.any(Number)
+    creation_timestamp: expect.any(Number),
+    last_active_at: null
   });
 
   // Wait for the VM to start, then for Chromium to answer.

@@ -109,11 +109,14 @@ _Example_: `curl -H "Authorization: Bearer $API_KEY" http://localhost:3000/api/v
   "status": "running",
   "description": "For QA testing",
   "os": "debian-13",
-  "creation_timestamp": 1793750400000
+  "creation_timestamp": 1793750400000,
+  "last_active_at": 1793754000000
 }
 ```
 
 The status is one of `starting`, `running`, `suspended`, `error`, or `terminated`. The description is the one given at launch, or an empty string. The OS is the full name of the one it was launched on, such as `debian-13` or `ubuntu-26.04`, even when the launch used a short name. The creation timestamp is the launch time, in milliseconds since the Unix epoch. It is `null` for a browser launched before the server kept it.
+
+`last_active_at` comes from the database. It is the last recorded activity time of the browser, in milliseconds since the Unix epoch. A CDP connection, a CDP message from the client, a client that closes its CDP connection, and a keyboard or mouse call count. Reading the status does not count. A close that the browser or the server starts, such as a suspend or a terminate, does not count. While a client is connected, the saved time can lag. An open connection with no messages does not move the time. It is `null` if no activity is recorded, for example for a browser that was last used before the server kept this value.
 
 ## Suspend a browser
 

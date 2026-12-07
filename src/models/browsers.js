@@ -22,6 +22,7 @@ const map = (r) => ({
   // Milliseconds since the epoch; null for a browser from before it was kept.
   // bigint comes back as a string from Postgres.
   creationTimestamp: r.creation_timestamp === null ? null : Number(r.creation_timestamp),
+  lastActiveAt: r.last_active_at === null ? null : Number(r.last_active_at),
   // Settings applied to the browser, e.g. { proxy }, with secrets already masked.
   config: r.config || {}
 });
@@ -198,6 +199,25 @@ const setBrowserInstanceConfig = async ({ workspaceId, browserInstanceId, config
   return { data: r.rowCount > 0 };
 };
 
+const recordBrowserActivity = async ({ browserInstanceId, at, since = null }) => {
+  try {
+    const r = await (
+      await db()
+    ).query(
+      `UPDATE browser_instances SET last_active_at=GREATEST(COALESCE(last_active_at, 0), $2::bigint)
+       WHERE id IN (
+         SELECT id FROM browser_instances
+         WHERE id=$1 AND ($3::bigint IS NULL OR last_active_at IS NULL OR last_active_at < $3::bigint)
+         FOR NO KEY UPDATE SKIP LOCKED
+       )`,
+      [browserInstanceId, at, since]
+    );
+    return { data: r.rowCount > 0 };
+  } catch (e) {
+    return { error: e.message };
+  }
+};
+
 // Launches older than the window no longer count, so their rows are only
 // clutter. Delete them in batches, like expired sign-in codes.
 const deleteOldBrowserLaunches = async ({ now = Date.now(), limit = 1000 } = {}) => {
@@ -310,6 +330,7 @@ export {
   updateBrowserInstanceStatus,
   transitionBrowserInstanceStatus,
   setBrowserInstanceConfig,
+  recordBrowserActivity,
   terminateBrowserInstance,
   deleteBrowserInstance,
   deleteOldBrowserLaunches,

@@ -723,7 +723,9 @@ test('the CDP relay lets a session reach the browsers of its active workspace on
   const workspaceId = await makeUser();
   const browserPublicId = await makeBrowser(workspaceId, { internalBrowserId: 'br-happy' });
   const cookie = `session=${makeSessionCookie()}`;
-  assert.deepEqual(await authorizeSessionBrowser({ cookie, publicId: browserPublicId }), { data: 'br-happy' });
+  const reached = await authorizeSessionBrowser({ cookie, publicId: browserPublicId });
+  assert.equal(reached.data, 'br-happy');
+  assert.equal(typeof reached.browserInstanceId, 'number');
   assert.deepEqual(await authorizeSessionBrowser({ cookie, publicId: 'Bzzzzzz' }), { data: null });
 
   // With another workspace active, this browser is out of reach.
