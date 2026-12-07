@@ -24,12 +24,12 @@ remotebrowser get $ID
 
 ## 2. Drive it
 
-The CDP endpoint needs the login token in the `Authorization` header.
+`remotebrowser connect $ID` prints a short-lived CDP URL. Anyone who has it can drive the browser, so do not print it or save it: pass it straight to the tool. It works for one connection; run `connect` again for a new one.
 
-If `agent-browser` is installed, use it. After `connect`, later commands use the same browser:
+If `agent-browser` is installed, use it. Its `connect` takes two connections, so ask for two. Later commands use the same browser:
 
 ```bash
-agent-browser connect "$(remotebrowser connect $ID)" --cdp-headers "{\"Authorization\":\"Bearer $(remotebrowser token)\"}"
+agent-browser connect "$(remotebrowser connect $ID --uses 2)"
 agent-browser open https://example.com
 agent-browser snapshot -i
 agent-browser get title
@@ -41,8 +41,7 @@ Otherwise, use Playwright (`playwright-core` is enough, as the browser is remote
 
 ```js
 import { chromium } from 'playwright-core';
-const [cdpUrl, token] = process.argv.slice(2);
-const browser = await chromium.connectOverCDP(cdpUrl, { headers: { Authorization: `Bearer ${token}` } });
+const browser = await chromium.connectOverCDP(process.argv[2]);
 const context = browser.contexts()[0];
 const page = context.pages()[0] ?? (await context.newPage());
 await page.goto('https://example.com');
@@ -51,7 +50,7 @@ await browser.close();
 ```
 
 ```bash
-node task.mjs "$(remotebrowser connect $ID)" "$(remotebrowser token)"
+node task.mjs "$(remotebrowser connect $ID)"
 ```
 
 ## 3. Ask the user when you must
