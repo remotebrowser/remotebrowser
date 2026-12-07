@@ -9,6 +9,7 @@ const generatePublicId = () => generateShortId('K', 6);
 
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
+const NEVER_EXPIRES_TIMESTAMP = Date.UTC(9999, 11, 31, 23, 59, 59);
 
 // The only lifetimes on offer; anything else is refused before the insert.
 const API_KEY_EXPIRATIONS = [
@@ -16,7 +17,8 @@ const API_KEY_EXPIRATIONS = [
   { value: '1d', label: '1 day', ms: DAY_MS },
   { value: '7d', label: '7 days', ms: 7 * DAY_MS },
   { value: '30d', label: '30 days', ms: 30 * DAY_MS },
-  { value: '90d', label: '90 days', ms: 90 * DAY_MS }
+  { value: '90d', label: '90 days', ms: 90 * DAY_MS },
+  { value: 'never', label: 'No expiration', expiresTimestamp: NEVER_EXPIRES_TIMESTAMP }
 ];
 
 const expirationFor = (value) => API_KEY_EXPIRATIONS.find((expiration) => expiration.value === value) || null;
@@ -75,7 +77,16 @@ const createApiKey = async ({
         const r = await tx.query(
           `INSERT INTO api_keys(public_id,workspace_id,user_id,name,key_hash,key_preview,created_timestamp,expires_timestamp)
            VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
-          [generateId(), workspaceId, userId, name, hashApiKey(apiKey), previewApiKey(apiKey), now, now + lifetime.ms]
+          [
+            generateId(),
+            workspaceId,
+            userId,
+            name,
+            hashApiKey(apiKey),
+            previewApiKey(apiKey),
+            now,
+            lifetime.expiresTimestamp ?? now + lifetime.ms
+          ]
         );
         return { data: { ...map(r.rows[0]), apiKey } };
       });
@@ -199,6 +210,7 @@ const findActiveApiKey = async ({ apiKey, now = Date.now() }) => {
 
 export {
   API_KEY_EXPIRATIONS,
+  NEVER_EXPIRES_TIMESTAMP,
   MAX_PERSONAL_API_KEYS,
   MAX_SHARED_API_KEYS_PER_MEMBER,
   createApiKey,

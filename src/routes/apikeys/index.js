@@ -14,7 +14,8 @@ import {
   listApiKeysByWorkspace,
   countApiKeysByUser,
   MAX_PERSONAL_API_KEYS,
-  MAX_SHARED_API_KEYS_PER_MEMBER
+  MAX_SHARED_API_KEYS_PER_MEMBER,
+  NEVER_EXPIRES_TIMESTAMP
 } from '../../models/apikeys.js';
 
 export const routes = new Hono();
@@ -37,13 +38,20 @@ const formatRelativeTime = (deltaMs) => {
   return relativeTime.format(sign * Math.round(ms / DAY_MS), 'day');
 };
 
+const summarizeExpiry = (expiresTimestamp, now) =>
+  expiresTimestamp === NEVER_EXPIRES_TIMESTAMP
+    ? { expiresAt: null, expiresIn: null }
+    : {
+        expiresAt: new Date(expiresTimestamp).toISOString(),
+        expiresIn: formatRelativeTime(expiresTimestamp - now)
+      };
+
 // Only a preview of the key exists past its creation, so that is all a row can show.
 const summarizeApiKey = (apiKey, now) => ({
   publicId: apiKey.publicId,
   name: apiKey.name,
   keyPreview: apiKey.keyPreview,
-  expiresAt: new Date(apiKey.expiresTimestamp).toISOString(),
-  expiresIn: formatRelativeTime(apiKey.expiresTimestamp - now),
+  ...summarizeExpiry(apiKey.expiresTimestamp, now),
   // Null for a key that was never used; the table says "Never".
   lastUsedAt: apiKey.lastUsedTimestamp === null ? null : new Date(apiKey.lastUsedTimestamp).toISOString(),
   lastUsedAgo: apiKey.lastUsedTimestamp === null ? null : formatRelativeTime(apiKey.lastUsedTimestamp - now),
@@ -98,4 +106,4 @@ routes.get('/', requireUser, requireWorkspaceRole('User'), async (c) => {
   );
 });
 
-export { seesAllApiKeys, maxApiKeysFor, atApiKeyLimit, formatRelativeTime };
+export { seesAllApiKeys, maxApiKeysFor, atApiKeyLimit, formatRelativeTime, summarizeExpiry };

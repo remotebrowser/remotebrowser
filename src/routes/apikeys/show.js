@@ -13,7 +13,7 @@ import {
 } from '../../middleware/workspace.js';
 import { getApiKeyByPublicId, deleteApiKey } from '../../models/apikeys.js';
 import { FRIENDLY_CHARS } from '../../id.js';
-import { formatRelativeTime } from './index.js';
+import { formatRelativeTime, summarizeExpiry } from './index.js';
 import { recheckApiSessions } from '../api/sessions.js';
 
 export const routes = new Hono();
@@ -58,8 +58,7 @@ const renderPage = async (c, template, apiKey, data = {}) => {
       name: apiKey.name,
       keyPreview: apiKey.keyPreview,
       creatorEmail: apiKey.creatorEmail,
-      expiresAt: new Date(apiKey.expiresTimestamp).toISOString(),
-      expiresIn: formatRelativeTime(apiKey.expiresTimestamp - now),
+      ...summarizeExpiry(apiKey.expiresTimestamp, now),
       lastUsedAt: lastUsedTimestamp === null ? null : new Date(lastUsedTimestamp).toISOString(),
       lastUsedAgo: lastUsedTimestamp === null ? null : formatRelativeTime(lastUsedTimestamp - now)
     },

@@ -18,7 +18,9 @@ which drop the table once its display changes. */ %>
       <td role="cell" class="api-key-name"><a href="/api-keys/<%= apiKey.publicId %>"><%= apiKey.name %></a></td>
       <td role="cell"><code class="key-preview"><%= apiKey.keyPreview %></code></td>
       <td role="cell" data-label="Expires">
+        <% if (apiKey.expiresAt) { %>
         <time datetime="<%= apiKey.expiresAt %>" title="<%= apiKey.expiresAt %>"><%= apiKey.expiresIn %></time>
+        <% } else { %>Never<% } %>
       </td>
       <td role="cell" data-label="Last used">
         <% if (apiKey.lastUsedAt) { %>

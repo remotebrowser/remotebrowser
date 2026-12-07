@@ -78,6 +78,18 @@ test('GET /api-keys/:id shows when the key expires, who created it, and a Delete
   assert.ok(!body.includes(apiKey.apiKey), 'the full key must never show again');
 });
 
+test('a never-expiring key shows Never, and delete stops it', async () => {
+  const user = await makeUser();
+  const apiKey = await makeKey(user, { expiration: 'never' });
+  const body = await (await get(`/api-keys/${apiKey.publicId}`, user)).text();
+  assert.match(body, /<p>Never expires\.<\/p>/);
+  assert.doesNotMatch(body, /<time datetime="9999/);
+
+  assert.ok((await authenticateApiKey(`Bearer ${apiKey.apiKey}`)).data);
+  assert.equal((await post(`/api-keys/${apiKey.publicId}/delete`, user)).status, 303);
+  assert.deepEqual(await authenticateApiKey(`Bearer ${apiKey.apiKey}`), { error: 'UNAUTHORIZED' });
+});
+
 test('GET /api-keys/generate still reaches the generate page, not a key page', async () => {
   const user = await makeUser();
   const res = await get('/api-keys/generate', user);

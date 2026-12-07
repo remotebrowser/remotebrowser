@@ -148,6 +148,15 @@ test('GET /api-keys says when each key was last used, or Never, right after Expi
   assert.match(row('used'), /title="[^"]+"\s*>2 days ago<\/time>/);
 });
 
+test('GET /api-keys says Never for a key with no expiration', async () => {
+  const workspaceId = await makeUser();
+  await createApiKey({ workspaceId, userId, name: 'server', expiration: 'never' });
+  const res = await setupApp().request('/api-keys', { headers: { cookie: sessionCookie() } });
+  const body = await res.text();
+  assert.match(body, /data-label="Expires">\s*Never\s*<\/td>/);
+  assert.doesNotMatch(body.match(/data-label="Expires">[\s\S]*?<\/td>/)[0], /9999/);
+});
+
 test('GET /api-keys hides Generate once a personal workspace has 10 keys', async () => {
   const workspaceId = await makeUser();
   for (let i = 0; i < 10; i += 1) {

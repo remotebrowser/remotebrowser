@@ -5,6 +5,7 @@ process.env.PGLITE_DATA_DIR = 'memory://';
 
 const {
   API_KEY_EXPIRATIONS,
+  NEVER_EXPIRES_TIMESTAMP,
   MAX_PERSONAL_API_KEYS,
   MAX_SHARED_API_KEYS_PER_MEMBER,
   createApiKey,
@@ -34,15 +35,16 @@ const makeWorkspace = async (email = 'owner1@example.com') => {
 
 const HOUR_MS = 60 * 60 * 1000;
 
-test('API_KEY_EXPIRATIONS offers 1 hour, 1 day, 7, 30, and 90 days', () => {
+test('API_KEY_EXPIRATIONS offers 1 hour, 1 day, 7, 30, and 90 days, and no expiration', () => {
   assert.deepEqual(
-    API_KEY_EXPIRATIONS.map(({ value, label, ms }) => [value, label, ms / HOUR_MS]),
+    API_KEY_EXPIRATIONS.map(({ value, label, ms }) => [value, label, ms && ms / HOUR_MS]),
     [
       ['1h', '1 hour', 1],
       ['1d', '1 day', 24],
       ['7d', '7 days', 7 * 24],
       ['30d', '30 days', 30 * 24],
-      ['90d', '90 days', 90 * 24]
+      ['90d', '90 days', 90 * 24],
+      ['never', 'No expiration', undefined]
     ]
   );
 });
@@ -70,12 +72,24 @@ test('createApiKey returns the key once and stores only its digest', async () =>
 
 test('createApiKey refuses an expiration that is not offered', async () => {
   const { workspaceId, ownerId } = await makeWorkspace();
-  for (const expiration of ['', '2d', '365d', undefined]) {
+  for (const expiration of ['', '2d', '365d', 'Never', 'forever', undefined]) {
     assert.deepEqual(await createApiKey({ workspaceId, userId: ownerId, name: 'CI', expiration }), {
       error: 'INVALID_EXPIRATION'
     });
   }
   assert.deepEqual(await listApiKeysByUser({ workspaceId, userId: ownerId }), { data: [] });
+});
+
+test('a never-expiring key still works far in the future, and cleanup keeps it', async () => {
+  const { workspaceId, ownerId } = await makeWorkspace();
+  const created = await createApiKey({ workspaceId, userId: ownerId, name: 'server', expiration: 'never' });
+  assert.equal(created.data.expiresTimestamp, NEVER_EXPIRES_TIMESTAMP);
+  assert.equal(new Date(NEVER_EXPIRES_TIMESTAMP).toISOString(), '9999-12-31T23:59:59.000Z');
+
+  const now = Date.UTC(2200, 0, 1);
+  assert.deepEqual(await cleanupApiKeys({ now }), { data: 0 });
+  assert.equal((await findActiveApiKey({ apiKey: created.data.apiKey, now })).data.publicId, created.data.publicId);
+  assert.equal((await listApiKeysByUser({ workspaceId, userId: ownerId, now })).data.length, 1);
 });
 
 test('createApiKey redraws the public id when the drawn one is taken', async () => {

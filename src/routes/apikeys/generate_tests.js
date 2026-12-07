@@ -11,7 +11,7 @@ const { routes, generateApiKeyName } = await import('./generate.js');
 const { FLOWER_ADJECTIVES, FLOWERS } = await import('../../wordlist.js');
 const { findOrCreateUser } = await import('../../models/users.js');
 const { createWorkspace, createCollaborator, ensurePersonalWorkspace } = await import('../../models/workspaces.js');
-const { listApiKeysByUser, createApiKey } = await import('../../models/apikeys.js');
+const { listApiKeysByUser, createApiKey, NEVER_EXPIRES_TIMESTAMP } = await import('../../models/apikeys.js');
 const { isWellFormedApiKey } = await import('../../apikey.js');
 const { closeDatabase } = await import('../../db/database.js');
 
@@ -95,7 +95,8 @@ test('GET /api-keys/generate suggests a name, and picks 7 days as the expiration
     ['1h', '1 hour'],
     ['1d', '1 day'],
     ['30d', '30 days'],
-    ['90d', '90 days']
+    ['90d', '90 days'],
+    ['never', 'No expiration']
   ]) {
     assert.match(body, new RegExp(`<input type="radio" name="expiration" value="${value}" required />\\s*${label}`));
   }
@@ -135,6 +136,21 @@ test('POST /api-keys/generate shows the new key once, bound to the active worksp
   assert.equal(listed[0].creatorUserId, userId);
   const days = (listed[0].expiresTimestamp - listed[0].createdTimestamp) / (24 * 60 * 60 * 1000);
   assert.equal(days, 7);
+});
+
+test('POST /api-keys/generate makes a never-expiring key, with a warning on the form', async () => {
+  const workspaceId = await makeUser();
+  const app = setupApp();
+  const form = await app.request('/api-keys/generate', { headers: { cookie: `session=${makeSessionCookie()}` } });
+  assert.match(
+    await form.text(),
+    /No expiration\s*<\/label>\s*<\/div>\s*<small>Use only for servers\. Delete the key if it leaks\.<\/small>/
+  );
+
+  const res = await post(app, { workspace: String(workspaceId), name: 'server', expiration: 'never' });
+  assert.equal(res.status, 200);
+  const listed = (await listApiKeysByUser({ workspaceId, userId })).data;
+  assert.equal(listed[0].expiresTimestamp, NEVER_EXPIRES_TIMESTAMP);
 });
 
 test('POST /api-keys/generate binds the key to a shared workspace when that one is active', async () => {
