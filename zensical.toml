@@ -5,7 +5,7 @@ repo_url = "https://github.com/remotebrowser/remotebrowser"
 repo_name = "remotebrowser/remotebrowser"
 docs_dir = "docs"
 site_dir = "site"
-extra_css = ["stylesheets/font.css", "stylesheets/header.css", "stylesheets/sidebar.css"]
+extra_css = ["stylesheets/font.css", "stylesheets/header.css", "stylesheets/sidebar.css", "stylesheets/home.css"]
 nav = [
   { "Guide" = [
     { "Overview" = "index.md" },
@@ -47,6 +47,7 @@ features = [
   "navigation.instant",
   "navigation.sections",
   "navigation.tabs",
+  "navigation.tabs.sticky",
   "search.highlight",
 ]
 
@@ -68,6 +69,9 @@ toggle.name = "Switch to light mode"
 [project.markdown_extensions]
 admonition = {}
 attr_list = {}
+md_in_html = {}
 toc.permalink = true
 pymdownx.highlight = {}
 pymdownx.superfences = {}
+pymdownx.emoji.emoji_index = "zensical.extensions.emoji.twemoji"
+pymdownx.emoji.emoji_generator = "zensical.extensions.emoji.to_svg"

@@ -1,15 +1,54 @@
 ---
 hide:
   - title
+  - navigation
+  - toc
+  - footer
 ---
 
-Remote Browser is an [open-source](https://github.com/remotebrowser/remotebrowser) **browser fleet** for controlling web browsers. It is well suited to any autonomous, intelligent assistant.
+<div class="rb-hero" markdown>
+<div class="rb-hero__text" markdown>
 
-Such assistants are gaining more and more human capabilities: they can search the web, consult a knowledge base, and even speak. Remote Browser adds the missing piece: it lets them drive [sandboxed](isolation.md) web browsers securely (through its [API](api.md), [SDKs](sdk.md), and [CLI](cli.md)), so they can work across dozens of web apps, just as a person would.
+# Secure browser fleet
 
-![An autonomous, intelligent assistant, where the harness works with the LLM, calls its tools: web search, knowledge base, coding environment, speech, computer use, physical body, and Remote Browser, which reaches many web apps.](remotebrowser.svg#only-light){: style="width: 400px; max-width: 100%; height: auto" }
-![An autonomous, intelligent assistant, where the harness works with the LLM, calls its tools: web search, knowledge base, coding environment, speech, computer use, physical body, and Remote Browser, which reaches many web apps.](remotebrowser-dark.svg#only-dark){: style="width: 400px; max-width: 100%; height: auto" }
+Give your autonomous assistants their own [sandboxed](isolation.md) web browsers.
 
-Remote Browser works with the common web automation tools ([Playwright](https://playwright.dev), [Puppeteer](https://pptr.dev), etc), with autonomous coding assistants ([Claude Code](https://claude.com/product/claude-code), [ChatGPT Codex](https://openai.com/codex), [Cursor](https://cursor.com), [Antigravity](https://antigravity.google), [OpenCode](https://opencode.ai), etc), and with the new generation of personal assistants ([OpenClaw](https://openclaw.ai), [Hermes](https://hermes-agent.nousresearch.com), [Pi](https://pi.dev), etc).
+They can already search the web, consult a knowledge base, and write code. Now give them a superpower: using thousands of web apps just as a person would, from signing in to clicking, typing, and filling out forms.
 
-It's easy to [deploy](self-hosting.md) yourself. Give it a try!
+**100% open-source**, ready to deploy on your own infrastructure.
+
+[Learn more](getting-started.md){ .md-button .md-button--primary }
+[Self-host](self-hosting.md){ .md-button }
+
+</div>
+<div class="rb-hero__image" markdown>
+
+![An autonomous, intelligent assistant, where the harness works with the LLM, calls its tools: web search, knowledge base, coding environment, speech, and Remote Browser, which reaches many web apps.](remotebrowser.svg#only-light)
+![An autonomous, intelligent assistant, where the harness works with the LLM, calls its tools: web search, knowledge base, coding environment, speech, and Remote Browser, which reaches many web apps.](remotebrowser-dark.svg#only-dark)
+
+</div>
+</div>
+
+<div class="rb-features" markdown>
+<div markdown>
+
+### :lucide-users: Designed for teams
+
+Give every team its own [workspace](workspaces.md), with roles for owners, admins, and users. Browsers and API keys stay inside their workspace, and each browser runs in its own [isolated](isolation.md) virtual machine.
+
+</div>
+<div markdown>
+
+### :lucide-plug: Fits any workflow
+
+Drive browsers through the [API](api.md), [SDKs](sdk.md), and [CLI](cli.md). Compatible with any automation tool, such as [Playwright](https://playwright.dev) and [Puppeteer](https://pptr.dev), and with personal assistants, such as [OpenClaw](https://openclaw.ai) and [Hermes](https://hermes-agent.nousresearch.com).
+
+</div>
+<div markdown>
+
+### :lucide-history: Built to persist
+
+Suspend any browser at will, and resume it later, right where it left off. No more ephemeral, one-off sessions: every browser keeps its sign-ins, open tabs, and state for as long as you need.
+
+</div>
+</div>

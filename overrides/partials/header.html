@@ -1,16 +1,12 @@
 {#-
   Override of Zensical's bundled header partial.
   Groups the header into a left cluster (logo + title) and a right cluster
-  (theme switch + search), with the repository link between them, so it can be
-  centred instead of rendered last (rightmost) as the bundled partial does.
+  (tabs + theme switch + search), with the repository link between them, so it
+  can be centred instead of rendered last (rightmost) as the bundled partial
+  does. The tabs sit in the header, as on a product site, rather than in a bar
+  below it: `navigation.tabs.sticky` keeps the theme from rendering that bar.
 -#}
-{% set class = "md-header" %}
-{% if "navigation.tabs.sticky" in features %}
-  {% set class = class ~ " md-header--shadow md-header--lifted" %}
-{% elif "navigation.tabs" not in features %}
-  {% set class = class ~ " md-header--shadow" %}
-{% endif %}
-<header class="{{ class }}" data-md-component="header">
+<header class="md-header md-header--shadow" data-md-component="header">
   <nav class="md-header__inner md-grid" aria-label="{{ lang.t('header') }}">
     <div class="md-header__left">
       <a href="{{ config.extra.homepage | d(nav.homepage.url, true) | url }}" title="{{ config.site_name | e }}" class="md-header__button md-logo" aria-label="{{ config.site_name }}" data-md-component="logo">
@@ -45,6 +41,9 @@
       {% endif %}
     </div>
     <div class="md-header__right">
+      {% if "navigation.tabs" in features %}
+        {% include "partials/tabs.html" %}
+      {% endif %}
       {% if config.theme.palette %}
         {% if not config.theme.palette is mapping %}
           {% include "partials/palette.html" %}
@@ -68,9 +67,4 @@
       {% endif %}
     </div>
   </nav>
-  {% if "navigation.tabs.sticky" in features %}
-    {% if "navigation.tabs" in features %}
-      {% include "partials/tabs.html" %}
-    {% endif %}
-  {% endif %}
 </header>

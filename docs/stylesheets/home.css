@@ -1,0 +1,71 @@
+/* Landing page: a brief on the left, the diagram on the right */
+.md-typeset .rb-hero {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2.5rem;
+  align-items: center;
+  margin: 0 0 2.5rem;
+}
+
+.md-typeset .rb-hero h1 {
+  margin: 0 0 1rem;
+  font-size: 2.4em;
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--md-default-fg-color);
+}
+
+.md-typeset .rb-hero__text p {
+  font-size: 1.1em;
+}
+
+.md-typeset .rb-hero .md-button {
+  margin: 0.4rem 0.4rem 0 0;
+}
+
+/* No `display` here: the theme hides the image of the other color scheme. */
+.md-typeset .rb-hero__image {
+  text-align: center;
+}
+
+.md-typeset .rb-hero__image img {
+  width: 100%;
+  height: auto;
+}
+
+.md-typeset .rb-features {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2rem;
+  margin-bottom: 2rem;
+}
+
+.md-typeset .rb-features h3 {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  margin-top: 0;
+}
+
+.md-typeset .rb-features h3 .twemoji svg {
+  width: 1.3em;
+  height: 1.3em;
+  color: var(--md-accent-fg-color);
+}
+
+@media screen and (max-width: 59.984375em) {
+  .md-typeset .rb-hero,
+  .md-typeset .rb-features {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .md-typeset .rb-hero__image img {
+    max-width: 36rem;
+  }
+}
+
+/* The landing page has no repository link in the header. A CSS rule, not the
+   template, because instant navigation keeps the header between pages. */
+body:has(.rb-hero) .md-header__source {
+  display: none;
+}
