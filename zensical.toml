@@ -20,6 +20,7 @@ nav = [
   { "Integrations" = [
     { "Agent Browser" = "agent-browser.md" },
     { "Cline" = "cline.md" },
+    { "Hermes" = "hermes.md" },
     { "Pi" = "pi.md" },
   ] },
   { "Self-Hosting" = [
