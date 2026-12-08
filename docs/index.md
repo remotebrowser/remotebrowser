@@ -15,7 +15,7 @@ Give your autonomous assistants their own [sandboxed](isolation.md) web browsers
 
 They can already write code, consult a knowledge base, speak, and more. Now give them a superpower: using thousands of web apps just as a person would, from signing in to clicking, typing, and filling out forms.
 
-**100% open-source**, ready to deploy on your own infrastructure.
+**100% open-source**, ready to self-host on your own infrastructure.
 
 [Learn more](getting-started.md){ .md-button .md-button--primary }
 [Self-host](self-hosting.md){ .md-button }
@@ -34,21 +34,42 @@ They can already write code, consult a knowledge base, speak, and more. Now give
 
 ### :lucide-users: Designed for teams
 
-Give every team its own [workspace](workspaces.md), with roles for owners, admins, and users. Browsers and API keys stay inside their workspace, and each browser runs in its own [isolated](isolation.md) virtual machine.
+Give every team its own [workspace](workspaces.md) with owner, admin, and user roles. Browsers and API keys stay inside, and each browser runs in [isolation](isolation.md).
 
 </div>
 <div markdown>
 
-### :lucide-plug: Fits any workflow
+### :lucide-eye: Trust, but verify
 
-Drive browsers through the [API](api.md), [SDKs](sdk.md), and [CLI](cli.md). Compatible with any automation tool, such as [Playwright](https://playwright.dev) and [Puppeteer](https://pptr.dev), and with personal assistants, such as [OpenClaw](https://openclaw.ai) and [Hermes](https://hermes-agent.nousresearch.com).
+Automation is never perfect. Decide who can do what with [access control](workspaces.md), stream logs and traces through [OpenTelemetry](instrumentation.md), and keep video recordings for audit.
 
 </div>
 <div markdown>
 
 ### :lucide-history: Built to persist
 
-Suspend any browser at will, and resume it later, right where it left off. No more ephemeral, one-off sessions: every browser keeps its sign-ins, open tabs, and state for as long as you need.
+Suspend a browser, then resume it right where it left off. Sign-ins, tabs, and state stay for as long as you need. No more throwaway sessions.
+
+</div>
+<div markdown>
+
+### :lucide-plug: Fits any workflow
+
+[Works with](agent-browser.md) any automation tool and personal assistant, such as Playwright, OpenClaw, and Hermes. Drive browsers from the [API](api.md), [SDKs](sdk.md), or [CLI](cli.md).
+
+</div>
+<div markdown>
+
+### :lucide-shield-check: Critical by design
+
+Your web app automations are business-critical. [Deploy](self-hosting.md) the browser fleet within your security perimeter, to stay compliant and avoid accidental exposure.
+
+</div>
+<div markdown>
+
+### :lucide-heart-handshake: Free and open source
+
+[Up and running](self-hosting.md) in 5 minutes, with no sales call, no month-long POC, and no vendor lock-in. [Audit the code](https://github.com/remotebrowser/remotebrowser) and adapt it to your needs.
 
 </div>
 </div>
