@@ -4,10 +4,8 @@
 }
 
 @media screen and (min-width: 60em) {
-  .md-header__inner {
-    padding-right: 13.3rem;
-  }
-
+  /* The right cluster, with the tabs, is too wide to centre the repository
+     link, so it keeps its natural width and the left cluster takes the rest. */
   .md-header__left {
     display: flex;
     flex: 1 1 0;
@@ -17,27 +15,44 @@
 
   .md-header__right {
     display: flex;
-    flex: 1 1 0;
+    flex: 0 0 auto;
     align-items: center;
-    justify-content: flex-end;
   }
 
-  /* Material sets only a left margin in LTR, which nudges the centred link off
-     centre; make the spacing symmetric. */
   .md-header .md-header__source {
     margin-left: 1.4rem;
     margin-right: 1.4rem;
   }
 }
 
-/* Material hides the repository link below 60em; show it where the sidebar is
-   docked too (see sidebar.css). */
-@media screen and (min-width: 52em) and (max-width: 59.984375em) {
-  .md-header .md-header__source {
+/* Tabs in the header, as on a product site (see partials/header.html) */
+.md-header .md-tabs {
+  display: none;
+  width: auto;
+  overflow: visible;
+  color: inherit;
+  background: none;
+  box-shadow: none;
+}
+
+.md-header .md-tabs__list {
+  display: flex;
+  margin: 0 0.4rem 0 0;
+  white-space: nowrap;
+}
+
+.md-header .md-tabs__item {
+  height: auto;
+  padding: 0 0.6rem;
+}
+
+.md-header .md-tabs__link {
+  margin-top: 0;
+  font-size: 0.75rem;
+}
+
+@media screen and (min-width: 52em) {
+  .md-header .md-tabs {
     display: block;
-    width: 11.5rem;
-    max-width: 11.5rem;
-    margin-left: 1rem;
-    margin-right: 1rem;
   }
 }

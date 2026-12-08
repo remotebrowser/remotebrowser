@@ -1,6 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 44 404 606" font-family="Figtree, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="18">
-<rect x="27" y="414" width="338" height="190" rx="12" fill="#ffffff" fill-opacity=".05" stroke="#ffffff" stroke-opacity=".18" stroke-width="1.5"/>
-<g transform="translate(2.25,309) scale(1.25)">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 10 740 330" font-family="Figtree, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="18">
+<defs><filter id="pulse-glow" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
+<!-- Restarts the whole sequence, so it loops forever. -->
+<rect width="0" height="0"><animate id="cycle" attributeName="x" from="0" to="0" begin="0s;cycle.end" dur="9s"/></rect>
+<g transform="translate(-50.8,-295)"><rect x="60.8" y="392" width="270.4" height="152" rx="12" fill="#ffffff" fill-opacity=".05" stroke="#ffffff" stroke-opacity=".18" stroke-width="1.5"/>
+<g transform="translate(41,308)">
 <rect x="40" y="104" width="92" height="112" rx="8" fill="#161b22" stroke="#ffffff" stroke-opacity=".18" stroke-width="1.5"/>
 <text x="86" y="196" font-size="12" text-anchor="middle" fill="#e6edf3">LLM</text>
 <rect x="178" y="104" width="92" height="112" rx="8" fill="#161b22" stroke="#ffffff" stroke-opacity=".18" stroke-width="1.5"/>
@@ -10,22 +13,25 @@
 <line x1="138" y1="160" x2="165.6" y2="160.0" stroke="#8b949e" stroke-width="2"/><path d="M 0 0 l -8.0 -4.4 v 8.8 z" transform="translate(172,160) rotate(0.0)" fill="#8b949e"/>
 <line x1="172" y1="160" x2="144.4" y2="160.0" stroke="#8b949e" stroke-width="2"/><path d="M 0 0 l -8.0 -4.4 v 8.8 z" transform="translate(138,160) rotate(180.0)" fill="#8b949e"/>
 </g>
-<rect x="16" y="84" width="32" height="32" rx="6" fill="#ffffff" fill-opacity=".04" stroke="#ffffff" stroke-opacity=".18" stroke-width="1.5"/><g transform="translate(24,92) scale(0.67)" fill="none" stroke="#8b949e" stroke-width="2.20" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></g><text font-size="12" x="56" y="104" fill="#e6edf3">Web Search</text>
+</g><g transform="translate(344,-64)"><rect x="16" y="84" width="32" height="32" rx="6" fill="#ffffff" fill-opacity=".04" stroke="#ffffff" stroke-opacity=".18" stroke-width="1.5"/><g transform="translate(24,92) scale(0.67)" fill="none" stroke="#8b949e" stroke-width="2.20" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></g><text font-size="12" x="56" y="104" fill="#e6edf3">Web Search</text>
 <rect x="16" y="125" width="32" height="32" rx="6" fill="#ffffff" fill-opacity=".04" stroke="#ffffff" stroke-opacity=".18" stroke-width="1.5"/><g transform="translate(24,133) scale(0.67)" fill="none" stroke="#8b949e" stroke-width="2.20" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></g><text font-size="12" x="56" y="145" fill="#e6edf3">Knowledge Base</text>
 <rect x="16" y="166" width="32" height="32" rx="6" fill="#ffffff" fill-opacity=".04" stroke="#ffffff" stroke-opacity=".18" stroke-width="1.5"/><g transform="translate(24,174) scale(0.67)" fill="none" stroke="#8b949e" stroke-width="2.20" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="m7 11 2-2-2-2M11 13h4"/></g><text font-size="12" x="56" y="186" fill="#e6edf3">Coding Environment</text>
-<rect x="16" y="207" width="32" height="32" rx="6" fill="#ffffff" fill-opacity=".04" stroke="#ffffff" stroke-opacity=".18" stroke-width="1.5"/><g transform="translate(24,215) scale(0.67)" fill="none" stroke="#8b949e" stroke-width="2.20" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/></g><text font-size="12" x="56" y="227" fill="#e6edf3">Speech</text>
-<rect x="16" y="248" width="32" height="32" rx="6" fill="#ffffff" fill-opacity=".04" stroke="#ffffff" stroke-opacity=".18" stroke-width="1.5"/><g transform="translate(24,256) scale(0.67)" fill="none" stroke="#8b949e" stroke-width="2.20" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></g><text font-size="12" x="56" y="268" fill="#e6edf3">Computer Use</text>
-<rect x="16" y="289" width="32" height="32" rx="6" fill="#ffffff" fill-opacity=".04" stroke="#ffffff" stroke-opacity=".18" stroke-width="1.5"/><g transform="translate(24,297) scale(0.67)" fill="none" stroke="#8b949e" stroke-width="2.20" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="1"/><path d="m9 20 3-6 3 6M6 8l6 2 6-2M12 10v4"/></g><text font-size="12" x="56" y="309" fill="#e6edf3">Physical Body</text>
+<rect x="16" y="207" width="32" height="32" rx="6" fill="#ffffff" fill-opacity=".04" stroke="#ffffff" stroke-opacity=".18" stroke-width="1.5"/><g transform="translate(24,215) scale(0.67)" fill="none" stroke="#8b949e" stroke-width="2.20" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/></g><text font-size="12" x="56" y="227" fill="#e6edf3">Speech</text></g>
 
-<path d="M 176 404 Q 116 378 94.8 355.3" fill="none" stroke="#6e7681" stroke-width="2.5" stroke-linecap="round"/><path d="M 0 0 l -10 -5.5 v 11.0 z" transform="translate(88,348) rotate(-133.0)" fill="#6e7681"/>
-<path d="M 216 404 Q 276 378 295.8 356.8" fill="none" stroke="#58a6ff" stroke-width="3" stroke-linecap="round"/><path d="M 0 0 l -12 -6.6 v 13.2 z" transform="translate(304,348) rotate(-47.0)" fill="#58a6ff"/>
-<g transform="translate(-80,48)">
+
+
+<path d="M 288 150 H 318 V 98 H 342" stroke-linejoin="round" fill="none" stroke="#6e7681" stroke-width="2.5" stroke-linecap="round"/><path d="M 0 0 l -10 -5.5 v 11.0 z" transform="translate(352,98)" fill="#6e7681"/>
+<path d="M 288 196 H 318 V 264 H 360" stroke-linejoin="round" fill="none" stroke="#58a6ff" stroke-width="3" stroke-linecap="round"/><path d="M 0 0 l -12 -6.6 v 13.2 z" transform="translate(372,264)" fill="#58a6ff"/>
+<circle r="5" fill="#58a6ff" filter="url(#pulse-glow)" opacity="0"><set attributeName="opacity" to="1" begin="cycle.begin+0s" dur="1.4s"/><animateMotion path="M 288 196 H 318 V 264 H 554" begin="cycle.begin+0s" dur="1.4s"/></circle>
+<circle r="5" fill="#58a6ff" filter="url(#pulse-glow)" opacity="0"><set attributeName="opacity" to="1" begin="cycle.begin+3s" dur="1.4s"/><animateMotion path="M 288 196 H 318 V 264 H 554" begin="cycle.begin+3s" dur="1.4s"/></circle>
+<circle r="5" fill="#58a6ff" filter="url(#pulse-glow)" opacity="0"><set attributeName="opacity" to="1" begin="cycle.begin+6s" dur="1.4s"/><animateMotion path="M 288 196 H 318 V 264 H 554" begin="cycle.begin+6s" dur="1.4s"/></circle>
+<g transform="translate(24,40)">
 <rect x="356" y="196" width="56" height="56" rx="10" fill="#58a6ff" fill-opacity=".2" stroke="#58a6ff" stroke-width="2"/>
 <g transform="translate(369.0,209.0) scale(1.25)" fill="none" stroke="#58a6ff" stroke-width="2.00" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20M2 12h20"/></g>
 <text font-size="15" x="384" y="282" text-anchor="middle" font-weight="bold" fill="#58a6ff">Remote Browser</text>
 </g>
-<path d="M 304 216 V 236" stroke="#58a6ff" stroke-width="2" stroke-dasharray="4 4"/>
-<rect x="220" y="84" width="36" height="36" rx="7" fill="#58a6ff" fill-opacity=".06" stroke="#58a6ff" stroke-width="1.5"/><g transform="translate(229,93) scale(0.75)" fill="none" stroke="#58a6ff" stroke-width="2.00" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18M18 17V9M13 17V5M8 17v-3"/></g>
+<path d="M 444 264 H 548" stroke="#58a6ff" stroke-width="2" stroke-dasharray="4 4"/>
+<g transform="translate(340,118)"><rect x="220" y="84" width="36" height="36" rx="7" fill="#58a6ff" fill-opacity=".06" stroke="#58a6ff" stroke-width="1.5"/><g transform="translate(229,93) scale(0.75)" fill="none" stroke="#58a6ff" stroke-width="2.00" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18M18 17V9M13 17V5M8 17v-3"/></g>
 <rect x="264" y="84" width="36" height="36" rx="7" fill="#58a6ff" fill-opacity=".06" stroke="#58a6ff" stroke-width="1.5"/><g transform="translate(273,93) scale(0.75)" fill="none" stroke="#58a6ff" stroke-width="2.00" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></g>
 <rect x="308" y="84" width="36" height="36" rx="7" fill="#58a6ff" fill-opacity=".06" stroke="#58a6ff" stroke-width="1.5"/><g transform="translate(317,93) scale(0.75)" fill="none" stroke="#58a6ff" stroke-width="2.00" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></g>
 <rect x="352" y="84" width="36" height="36" rx="7" fill="#58a6ff" fill-opacity=".06" stroke="#58a6ff" stroke-width="1.5"/><g transform="translate(361,93) scale(0.75)" fill="none" stroke="#58a6ff" stroke-width="2.00" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></g>
@@ -40,6 +46,9 @@
 
 <g transform="translate(-260,-222)">
 <text x="564.0" y="292" text-anchor="middle" font-size="14" fill="#58a6ff">web apps</text>
-</g>
-<text x="196" y="632" text-anchor="middle" font-size="16" fill="#8b949e">Autonomous, intelligent assistant</text>
+</g></g>
+<rect x="648" y="202" width="36" height="36" rx="7" fill="#58a6ff" fill-opacity=".15" stroke="#58a6ff" stroke-width="3" filter="url(#pulse-glow)" opacity="0"><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.1;.4;1" begin="cycle.begin+1.4s" dur="1s"/></rect>
+<rect x="604" y="290" width="36" height="36" rx="7" fill="#58a6ff" fill-opacity=".15" stroke="#58a6ff" stroke-width="3" filter="url(#pulse-glow)" opacity="0"><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.1;.4;1" begin="cycle.begin+4.4s" dur="1s"/></rect>
+<rect x="692" y="202" width="36" height="36" rx="7" fill="#58a6ff" fill-opacity=".15" stroke="#58a6ff" stroke-width="3" filter="url(#pulse-glow)" opacity="0"><animate attributeName="opacity" values="0;1;1;0" keyTimes="0;.1;.4;1" begin="cycle.begin+7.4s" dur="1s"/></rect>
+<text x="145" y="278" text-anchor="middle" font-size="16" fill="#8b949e">Autonomous, intelligent assistant</text>
 </svg>
