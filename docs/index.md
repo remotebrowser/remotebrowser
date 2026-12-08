@@ -13,7 +13,7 @@ hide:
 
 Give your autonomous assistants their own [sandboxed](isolation.md) web browsers.
 
-They can already search the web, consult a knowledge base, and write code. Now give them a superpower: using thousands of web apps just as a person would, from signing in to clicking, typing, and filling out forms.
+They can already write code, consult a knowledge base, speak, and more. Now give them a superpower: using thousands of web apps just as a person would, from signing in to clicking, typing, and filling out forms.
 
 **100% open-source**, ready to deploy on your own infrastructure.
 

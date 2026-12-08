@@ -8,7 +8,7 @@
 }
 
 .md-typeset .rb-hero h1 {
-  margin: 0 0 1rem;
+  margin: 0 0 0.5rem;
   font-size: 2.4em;
   font-weight: 700;
   line-height: 1.15;
@@ -17,6 +17,11 @@
 
 .md-typeset .rb-hero__text p {
   font-size: 1.1em;
+}
+
+/* On phones the diagram follows the title, and flex items do not collapse margins */
+.md-typeset .rb-hero__image > :first-child {
+  margin-top: 0;
 }
 
 .md-typeset .rb-hero .md-button {
@@ -54,9 +59,34 @@
 }
 
 @media screen and (max-width: 59.984375em) {
-  .md-typeset .rb-hero,
   .md-typeset .rb-features {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Put the diagram right after the title, so it stays above the fold on phones */
+  .md-typeset .rb-hero {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    align-items: stretch;
+  }
+
+  .md-typeset .rb-hero__text {
+    display: contents;
+  }
+
+  /* Flex items do not collapse margins, so keep only the bottom ones */
+  .md-typeset .rb-hero__text > * {
+    order: 2;
+    margin-top: 0;
+  }
+
+  .md-typeset .rb-hero__text > h1 {
+    order: 0;
+  }
+
+  .md-typeset .rb-hero__image {
+    order: 1;
   }
 
   .md-typeset .rb-hero__image img {
