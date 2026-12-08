@@ -31,7 +31,7 @@ ID=$(remotebrowser create --wait)
 
 `remotebrowser connect $ID` prints a short-lived CDP URL. Anyone who has it can drive the browser, so do not print it or save it: pass it straight to the script. It works for one connection by default, so run `connect` again for each run of the script.
 
-Drive the browser with a Playwright script.
+Drive the browser with a Playwright script. It needs only Node.js or Python.
 
 ### With Node.js
 
@@ -65,7 +65,7 @@ node task.mjs "$(remotebrowser connect $ID)"
 
 ### With agent-browser, only if there is no Node.js or Python
 
-If the `agent-browser` command is installed, use it. Its `connect` takes two connections, so ask for two:
+If agent-browser is already installed, use it. Its `connect` takes two connections, so ask for two:
 
 ```bash
 agent-browser connect "$(remotebrowser connect $ID --uses 2)"
