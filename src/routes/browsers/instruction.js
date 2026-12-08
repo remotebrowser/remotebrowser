@@ -20,11 +20,11 @@ me if a step fails.
 
 - Use the existing browser with the ID \`${browserId}\`. Do not create
   a new one.
-- Get its CDP WebSocket URL with \`remotebrowser connect ${browserId}\`.
-- The CDP endpoint needs the header
-  \`Authorization: Bearer <token>\`. Get the token from
-  \`remotebrowser token\`, but never print it or write it to a file.
-  Pass it to the script through an environment variable.
+- Get a short-lived CDP URL with \`remotebrowser connect ${browserId}\`.
+  Anyone who has this URL can drive the browser, so never print it or
+  write it to a file. Pass it to the script through an environment
+  variable. It works for one connection, so run \`connect\` again for
+  each run of the script.
 
 ## 3. Take a screenshot with Playwright
 
@@ -32,8 +32,7 @@ me if a step fails.
 - Install \`playwright\` package in the current directory.
   You don't need a local browser download.
 - Write and run a script that connects with \`connectOverCDP\`.
-  It should read the URL and the token from environment variables
-  and send the Authorization header.
+  It should read the URL from the environment variable.
 - The script should reuse the existing context and page if there is
   one, open https://www.google.com, print the page title, and save a
   screenshot as \`google.png\`.
@@ -42,7 +41,7 @@ me if a step fails.
 ## 4. Report
 
 - Do not delete the browser. I'm still using it.
-- Report the CDP URL, the script and screenshot paths, and whether
-  each step succeeded.`;
+- Report the script and screenshot paths, and whether each step
+  succeeded.`;
 
 export { codingInstruction };
