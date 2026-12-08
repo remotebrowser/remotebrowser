@@ -23,3 +23,12 @@ test('codingInstruction holds no CDP URL', () => {
   assert.doesNotMatch(text, /\/cdp\//);
   assert.doesNotMatch(text, /wss?:/);
 });
+
+test('codingInstruction passes the short-lived CDP URL to the script and never shows it', () => {
+  const text = codingInstruction('https://example.com', 'Qabc12345');
+  assert.doesNotMatch(text, /remotebrowser token/);
+  assert.doesNotMatch(text, /Authorization: Bearer/);
+  assert.match(text, /short-lived/);
+  assert.match(text, /never print it/);
+  assert.doesNotMatch(text, /Report the CDP URL/);
+});
