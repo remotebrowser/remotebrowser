@@ -5,7 +5,7 @@ description: Open, read and use web pages in a Remote Browser, a real Chrome tha
 
 # Remote Browser
 
-Use the `remotebrowser` CLI to launch and manage browsers, and agent-browser or Playwright to drive them. Only stop to ask the user if a step fails.
+Use the `remotebrowser` CLI to launch and manage browsers, and Playwright to drive them. Only stop to ask the user if a step fails.
 
 ## 1. Set up and log in
 
@@ -29,28 +29,13 @@ ID=$(remotebrowser create --wait)
 
 ## 3. Drive it
 
-`remotebrowser connect $ID` prints a short-lived CDP URL. Anyone who has it can drive the browser, so do not print it or save it: pass it straight to the tool. It works for one connection by default, so run `connect` again for each new connection.
+`remotebrowser connect $ID` prints a short-lived CDP URL. Anyone who has it can drive the browser, so do not print it or save it: pass it straight to the script. It works for one connection by default, so run `connect` again for each run of the script.
 
-### With agent-browser, if it is installed
+Drive the browser with a Playwright script.
 
-If the `agent-browser` command is installed, use it. Its `connect` takes two connections, so ask for two. Later commands use the same browser:
+### With Node.js
 
-```bash
-agent-browser connect "$(remotebrowser connect $ID --uses 2)"
-agent-browser open https://example.com
-agent-browser snapshot -i
-agent-browser get title
-```
-
-After `connect`, agent-browser prints `launched browser` and may warn that Chrome is out of date. Both are about the remote browser, not a local one: go on with it, and do not launch another browser or run `agent-browser install`.
-
-Run `agent-browser --help` for more commands.
-
-### Otherwise, with Playwright
-
-Do not install agent-browser. Write a Playwright script instead.
-
-Use Node.js if it is available. Install `playwright-core` in the current directory if it is not there yet. It needs no local browser download, as the browser is remote:
+Install `playwright-core` in the current directory if it is not there yet. It needs no local browser download, as the browser is remote:
 
 ```bash
 npm install playwright-core
@@ -72,9 +57,23 @@ await browser.close();
 node task.mjs "$(remotebrowser connect $ID)"
 ```
 
-Without Node.js, use Python: `pip install playwright` (do not run `playwright install`), and the same steps with `p.chromium.connect_over_cdp(url)` from `playwright.sync_api`.
+### With Python, if there is no Node.js
+
+`pip install playwright` (do not run `playwright install`), and the same steps with `p.chromium.connect_over_cdp(url)` from `playwright.sync_api`. If it fails with `libatomic.so.1`, install the `libatomic1` package.
 
 `browser.close()` only disconnects the script. The remote browser keeps running.
+
+### With agent-browser, only if there is no Node.js or Python
+
+If the `agent-browser` command is installed, use it. Its `connect` takes two connections, so ask for two:
+
+```bash
+agent-browser connect "$(remotebrowser connect $ID --uses 2)"
+agent-browser open https://example.com
+agent-browser get title
+```
+
+After `connect`, agent-browser prints `launched browser`. That is the remote browser, not a local one: do not launch another. Run `agent-browser close` when you are done.
 
 ## 4. Ask the user when you must
 
@@ -97,4 +96,4 @@ A browser keeps running until it is suspended or terminated. When you are done, 
   remotebrowser delete $ID
   ```
 
-With agent-browser, run `agent-browser close` first to detach. Then tell the user what you did, and the browser ID.
+Then tell the user what you did, and the browser ID.
