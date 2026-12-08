@@ -18,6 +18,7 @@ nav = [
     { "Workspaces" = "workspaces.md" },
   ] },
   { "Integrations" = [
+    { "Agent Browser" = "agent-browser.md" },
     { "Cline" = "cline.md" },
     { "Pi" = "pi.md" },
   ] },
