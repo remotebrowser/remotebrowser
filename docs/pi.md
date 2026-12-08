@@ -1,6 +1,6 @@
 # Pi
 
-[Pi](https://pi.dev) can use Remote Browser through a skill. The skill tells Pi to launch a browser with the [CLI](cli.md), drive it, and terminate or suspend it when the task is done.
+[Pi](https://pi.dev) can use Remote Browser through a skill. The skill tells Pi to launch a browser with the [CLI](cli.md), drive it with [Playwright](https://playwright.dev) from Node.js or Python, and terminate or suspend it when the task is done.
 
 ![Pi with Remote Browser](pi.svg){: style="max-width: 100%; height: auto" }
 
@@ -16,12 +16,6 @@ Log in to your server. This prints a URL and a code. Open the URL, check that it
 
 ```bash
 remotebrowser login <URL>
-```
-
-Install [agent-browser](https://github.com/vercel-labs/agent-browser). The skill uses it to drive the page:
-
-```bash
-npm install -g agent-browser
 ```
 
 Add the skill:
