@@ -18,6 +18,7 @@ nav = [
     { "Workspaces" = "workspaces.md" },
   ] },
   { "Integrations" = [
+    { "Cline" = "cline.md" },
     { "Pi" = "pi.md" },
   ] },
   { "Self-Hosting" = [
