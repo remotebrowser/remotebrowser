@@ -3,20 +3,15 @@ import { consola } from 'consola/basic';
 import { withCdpSession } from '../cdp.js';
 
 // One worker per browser, and the worker is the only thing that talks to that
-// browser's CDP endpoint. It never touches the database: navigations and status
-// cross back to the master over postMessage, so the app keeps one pg pool.
+// browser's CDP endpoint. It never touches the database: status crosses back
+// to the master over postMessage, so the app keeps one pg pool. What the tabs
+// do comes from cdp.log instead (src/vm/cdp.js), which sees every event.
 
 // How long a worker gets to exit on its own before it is terminated.
 const STOP_TIMEOUT = 2000;
 
-/** Master side: one Worker per browser, reporting page navigations and status. @returns {{internalBrowserId: string, stop: () => Promise<void>}} */
-const createBrowserMonitor = ({
-  internalBrowserId,
-  cdpUrl,
-  onNavigation = () => {},
-  onStatus = () => {},
-  onExit = () => {}
-}) => {
+/** Master side: one Worker per browser, reporting the status of its CDP connection. @returns {{internalBrowserId: string, stop: () => Promise<void>}} */
+const createBrowserMonitor = ({ internalBrowserId, cdpUrl, onStatus = () => {}, onExit = () => {} }) => {
   const worker = new Worker(new URL(import.meta.url), {
     workerData: { cdpUrl }
   });
@@ -25,9 +20,7 @@ const createBrowserMonitor = ({
     if (!message || typeof message.type !== 'string') {
       return;
     }
-    if (message.type === 'navigation') {
-      onNavigation({ pageId: message.pageId, url: message.url });
-    } else if (message.type === 'status') {
+    if (message.type === 'status') {
       onStatus({ state: message.state, error: message.error });
     }
   });
@@ -67,10 +60,6 @@ const createBrowserMonitor = ({
   return { internalBrowserId, stop };
 };
 
-// A page can rewrite its URL in a very fast loop (history.pushState); each page
-// reports at most one navigation per interval, carrying the latest URL.
-const NAVIGATION_INTERVAL = 500;
-
 const runBrowserMonitor = async ({ cdpUrl }) => {
   let session;
   try {
@@ -83,72 +72,13 @@ const runBrowserMonitor = async ({ cdpUrl }) => {
   // An unhandled 'error' event is fatal to the worker; the 'close' after it reports.
   socket.on('error', () => {});
 
-  // Repeated URLs (a title change) are dropped here, not reported twice.
-  const pages = new Map();
   let stopped = false;
-
-  const flush = (targetId, page) => {
-    page.timer = null;
-    if (page.latest === page.sent) {
-      return;
-    }
-    page.sent = page.latest;
-    page.at = Date.now();
-    parentPort.postMessage({ type: 'navigation', pageId: targetId, url: page.sent });
-  };
-
-  const track = (targetInfo) => {
-    if (targetInfo?.type !== 'page') {
-      return;
-    }
-    const { targetId, url } = targetInfo;
-    // A fresh tab starts at about:blank; that is not a page anyone navigated to.
-    if (typeof url !== 'string' || url === '' || url === 'about:blank') {
-      return;
-    }
-    let page = pages.get(targetId);
-    if (!page) {
-      page = { sent: null, latest: null, at: 0, timer: null };
-      pages.set(targetId, page);
-    }
-    page.latest = url;
-    if (page.timer || url === page.sent) {
-      return;
-    }
-    const wait = page.at + NAVIGATION_INTERVAL - Date.now();
-    if (wait <= 0) {
-      flush(targetId, page);
-    } else {
-      page.timer = setTimeout(flush, wait, targetId, page);
-    }
-  };
-
-  // The browser pushes target changes, so there is nothing to poll and no per-page session.
-  socket.on('message', (raw) => {
-    let message;
-    try {
-      message = JSON.parse(raw.toString());
-    } catch {
-      return;
-    }
-    if (message.method === 'Target.targetCreated' || message.method === 'Target.targetInfoChanged') {
-      track(message.params?.targetInfo);
-    } else if (message.method === 'Target.targetDestroyed') {
-      const page = pages.get(message.params?.targetId);
-      clearTimeout(page?.timer);
-      pages.delete(message.params?.targetId);
-    }
-  });
 
   parentPort.on('message', (message) => {
     if (message?.type !== 'stop') {
       return;
     }
     stopped = true;
-    // Pending reports would keep the thread alive past the stop.
-    for (const page of pages.values()) {
-      clearTimeout(page.timer);
-    }
     socket.terminate();
     parentPort.close();
   });
@@ -162,11 +92,12 @@ const runBrowserMonitor = async ({ cdpUrl }) => {
     parentPort.close();
   });
 
+  // An open socket alone does not prove the browser answers.
   try {
-    await send('Target.setDiscoverTargets', { discover: true });
+    await send('Browser.getVersion');
   } catch {
     socket.terminate();
-    parentPort.postMessage({ type: 'status', state: 'error', error: 'DISCOVER_FAILED' });
+    parentPort.postMessage({ type: 'status', state: 'error', error: 'NO_ANSWER' });
     parentPort.close();
     return;
   }

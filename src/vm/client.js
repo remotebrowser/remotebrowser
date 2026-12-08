@@ -6,7 +6,7 @@ import { consola } from 'consola/basic';
 import sharp from 'sharp';
 import { vmConfig } from './config.js';
 import { generateShortId } from '../id.js';
-import { fetchWebSocketDebuggerUrl, rewriteWsUrl } from './cdp.js';
+import { createCdpLogForwarder, fetchWebSocketDebuggerUrl, rewriteWsUrl } from './cdp.js';
 import * as host from './host.js';
 import { continueIncoming, setGuestClock } from './incoming.js';
 import { osLayout, vmLayout } from './layout.js';
@@ -85,6 +85,7 @@ const createVmClient = ({
 } = {}) => {
   const { binary } = ARCHES[arch];
   const { machines: machinesDir } = vmLayout(dataDir);
+  const cdpLog = createCdpLogForwarder({ machinesDir });
   const snapshotDirOf = (os) => osLayout(dataDir, os).snapshot;
   const vmDir = (browserId) => path.join(machinesDir, browserId);
   let accelPromise = accel ? Promise.resolve(accel) : null;
@@ -463,6 +464,8 @@ const createVmClient = ({
       kill(pid, 'SIGTERM');
       await waitForExit(pid, dir);
     }
+    // Send the last events before the dir is removed.
+    await cdpLog.forward(browserId);
     await rm(dir, { recursive: true, force: true });
   };
 
@@ -748,7 +751,9 @@ const createVmClient = ({
     useKeyboard,
     useMouse,
     readMouse,
-    resolveCdpUrl
+    resolveCdpUrl,
+    startCdpLog: cdpLog.start,
+    stopCdpLog: cdpLog.stop
   };
 };
 

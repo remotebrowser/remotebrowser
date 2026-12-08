@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { buildQemuArgs, detectAccel, hostArch, imageFiles, machineVersion } from './qemu.js';
+import { MACHINE_VERSION, buildQemuArgs, detectAccel, hostArch, imageFiles, machineVersion } from './qemu.js';
 
 const valueAfter = (args, flag) => args[args.indexOf(flag) + 1];
 
@@ -176,12 +176,36 @@ test('buildQemuArgs gives QEMU a control socket and a guest agent channel in the
     memory: '2G',
     cpus: 2,
     cdpHostPort: 1,
-    vncHostPort: 5902
+    vncHostPort: 5902,
+    version: MACHINE_VERSION
   });
   assert.equal(valueAfter(args, '-qmp'), 'unix:/s/qmp.sock,server=on,wait=off');
   assert.equal(valueAfter(args, '-chardev'), 'socket,id=qga,path=/s/qga.sock,server=on,wait=off');
   assert.ok(args.includes('virtserialport,chardev=qga,name=org.qemu.guest_agent.0'));
+  assert.ok(args.includes('file,id=cdp,path=/s/cdp.log,append=on'));
+  assert.ok(args.includes('virtserialport,chardev=cdp,name=org.remotebrowser.cdp.0'));
   assert.ok(!args.includes('-incoming'));
+});
+
+test('buildQemuArgs keeps the devices of the version a VM started with, so an older suspended VM resumes', () => {
+  const machine = {
+    name: 'n',
+    arch: 'x86_64',
+    accel: 'kvm',
+    image: '/i/c.qcow2',
+    overlay: '/s/o.qcow2',
+    dir: '/s',
+    memory: '2G',
+    cpus: 2,
+    cdpHostPort: 1,
+    vncHostPort: 5902,
+    incoming: '/s/suspended.state'
+  };
+  const cdpPort = 'virtserialport,chardev=cdp,name=org.remotebrowser.cdp.0';
+  assert.ok(buildQemuArgs({ ...machine, version: 7 }).includes(cdpPort));
+  assert.ok(!buildQemuArgs({ ...machine, version: 6 }).includes(cdpPort));
+  // A VM from before machine.json had a version.
+  assert.ok(!buildQemuArgs(machine).includes(cdpPort));
 });
 
 test('buildQemuArgs loads the saved state when resuming', () => {

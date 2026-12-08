@@ -9,9 +9,10 @@ const VNC_PORT = 5900;
 
 // A saved state loads only into the same devices. Bump this whenever
 // buildQemuArgs changes them, or snapshots change how they are kept, so older
-// snapshots are saved again. Version 5 adds a virtual GPU, which QEMU's VNC
-// server shows, in place of Xvnc.
-const MACHINE_VERSION = 6;
+// snapshots are saved again. Each VM records the version it started with,
+// and a new device must depend on it, so a VM suspended before the change
+// still resumes. Version 7 adds the serial port for cdp.log.
+const MACHINE_VERSION = 7;
 
 // VMs from before they recorded their version have none.
 const machineVersion = (machine) => machine?.version ?? 6;
@@ -122,6 +123,7 @@ const buildQemuArgs = ({
   cdpHostPort,
   vncHostPort,
   incoming,
+  version,
   consoleOnStdio = false,
   // QEMU has seccomp only on Linux.
   seccomp = process.platform === 'linux',
@@ -156,6 +158,15 @@ const buildQemuArgs = ({
     `socket,id=qga,path=${path.join(dir, 'qga.sock')},server=on,wait=off`,
     '-device',
     'virtserialport,chardev=qga,name=org.qemu.guest_agent.0',
+    // cdp-trace output. Append, to keep what the VM wrote before a suspend.
+    ...(machineVersion({ version }) >= 7
+      ? [
+          '-chardev',
+          `file,id=cdp,path=${path.join(dir, 'cdp.log')},append=on`,
+          '-device',
+          'virtserialport,chardev=cdp,name=org.remotebrowser.cdp.0'
+        ]
+      : []),
     // QEMU's control socket, used to suspend the VM. The dir is private to
     // the app's user, which keeps everyone else off both sockets.
     '-qmp',

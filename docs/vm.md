@@ -43,6 +43,7 @@ The services are all in `vm/linux/files`:
 | `chromium-start`   | A timer that starts `chromium` when the host sets the clock, after a VM starts from the snapshot                                                                     |
 | `guest-ready`      | Writes `remotebrowser: guest ready` to the console once the others are up, so the host can save the snapshot                                                         |
 | `cdp-proxy`        | Exposes CDP on port `9222` of the guest address, which is where QEMU forwards the host port                                                                          |
+| `cdp-trace`        | Writes what the browser's tabs do, e.g. each navigation and its HTTP status, to a serial port that the host saves as `cdp.log`. See [below](#trace)                  |
 
 ### Browser
 
@@ -59,6 +60,36 @@ When a browser's VM is suspended, the app saves the VM's memory and devices to `
 | Raw state  | 889 MB | 1006 MB   |
 | Compressed | 222 MB | 242 MB    |
 | Ratio      | 4.0:1  | 4.2:1     |
+
+### Trace
+
+`cdp-trace` follows the browser over CDP and writes a line for what its tabs do to its own serial port, `/dev/virtio-ports/org.remotebrowser.cdp.0`. QEMU appends it to `machines/<id>/cdp.log` in the data directory, so the host can see these events with no CDP connection of its own:
+
+```
+{"event":"tab-opened","time":"2026-11-06T00:02:38.217Z","tab":"64D1999AF12C1329DB7520204823CBD9","url":"http://example.com/"}
+{"event":"redirect","time":"2026-11-06T00:02:38.227Z","tab":"64D1999AF12C1329DB7520204823CBD9","status":307,"from":"http://example.com/","to":"https://example.com/"}
+{"event":"navigation","time":"2026-11-06T00:02:38.327Z","tab":"64D1999AF12C1329DB7520204823CBD9","status":200,"url":"https://example.com/"}
+{"event":"url-changed","time":"2026-11-06T00:02:41.241Z","tab":"64D1999AF12C1329DB7520204823CBD9","url":"https://example.com/spa/page"}
+{"event":"tab-crashed","time":"2026-11-06T00:02:48.303Z","tab":"64D1999AF12C1329DB7520204823CBD9","status":"crashed","code":132}
+{"event":"navigation-failed","time":"2026-11-05T19:17:28.137Z","tab":"1EE445F1C72D982DC09E29CB46A1CFB3","frame":"main","error":"net::ERR_TUNNEL_CONNECTION_FAILED","url":"https://nonexistent.invalid/"}
+{"event":"tab-closed","time":"2026-11-05T19:17:33.057Z","tab":"1EE445F1C72D982DC09E29CB46A1CFB3"}
+```
+
+Each line is one event as a JSON object, in [JSON Lines](https://jsonlines.org), which tools such as jq, Grafana Loki, and lnav read as is: `event`, `time` in UTC, then more keys. `tab` is the CDP target id of the tab. The events:
+
+- `tab-opened` and `tab-closed`: a tab, or a popup, opens or closes.
+- `navigation`: the response to the main frame of a tab, with its HTTP status.
+- `redirect`: a redirect of the main frame, before its `navigation`.
+- `navigation-failed`: a document of a tab, or of one of its frames, that got no response, e.g. after a DNS, proxy, or TLS error.
+- `url-changed`: the URL changes with no new document, e.g. with `history.pushState` or a link to a `#` fragment, as in single-page apps.
+- `tab-crashed`: the tab's renderer is gone, e.g. out of memory. The tab stays open, with nothing in it.
+- `connected` and `disconnected`: the trace starts or stops following the browser, e.g. when it restarts.
+
+The strings keep the escapes of the JSON that the browser sends. A string longer than 1024 bytes is cut, never inside an escape or a character, and the line lists it, e.g. `"truncated":["url"]`, or `"truncated":["from","to"]`. `parseCdpLog` in `src/vm/cdp.js` reads the file into objects such as `{event: 'navigation', time, tab, status: 200, url}`. It skips a last line with no newline, which the guest may still be writing. The app sends the events to its own log too, see [Instrumentation](instrumentation.md#browser-activities).
+
+The program is in C, as the guest has no runtime for a script. Each Dockerfile builds it from `vm/linux/src/cdp-trace.c`. `chromium` starts it, and it connects again when the browser restarts.
+
+A browser started before the app had this serial port has no `cdp.log`. A saved state loads only into the same devices, so each VM keeps the devices that it started with, which its `machine.json` records as `version`, and a VM suspended before an app update still resumes.
 
 ### Isolation
 

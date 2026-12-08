@@ -4,6 +4,14 @@
 # The browser reaches the internet only through tinyproxy.
 # vm/build-debian-13.sh turns this into a disk image; it never runs as a
 # container. The services are in vm/linux/files, for any Linux image.
+
+# cdp-trace (vm/linux/src/cdp-trace.c), built on the same system, so the
+# image itself needs no compiler.
+FROM debian:trixie AS cdp-trace
+RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev
+COPY linux/src/cdp-trace.c /src/
+RUN cc -O2 -Wall -Wextra -o /src/cdp-trace /src/cdp-trace.c
+
 FROM debian:trixie
 
 ENV DEBIAN_FRONTEND=noninteractive
@@ -52,6 +60,7 @@ RUN install -d /etc/apt/keyrings \
 RUN useradd --create-home --shell /usr/sbin/nologin browser
 
 COPY linux/files/ /
+COPY --from=cdp-trace /src/cdp-trace /usr/local/bin/cdp-trace
 
 # Chromium is not enabled: chromium-start.timer starts it, once a VM starts
 # from the snapshot.

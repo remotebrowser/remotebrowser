@@ -11,7 +11,8 @@ import { step } from './step.js';
 
 // The Linux images: vm/<os>/Dockerfile, built with Docker, and turned into
 // a disk with a kernel and initrd for direct boot. They share the services
-// in vm/linux/files, and an OS may add its own in vm/<os>/files.
+// in vm/linux/files, and the programs that each Dockerfile builds from
+// vm/linux/src. An OS may add its own files in vm/<os>/files.
 
 // The Docker build context, so each Dockerfile can copy vm/linux/files.
 const VM_DIR = fileURLToPath(new URL('../../vm', import.meta.url));
@@ -31,7 +32,12 @@ const filesIn = async (dir) => {
 // What the image of `os` is built from. A change to any of these files means
 // the image must be built again.
 const sourceFiles = async (os) =>
-  [path.join(os, 'Dockerfile'), ...(await filesIn('linux/files')), ...(await filesIn(path.join(os, 'files')))].sort();
+  [
+    path.join(os, 'Dockerfile'),
+    ...(await filesIn('linux/files')),
+    ...(await filesIn('linux/src')),
+    ...(await filesIn(path.join(os, 'files')))
+  ].sort();
 
 // A hash of the names, contents, and exec bits of the image's source files.
 const imageSourceHash = async (os) => {

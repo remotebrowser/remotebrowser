@@ -5,6 +5,14 @@
 # vm/linux/files, plus what Fedora needs in vm/fedora-44/files.
 # vm/build-fedora-44.sh turns this into a disk image; it never runs as a
 # container.
+
+# cdp-trace (vm/linux/src/cdp-trace.c), built on the same system, so the
+# image itself needs no compiler.
+FROM fedora:44 AS cdp-trace
+RUN dnf install -y --setopt=install_weak_deps=False gcc glibc-devel
+COPY linux/src/cdp-trace.c /src/
+RUN cc -O2 -Wall -Wextra -o /src/cdp-trace /src/cdp-trace.c
+
 FROM fedora:44
 
 # The kernel, systemd, and the guest networking and firewall. The kernel has
@@ -70,6 +78,7 @@ RUN rpm --import https://dl.google.com/linux/linux_signing_key.pub \
 RUN useradd --create-home --shell /usr/sbin/nologin browser
 
 COPY linux/files/ /
+COPY --from=cdp-trace /src/cdp-trace /usr/local/bin/cdp-trace
 COPY fedora-44/files/ /
 
 # Chromium is not enabled: chromium-start.timer starts it, once a VM starts

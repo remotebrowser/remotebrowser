@@ -33,16 +33,6 @@ const MAX_RESTARTS = 122;
 // 'ready' proves the CDP connection opened, which is exactly what 'running' means.
 const STATUS_FOR_STATE = { ready: 'running', disconnected: 'error', error: 'error', gone: 'terminated' };
 
-// Navigations are surfaced on stdout for now; nothing consumes them yet.
-const logNavigation = ({ internalBrowserId, pageId, url }) => {
-  consola.log('Browser navigated', {
-    'event.domain': 'browser-monitor',
-    'rb.browser_id': internalBrowserId,
-    'browser.page_id': pageId,
-    'browser.url': url
-  });
-};
-
 const writeStatus = ({ workspaceId, browserInstanceId, state }) => {
   const toStatus = STATUS_FOR_STATE[state];
   if (!toStatus) {
@@ -133,7 +123,6 @@ const createBrowserMonitors = ({
     record.monitor = createMonitor({
       internalBrowserId,
       cdpUrl,
-      onNavigation: ({ pageId, url }) => logNavigation({ internalBrowserId, pageId, url }),
       onStatus: ({ state }) => {
         // A message still in flight after a stop must not overwrite the status
         // of a browser that is being terminated.
