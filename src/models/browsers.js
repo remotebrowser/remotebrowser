@@ -283,6 +283,55 @@ const listBrowserInstancesByWorkspace = async ({ workspaceId, personalWorkspaceR
   return { data: r.rows.map(map) };
 };
 
+const listBrowserInstancesPage = async ({
+  workspaceId,
+  statusFilter,
+  beforeId,
+  afterId,
+  limit,
+  personalWorkspaceRepair
+}) => {
+  await ensureWorkspaceForRepair(workspaceId, personalWorkspaceRepair);
+  const params = [workspaceId];
+  let where = 'workspace_id=$1';
+  if (statusFilter === 'active') {
+    where += " AND status <> 'terminated'";
+  } else if (statusFilter !== 'all') {
+    params.push(statusFilter);
+    where += ` AND status=$${params.length}`;
+  }
+  const cursor = afterId ?? beforeId;
+  const pageWhere = cursor ? `${where} AND id ${afterId ? '>' : '<'} $${params.length + 1}` : where;
+  const pageParams = cursor ? [...params, cursor] : params;
+  const database = await db();
+  const r = await database.query(
+    `SELECT id, public_id, browser_name, status, internal_browser_id FROM browser_instances WHERE ${pageWhere} ORDER BY id ${afterId ? 'ASC' : 'DESC'} LIMIT $${pageParams.length + 1}`,
+    [...pageParams, limit + 1]
+  );
+  const otherSide = cursor
+    ? await database.query(
+        `SELECT EXISTS (SELECT 1 FROM browser_instances WHERE ${where} AND id ${afterId ? '<=' : '>='} $${params.length + 1}) AS found`,
+        [...params, cursor]
+      )
+    : null;
+  const more = r.rows.length > limit;
+  const rows = r.rows.slice(0, limit);
+  if (afterId) rows.reverse();
+  return {
+    data: {
+      instances: rows.map((row) => ({
+        browserInstanceId: row.id,
+        publicId: row.public_id,
+        browserName: row.browser_name,
+        status: row.status,
+        internalBrowserId: row.internal_browser_id
+      })),
+      hasNewer: afterId ? more : Boolean(otherSide?.rows[0].found),
+      hasOlder: afterId ? Boolean(otherSide?.rows[0].found) : more
+    }
+  };
+};
+
 const getBrowserInstance = async ({ workspaceId, browserInstanceId, personalWorkspaceRepair }) => {
   await ensureWorkspaceForRepair(workspaceId, personalWorkspaceRepair);
   const r = await (
@@ -314,6 +363,7 @@ export {
   deleteBrowserInstance,
   deleteOldBrowserLaunches,
   listBrowserInstancesByWorkspace,
+  listBrowserInstancesPage,
   listProvisionedBrowserInstances,
   getBrowserInstance,
   getBrowserInstanceByPublicId
