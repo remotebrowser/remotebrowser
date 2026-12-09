@@ -15,6 +15,7 @@ const map = (r) => ({
   browserName: r.browser_name,
   browserDescription: r.browser_description,
   status: r.status,
+  previewVersion: r.preview_version,
   internalBrowserId: r.internal_browser_id,
   creatorUserId: r.user_id,
   // The guest OS it was launched on, e.g. 'debian-13' (src/vm/os.js).
@@ -177,12 +178,12 @@ const updateBrowserInstanceStatus = async ({ workspaceId, browserInstanceId, toS
 const transitionBrowserInstanceStatus = async ({ workspaceId, browserInstanceId, fromStatuses, toStatus }) => {
   const r = await (
     await db()
-  ).query('UPDATE browser_instances SET status=$3 WHERE workspace_id=$1 AND id=$2 AND status = ANY($4::text[])', [
-    workspaceId,
-    browserInstanceId,
-    toStatus,
-    fromStatuses
-  ]);
+  ).query(
+    `UPDATE browser_instances
+     SET status=$3, preview_version=preview_version + CASE WHEN $3='suspended' THEN 1 ELSE 0 END
+     WHERE workspace_id=$1 AND id=$2 AND status = ANY($4::text[])`,
+    [workspaceId, browserInstanceId, toStatus, fromStatuses]
+  );
   return { data: r.rowCount > 0 };
 };
 

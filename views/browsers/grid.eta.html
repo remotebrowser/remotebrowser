@@ -29,8 +29,10 @@ include('/partials/breadcrumbs', it) %>
             <img
               class="browser-screenshot"
               id="screenshot-<%= browser.publicId %>"
-              src="/browsers/<%= browser.publicId %>/view?t=<%= it.screenshotCacheBust %>"
+              src="<%= it.deferScreenshots ? '' : browser.thumbnailUrl %>"
+              data-screenshot-src="<%= it.deferScreenshots ? browser.thumbnailUrl : '' %>"
               alt=""
+              loading="lazy"
               decoding="async"
             />
             <figcaption class="browser-suspended-label">Suspended</figcaption>
@@ -43,8 +45,10 @@ include('/partials/breadcrumbs', it) %>
           <img
             class="browser-screenshot"
             id="screenshot-<%= browser.publicId %>"
-            src="/browsers/<%= browser.publicId %>/view?t=<%= it.screenshotCacheBust %>"
+            src="<%= it.deferScreenshots ? '' : browser.thumbnailUrl %>"
+            data-screenshot-src="<%= it.deferScreenshots ? browser.thumbnailUrl : '' %>"
             alt=""
+            loading="lazy"
             decoding="async"
           />
           <% } else { %>

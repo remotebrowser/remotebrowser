@@ -13,8 +13,8 @@
   };
 
   const swapWhenDecoded = (img, src) => {
-    if (img.src === src) return;
     img.dataset.pendingSrc = src;
+    if (img.src === src) return;
     const next = new Image();
     next.src = src;
     next
@@ -25,16 +25,32 @@
       .catch(() => {});
   };
 
+  const isInViewport = (img) => {
+    const rect = img.getBoundingClientRect();
+    return rect.bottom > 0 && rect.right > 0 && rect.top < window.innerHeight && rect.left < window.innerWidth;
+  };
+
   const restoreScreenshots = (swapped) => {
+    const replacements = [];
     for (const img of swapped.querySelectorAll('img[id^="screenshot-"]')) {
       const outgoing = outgoingScreenshots.get(img.id);
-      if (outgoing) {
-        // One that fetches its own frames already has a newer one.
-        if (!('refreshSelf' in outgoing.dataset)) {
-          swapWhenDecoded(outgoing, img.src);
-        }
-        img.replaceWith(outgoing);
+      const lazySrc = img.dataset.screenshotSrc;
+      const src = lazySrc ? new URL(lazySrc, document.baseURI).href : img.src;
+      if (lazySrc && outgoing?.getAttribute('src') && !outgoing.complete) {
+        replacements.push([img, outgoing, null]);
+        continue;
       }
+      if (!outgoing || (lazySrc && (!outgoing.naturalWidth || (outgoing.src !== src && !isInViewport(img))))) {
+        if (lazySrc) img.src = src;
+        continue;
+      }
+      replacements.push([img, outgoing, src]);
+    }
+    for (const [img, outgoing, src] of replacements) {
+      if (src && !('refreshSelf' in outgoing.dataset)) {
+        swapWhenDecoded(outgoing, src);
+      }
+      img.replaceWith(outgoing);
     }
     for (const canvas of swapped.querySelectorAll('canvas[id^="screencast-"]')) {
       const outgoing = outgoingScreenshots.get(canvas.id);

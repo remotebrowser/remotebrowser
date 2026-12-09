@@ -312,6 +312,17 @@ test('GET /browsers/:browserId/view shows the VM screen of a running browser wit
   await assertScreen(res);
 });
 
+test('A missing saved preview returns an error without a cache validator', async () => {
+  const workspaceId = await makeUser();
+  const publicId = await makeBrowser(workspaceId, { internalBrowserId: BROWSER_ID, status: 'suspended' });
+  const res = await setupApp().request(`/browsers/${publicId}/view?suspended=0`, {
+    headers: { 'cookie': `session=${makeSessionCookie()}`, 'If-None-Match': '*' }
+  });
+  assert.equal(res.status, 404);
+  assert.equal(res.headers.get('cache-control'), 'private, no-store');
+  assert.equal(res.headers.get('etag'), null);
+});
+
 test('GET /browsers/:browserId/screen shrinks the VM screen to the viewer, never enlarging it', async () => {
   const workspaceId = await makeUser();
   const cookie = makeSessionCookie();

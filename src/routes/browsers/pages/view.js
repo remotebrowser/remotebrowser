@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { Hono } from 'hono';
 import { consola } from 'consola/basic';
 import { requireUser } from '../../../middleware/auth.js';
@@ -5,7 +6,7 @@ import { requireWorkspaceRole } from '../../../middleware/workspace.js';
 import { getBrowserInstanceByPublicId, updateBrowserInstanceStatus } from '../../../models/browsers.js';
 import { getScreenshot, getSuspendedScreenshot, requestScreenshot } from '../../../screenshots.js';
 import { nextBrowserStatus } from '../../../browser.js';
-import { readSuspendedPreview } from '../../../vms.js';
+import { readAnyBrowserScreenshot, readSuspendedPreview } from '../../../vms.js';
 import { getScreen, hasScreen, showsScreen } from '../../../screens.js';
 import { encodeFrame, viewerWidth } from '../../../screencast.js';
 
@@ -155,9 +156,31 @@ routes.get('/:browserId/view', requireUser, requireWorkspaceRole('User'), async 
   if (instance.error || !instance.data) {
     return c.text('Not found', 404);
   }
-  const { internalBrowserId, status } = instance.data;
+  const { internalBrowserId, status, previewVersion } = instance.data;
   // A suspended VM cannot list its pages, so it is never captured.
   if (status === 'suspended' && internalBrowserId) {
+    if (c.req.query('suspended') === String(previewVersion)) {
+      const saved = await readAnyBrowserScreenshot({ browserId: internalBrowserId });
+      if (saved) {
+        const etag = '"' + createHash('sha256').update(saved.data).digest('base64url') + '"';
+        const headers = {
+          'Cache-Control': 'private, no-cache',
+          'ETag': etag,
+          'Vary': 'Cookie'
+        };
+        const matches = c.req
+          .header('If-None-Match')
+          ?.split(',')
+          .some((value) => {
+            const tag = value.trim().replace(/^W\//, '');
+            return tag === '*' || tag === etag;
+          });
+        return matches
+          ? c.body(null, 304, headers)
+          : c.body(new Uint8Array(saved.data), 200, { ...headers, 'Content-Type': 'image/jpeg' });
+      }
+      return c.body(null, 404, { 'Cache-Control': 'private, no-store' });
+    }
     const frame = await getSuspendedScreenshot(internalBrowserId);
     c.header('Cache-Control', 'no-store, no-cache, must-revalidate');
     c.header('Pragma', 'no-cache');
