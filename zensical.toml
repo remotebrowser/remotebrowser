@@ -18,12 +18,12 @@ nav = [
     { "Workspaces" = "workspaces.md" },
   ] },
   { "Integrations" = [
+    { "Agent Browser" = "agent-browser.md" },
+    { "Claude Code" = "claude-code.md" },
     { "Hermes" = "hermes.md" },
     { "OpenCode" = "opencode.md" },
-    { "Claude Code" = "claude-code.md" },
     { "Pi" = "pi.md" },
     { "Cline" = "cline.md" },
-    { "Agent Browser" = "agent-browser.md" },
   ] },
   { "Self-Hosting" = [
     { "Overview" = "self-hosting.md" },
