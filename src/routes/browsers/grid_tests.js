@@ -91,6 +91,8 @@ test('GET /browsers/grid shows a thumbnail for a browser whose VM runs, not for 
       `<figure class="browser-suspended-preview">\\s*<img\\s+class="browser-screenshot"\\s+id="screenshot-${suspended}"[^>]*>\\s*<figcaption class="browser-suspended-label">Suspended</figcaption>`
     )
   );
+  assert.match(body, new RegExp(`id="screenshot-${suspended}"\\s+src="/browsers/${suspended}/view"\\s+alt=""`));
+  assert.match(body, new RegExp(`id="screenshot-${running}"\\s+src="/browsers/${running}/view\\?t=\\d+"\\s+alt=""`));
   assert.doesNotMatch(body, /class="browser-grid-status">suspended</);
   assert.doesNotMatch(
     body,
