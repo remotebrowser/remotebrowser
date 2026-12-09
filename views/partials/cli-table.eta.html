@@ -18,6 +18,7 @@
         <a href="/cli/<%= cliSession.publicId %>" id="cli-session-link-<%= cliSession.publicId %>"
           ><%= cliSession.name %></a
         >
+        <span class="client-kind"><%= cliSession.kind %></span>
       </td>
       <td role="cell" data-label="Created">
         <time datetime="<%= cliSession.createdAt %>" title="<%= cliSession.createdAt %>"

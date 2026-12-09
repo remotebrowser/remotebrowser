@@ -45,6 +45,6 @@ test('the CLI logs in through the browser, and the session can be revoked', asyn
   await expect(page.getByRole('heading', { name: 'CLI on e2e-laptop' })).toBeVisible();
   await page.getByRole('button', { name: 'Revoke' }).click();
   await expect(page).toHaveURL('/');
-  await expect(page.getByText('No active sessions for the CLI')).toBeVisible();
+  await expect(page.getByText('No clients are connected')).toBeVisible();
   expect((await fetch(`${BASE}/api/v1/browsers`, { headers: auth })).status).toBe(401);
 });

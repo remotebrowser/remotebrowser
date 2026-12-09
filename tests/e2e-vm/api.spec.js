@@ -1,19 +1,10 @@
 import { test, expect } from '@playwright/test';
-import { signIn, useQemuVms } from './helpers.js';
+import { generateApiKey, signIn, useQemuVms } from './helpers.js';
 
 // The REST API against a real VM, since the CDP relay needs a running browser.
 useQemuVms();
 
 const API_OWNER_EMAIL = 'e2e-apikey-api-owner@example.com';
-
-const generateApiKey = async (page) => {
-  await page.goto('/api-keys/generate');
-  await page.getByLabel('Name').fill('e2e-api');
-  await page.getByRole('radio', { name: '1 hour' }).check();
-  await page.getByRole('button', { name: 'Generate' }).click();
-  // Copy's own source, the full key, whether or not it is masked on screen.
-  return page.locator('.api-key-block').getAttribute('data-copy-value');
-};
 
 // The CDP endpoint is a WebSocket upgrade with the key in its headers, which a
 // page cannot send; Node's own WebSocket client (ws) can.
@@ -36,7 +27,7 @@ test('the REST API launches, lists, queries, drives over CDP, and terminates a b
   baseURL
 }) => {
   await signIn(page, API_OWNER_EMAIL);
-  const apiKey = await generateApiKey(page);
+  const apiKey = await generateApiKey(page, 'e2e-api');
   const headers = { Authorization: `Bearer ${apiKey}` };
 
   expect((await request.get('/api/v1/browsers')).status()).toBe(401);

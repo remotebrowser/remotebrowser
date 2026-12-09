@@ -2,18 +2,23 @@
 
 Remote Browser is also an [MCP](https://modelcontextprotocol.io) server, so an AI assistant can find and check your browsers. The server is at `/mcp`, over Streamable HTTP.
 
+![Claude Code signs in to Remote Browser over MCP](mcp.svg){: style="max-width: 100%; height: auto" }
+
 ## Connect an AI assistant
 
-The server needs an [API key](api.md#api-keys), sent as a Bearer token, just like the REST API. The assistant reaches the same browsers as the key: those of the key's workspace.
+Add the server to the assistant, with no key. The assistant then opens your web browser to sign in. Check the assistant's name and where it sends you back, then click Connect. If you belong to several [workspaces](workspaces.md), choose the one the assistant may use. The assistant then stays connected for 30 days.
 
 _Example (Claude Code)_:
 
 ```bash
-claude mcp add --transport http remotebrowser http://localhost:3000/mcp \
-  --header "Authorization: Bearer $API_KEY"
+claude mcp add --transport http remotebrowser <URL>/mcp
 ```
 
-A request with a missing, wrong, or expired key gets HTTP 401. A request sent by a web page on another site is refused with HTTP 403.
+Here `<URL>` is the server URL. Then run `/mcp` in Claude Code and choose Authenticate. Other assistants that support MCP sign-in work the same way.
+
+The workspace page lists each connected assistant under Connected Clients, marked `MCP`, next to the CLI logins. Revoke it there to disconnect it.
+
+A request with a missing or expired login gets HTTP 401. A request sent by a web page on another site is refused with HTTP 403.
 
 ## Tools
 

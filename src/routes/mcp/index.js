@@ -5,15 +5,10 @@ import { McpServer, createMcpHandler } from '@modelcontextprotocol/server';
 import { requireApiKey } from '../../middleware/apikey.js';
 import { absoluteOrigin } from '../../origin.js';
 import { listBrowserInstancesByWorkspace } from '../../models/browsers.js';
-import { BROWSER_APPS, OSES } from '../../vm/index.js';
+import { BROWSER_APPS, DEFAULT_BROWSER_APP, DEFAULT_OS, OSES } from '../../vm/index.js';
 import { SCREEN_RESOLUTIONS, SCREEN_SCALES } from '../browsers/launch.js';
-import { LISTED_STATUSES, describeBrowser } from '../api/views.js';
+import { LISTED_STATUSES, configResponse, describeBrowser } from '../api/views.js';
 import { readSettings, launch, loadBrowser, terminate, suspend, resume, configure } from '../api/actions.js';
-
-// The MCP server, over Streamable HTTP (docs/mcp.md). It is stateless: each
-// POST builds a server for the key's user and workspace, so tools reach only
-// what the same key reaches through the REST API. It serves the 2026-07-28
-// protocol, and the 2025 one for older clients.
 
 export const routes = new Hono();
 
@@ -26,7 +21,19 @@ const sameOriginOnly = async (c, next) => {
   await next();
 };
 
-routes.use('*', sameOriginOnly, requireApiKey);
+// A 401 tells the client where to log in (RFC 9728), so it can start the
+// browser login on its own.
+const pointToLogin = async (c, next) => {
+  await next();
+  if (c.res.status === 401) {
+    c.res.headers.set(
+      'WWW-Authenticate',
+      `Bearer resource_metadata="${absoluteOrigin(c)}/.well-known/oauth-protected-resource/mcp"`
+    );
+  }
+};
+
+routes.use('*', sameOriginOnly, pointToLogin, requireApiKey);
 
 const BROWSER_ID = z.string().describe('The browser ID, such as B5xqk2m.');
 
@@ -42,7 +49,6 @@ const result = (data) => ({ structuredContent: data, content: [{ type: 'text', t
 
 const failure = (message) => ({ isError: true, content: [{ type: 'text', text: message }] });
 
-// The same message the REST API gives, plus what a model needs to act on it.
 const actionFailure = ({ message, browserId, browserStatus, retryAfterSeconds }) =>
   failure(
     [
@@ -66,8 +72,6 @@ const PROXY = z
 
 const CHANGES = { readOnlyHint: false, destructiveHint: false };
 
-// A launch is answered while the browser starts. A model nearly always uses
-// the browser next, so the tool waits for it unless told not to.
 const LAUNCH_WAIT_MS = 60000;
 const LAUNCH_POLL_MS = 1000;
 
@@ -75,9 +79,7 @@ const waitUntilStarted = async ({ workspace, browserId }) => {
   const deadline = Date.now() + LAUNCH_WAIT_MS;
   for (;;) {
     const browser = await loadBrowser({ workspace, browserId });
-    // A failed start ends the browser.
-    if (browser.error) return browser;
-    if (browser.data.status !== 'starting' || Date.now() >= deadline) return browser;
+    if (browser.error || browser.data.status !== 'starting' || Date.now() >= deadline) return browser;
     await new Promise((resolve) => setTimeout(resolve, LAUNCH_POLL_MS));
   }
 };
@@ -123,8 +125,7 @@ const buildServer = ({ user, workspace, logAttributes }) => {
     async ({ browser_id }) => {
       const found = await loadBrowser({ workspace, browserId: browser_id });
       if (found.error) return actionFailure(found.error);
-      // Secrets in the stored config are masked already.
-      return result({ ...describeBrowser(found.data), proxy: found.data.config?.proxy ?? null });
+      return result({ ...describeBrowser(found.data), ...configResponse(found.data, found.data.config) });
     }
   );
 
@@ -140,11 +141,11 @@ const buildServer = ({ user, workspace, logAttributes }) => {
         os: z
           .string()
           .optional()
-          .describe(`One of ${Object.keys(OSES).join(', ')}. The default is debian-13.`),
+          .describe(`One of ${Object.keys(OSES).join(', ')}. The default is ${DEFAULT_OS}.`),
         browser: z
           .string()
           .optional()
-          .describe(`One of ${Object.keys(BROWSER_APPS).join(', ')}. The default is chromium.`),
+          .describe(`One of ${Object.keys(BROWSER_APPS).join(', ')}. The default is ${DEFAULT_BROWSER_APP}.`),
         screen_resolution: z
           .string()
           .optional()
@@ -174,6 +175,7 @@ const buildServer = ({ user, workspace, logAttributes }) => {
       const browserId = launched.data.publicId;
       if (!wait) return result({ browser_id: browserId, status: 'starting' });
       const started = await waitUntilStarted({ workspace, browserId });
+      // A browser that fails to start is terminated, and a terminated browser is not found.
       if (started.error?.status === 404) return failure(`Browser ${browserId} failed to start.`);
       if (started.error) return actionFailure(started.error);
       return result({ browser_id: browserId, status: started.data.status });
@@ -226,7 +228,7 @@ const buildServer = ({ user, workspace, logAttributes }) => {
       const configured = await configure({ user, workspace, browserId: browser_id, settings: settings.data });
       if (configured.error) return actionFailure(configured.error);
       logAction('MCP browser configured', configured.data.browser);
-      return result({ browser_id, proxy: configured.data.config.proxy ?? null });
+      return result(configResponse(configured.data.browser, configured.data.config));
     }
   );
 
@@ -265,7 +267,6 @@ routes.post('/', (c) =>
   })
 );
 
-// No session to end and no stream to open, so only POST is served.
 routes.on(['GET', 'DELETE'], '/', (c) => {
   c.header('Allow', 'POST');
   return c.json({ error: 'Method not allowed.' }, 405);

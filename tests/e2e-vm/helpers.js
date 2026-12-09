@@ -69,6 +69,14 @@ const signIn = async (page, email) => {
   await page.getByRole('button', { name: 'Sign In' }).click();
 };
 
+// Copy's own source, the full key, whether or not it is masked on screen.
+const generateApiKey = async (page, name) => {
+  await page.goto('/api-keys/generate');
+  await page.getByLabel('Name').fill(name);
+  await page.getByRole('radio', { name: '1 hour' }).check();
+  await page.getByRole('button', { name: 'Generate' }).click();
+  return page.locator('.api-key-block').getAttribute('data-copy-value');
+};
 // Launches through the real UI and returns the new browser's public id.
 const launchBrowser = async (page, name, { proxy, os } = {}) => {
   await page.goto('/browsers/launch');
@@ -124,6 +132,7 @@ const useQemuVms = () => {
 };
 
 export {
+  generateApiKey,
   dataDir,
   arch,
   machinesDir,

@@ -1,20 +1,10 @@
 import { test, expect } from '@playwright/test';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
-import { signIn, useQemuVms } from './helpers.js';
+import { generateApiKey, signIn, useQemuVms } from './helpers.js';
 
-// The MCP endpoint with the SDK's own client, the one AI assistants build on,
-// against a real browser. It speaks the 2026-07-28 protocol.
 useQemuVms();
 
 const MCP_OWNER_EMAIL = 'e2e-mcp-owner@example.com';
-
-const generateApiKey = async (page) => {
-  await page.goto('/api-keys/generate');
-  await page.getByLabel('Name').fill('e2e-mcp');
-  await page.getByRole('radio', { name: '1 hour' }).check();
-  await page.getByRole('button', { name: 'Generate' }).click();
-  return page.locator('.api-key-block').getAttribute('data-copy-value');
-};
 
 const connect = async (baseURL, apiKey) => {
   const client = new Client({ name: 'e2e', version: '1.0.0' });
@@ -31,11 +21,13 @@ const call = async (client, name, args = {}) => {
 
 test('an MCP client manages a browser from launch to terminate', async ({ page, request, baseURL }) => {
   await signIn(page, MCP_OWNER_EMAIL);
-  const apiKey = await generateApiKey(page);
+  const apiKey = await generateApiKey(page, 'e2e-mcp');
 
   const unauthorized = await request.post('/mcp', { data: {} });
   expect(unauthorized.status()).toBe(401);
-  expect(unauthorized.headers()['www-authenticate']).toBe('Bearer');
+  expect(unauthorized.headers()['www-authenticate']).toBe(
+    `Bearer resource_metadata="${baseURL}/.well-known/oauth-protected-resource/mcp"`
+  );
 
   const client = await connect(baseURL, apiKey);
   const { tools } = await client.listTools();
@@ -49,7 +41,6 @@ test('an MCP client manages a browser from launch to terminate', async ({ page, 
     'terminate_browser'
   ]);
 
-  // Waits until the VM runs, so the next call can use it.
   const { browser_id: browserId, status } = await call(client, 'launch_browser', { description: 'For MCP' });
   expect(status).toBe('running');
   expect((await call(client, 'list_browsers')).browsers.map((browser) => browser.browser_id)).toContain(browserId);

@@ -18,6 +18,16 @@ const routePolicy = async (c, next) => {
   if (policy) {
     c.res.headers.set('Content-Security-Policy', policy);
   }
+  // The MCP login form ends in a redirect to the client, which form-action
+  // also governs.
+  const formTarget = c.get('formActionTarget');
+  const current = c.res.headers.get('Content-Security-Policy');
+  if (formTarget && current) {
+    c.res.headers.set(
+      'Content-Security-Policy',
+      current.replace("form-action 'self'", `form-action 'self' ${formTarget}`)
+    );
+  }
 };
 
 const mountSecurity = (app) => {

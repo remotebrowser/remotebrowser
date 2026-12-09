@@ -13,7 +13,7 @@ import {
 import { listBrowserInstancesByWorkspace } from '../../models/browsers.js';
 import { useBrowserKeyboard, useBrowserMouse, readBrowserMouse } from '../../vms.js';
 import { parseKeyActions, parseMouseActions } from '../../vm/index.js';
-import { LISTED_STATUSES, describeBrowser } from './views.js';
+import { LISTED_STATUSES, describeBrowser, configResponse } from './views.js';
 import {
   NOT_FOUND,
   readSettings,
@@ -63,8 +63,6 @@ const readBodySettings = async (c, options) => {
 };
 
 // Secrets in the stored config are masked already.
-const configResponse = (browser, config) => ({ browser_id: browser.publicId, proxy: config.proxy ?? null });
-
 const logAction = (c, message, browser) => {
   consola.info(message, {
     'event.domain': 'api',

@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Hono } from 'hono';
 
-// Set before anything pulls in ../../config, which freezes what it read.
 process.env.PGLITE_DATA_DIR = 'memory://';
 
 const { routes } = await import('./index.js');
@@ -24,7 +23,6 @@ test.afterEach(async () => {
   await closeDatabase();
 });
 
-// A fake VM client, as in src/routes/api/browsers_tests.js, so no QEMU is needed.
 const fakeVms = (overrides = {}) => {
   const calls = [];
   const record = (name, result) => async () => {
@@ -51,7 +49,6 @@ const fakeVms = (overrides = {}) => {
 const statusOf = async (workspaceId, publicId) =>
   (await getBrowserInstanceByPublicId({ workspaceId, publicId })).data?.status;
 
-// A User of a shared workspace, who may manage only their own browsers.
 const makeTeam = async () => {
   const owner = await makeUser('owner@example.com');
   const member = await makeUser();
@@ -160,12 +157,17 @@ const INITIALIZE = {
   params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1.0.0' } }
 };
 
-test('POST /mcp answers 401 with a Bearer challenge without a valid API key', async () => {
+const neverResolves = () => new Promise(() => {});
+
+test('POST /mcp answers 401 with a challenge that points to the login metadata', async () => {
   const app = setupApp();
   for (const apiKey of [undefined, 'sk-rb-v1-nope']) {
     const res = await post(app, INITIALIZE, { apiKey });
     assert.equal(res.status, 401);
-    assert.equal(res.headers.get('www-authenticate'), 'Bearer');
+    assert.equal(
+      res.headers.get('www-authenticate'),
+      'Bearer resource_metadata="http://localhost/.well-known/oauth-protected-resource/mcp"'
+    );
   }
 });
 
@@ -205,7 +207,6 @@ test('initialize names the server and offers tools, with no session', async () =
   assert.ok(result.capabilities.tools);
 });
 
-// Pins the tool contract that clients and prompts rely on.
 test('tools/list offers the browser tools, with hints that say which ones change or end a browser', async () => {
   const user = await makeUser();
   const apiKey = await makeKey(user);
@@ -245,7 +246,6 @@ test('list_browsers lists the starting and running browsers of the key’s works
   assert.equal(qa.description, 'For QA testing');
   assert.equal(qa.os, 'debian-13');
   assert.equal(typeof qa.creation_timestamp, 'number');
-  // Clients that read only text still get the same data.
   assert.deepEqual(JSON.parse(result.content[0].text), result.structuredContent);
 });
 
@@ -314,8 +314,7 @@ test('get_browser includes the proxy, with its password hidden', async () => {
 test('launch_browser launches a browser in the key’s workspace, with its settings', async () => {
   const user = await makeUser();
   const apiKey = await makeKey(user);
-  // Held back, so the launch answers while the browser is still starting.
-  const calls = fakeVms({ launchBrowser: () => new Promise(() => {}) });
+  const calls = fakeVms({ launchBrowser: neverResolves });
   const result = await callTool(setupApp(), apiKey, 'launch_browser', {
     description: 'For QA testing',
     os: 'ubuntu',
@@ -432,7 +431,6 @@ test('terminate_browser ends the browser', async () => {
   assert.equal(await statusOf(user.workspaceId, browserId), 'terminated');
 });
 
-// A key acts with its creator's rights, as in the REST API.
 test('a User may not suspend, resume, configure, or terminate a browser someone else launched', async () => {
   const { owner, member } = await makeTeam();
   const browserId = await makeBrowser(owner);

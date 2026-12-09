@@ -31,10 +31,6 @@ import {
   resolveOs
 } from '../../vm/index.js';
 
-// What the REST API and the MCP tools do to a browser, so both check the same
-// rights, states, and limits. Each returns { data } or { error }, where the
-// error carries the HTTP status the REST API answers with.
-
 const fail = (status, message, more = {}) => ({ error: { status, message, ...more } });
 
 const wrongState = (message, browser) =>
@@ -61,11 +57,7 @@ const LAUNCH_SETTINGS = new Set([
   'screen_scale'
 ]);
 
-/**
- * Checks the settings of a launch or a config change, and turns them into the
- * values the launch and the VM take.
- * @param {Record<string, unknown>} body
- */
+/** @param {Record<string, unknown>} body */
 const readSettings = (body, { launch = false } = {}) => {
   const unknown = Object.keys(body).find((key) => !(launch ? LAUNCH_SETTINGS : SETTINGS).has(key));
   if (unknown) return fail(400, `Unknown setting: ${unknown}.`);
@@ -185,8 +177,6 @@ const loadBrowser = async ({ workspace, browserId }) => {
   return { data: result.data };
 };
 
-// Only the browser's creator, or an Admin, may change or end it. A key acts
-// with its creator's rights.
 const loadManagedBrowser = async ({ user, workspace, browserId, action }) => {
   const browser = await loadBrowser({ workspace, browserId });
   if (browser.error) return browser;
@@ -224,8 +214,7 @@ const resume = async ({ user, workspace, browserId }) => {
 };
 
 // Settings left out stay as they are. Any change restarts the browser's proxy,
-// which drops its open connections, so one call applies them all. Returns the
-// browser and its new config, whose secrets are masked.
+// which drops its open connections, so one call applies them all.
 const configure = async ({ user, workspace, browserId, settings }) => {
   const browser = await loadManagedBrowser({ user, workspace, browserId, action: 'configure' });
   if (browser.error) return browser;

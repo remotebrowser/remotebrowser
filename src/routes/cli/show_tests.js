@@ -12,6 +12,7 @@ const { createDeviceAuthorization, decideDeviceAuthorization, pollDeviceAuthoriz
   await import('../../models/cli.js');
 const { authenticateApiKey } = await import('../../middleware/apikey.js');
 const { onRecheckApiSessions } = await import('../api/sessions.js');
+const { createOauthRequest, decideOauthRequest, redeemOauthCode } = await import('../../models/oauth.js');
 const { findOrCreateUser } = await import('../../models/users.js');
 const { ensurePersonalWorkspace } = await import('../../models/workspaces.js');
 const { closeDatabase } = await import('../../db/database.js');
@@ -57,11 +58,12 @@ const login = async (user) => {
 
 const get = (path, user) => setupApp().request(path, { headers: { cookie: cookieFor(user) } });
 
-test('the workspace page lists the active CLI sessions', async () => {
+test('the workspace page lists the active CLI sessions as connected clients', async () => {
   const user = await makeUser();
   const { session } = await login(user);
   const body = await (await get('/', user)).text();
-  assert.match(body, /<h2>CLI Sessions<\/h2>/);
+  assert.match(body, /<h2>Connected Clients<\/h2>/);
+  assert.match(body, /<span class="client-kind">CLI<\/span>/);
   assert.match(
     body,
     new RegExp(
@@ -70,11 +72,45 @@ test('the workspace page lists the active CLI sessions', async () => {
   );
 });
 
-test('the workspace page links to the CLI guide when there is no CLI session', async () => {
+const connectMcp = async (user) => {
+  const verifier = 'v'.repeat(64);
+  const challenge = (await import('node:crypto')).createHash('sha256').update(verifier).digest('base64url');
+  const request = await createOauthRequest({
+    clientId: 'https://client.example/metadata.json',
+    clientName: 'Claude Code',
+    redirectUri: 'http://localhost:5000/callback',
+    state: null,
+    codeChallenge: challenge
+  });
+  const decided = await decideOauthRequest({
+    requestKey: request.data.requestKey,
+    approve: true,
+    userId: user.userId,
+    workspaceId: user.workspaceId
+  });
+  await redeemOauthCode({
+    code: decided.data.code,
+    clientId: 'https://client.example/metadata.json',
+    redirectUri: 'http://localhost:5000/callback',
+    codeVerifier: verifier
+  });
+};
+
+test('the workspace page marks an MCP client apart from the CLI', async () => {
+  const user = await makeUser();
+  await login(user);
+  await connectMcp(user);
+  const body = await (await get('/', user)).text();
+  assert.match(body, />Claude Code<\/a\s*>\s*<span class="client-kind">MCP<\/span>/);
+  assert.match(body, />CLI on my-laptop<\/a\s*>\s*<span class="client-kind">CLI<\/span>/);
+});
+
+test('the workspace page links to the CLI and MCP guides when no client is connected', async () => {
   const user = await makeUser();
   const body = await (await get('/', user)).text();
-  assert.match(body, /No active sessions for the/);
+  assert.match(body, /No clients are connected/);
   assert.match(body, /<a href="https:\/\/remotebrowser.ai\/cli\/" id="cli-docs-link">CLI<\/a>/);
+  assert.match(body, /<a href="https:\/\/remotebrowser.ai\/mcp\/" id="mcp-docs-link">MCP<\/a>/);
 });
 
 test('GET /cli/:id shows what is known about the session and a Revoke button', async () => {
@@ -92,6 +128,14 @@ test('GET /cli/:id shows what is known about the session and a Revoke button', a
   assert.match(body, /<button type="submit" class="btn-danger">Revoke<\/button>/);
 });
 
+test('GET /cli/:id titles the page as a connected client, since it may be an MCP client', async () => {
+  const user = await makeUser();
+  await connectMcp(user);
+  const home = await (await get('/', user)).text();
+  const id = /href="\/cli\/(C\w+)"/.exec(home)[1];
+  const body = await (await get(`/cli/${id}`, user)).text();
+  assert.match(body, /<title>Remote Browser - Connected Client Claude Code<\/title>/);
+});
 test('GET /cli/:id hides another user’s session', async () => {
   const user = await makeUser();
   const other = await makeUser('other@example.com');
