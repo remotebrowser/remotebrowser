@@ -277,4 +277,33 @@ const removeStuckBrowsers = async ({
   return { data: removed };
 };
 
-export { nextBrowserStatus, browserMonitors, createBrowserMonitors, removeStuckBrowsers, STUCK_BROWSERS_PER_RUN };
+const stopDeletedBrowsers = async (
+  jobs,
+  {
+    stop = stopBrowser,
+    stopMonitor = ({ internalBrowserId }) => browserMonitors.stopBrowserMonitor({ internalBrowserId })
+  } = {}
+) => {
+  for (const { data, retryCount, retryLimit } of jobs) {
+    const stopped = await stop({ browserId: data.browserId });
+    if (stopped.error) {
+      if (retryCount >= retryLimit) {
+        consola.error(`Unable to stop the VM of a deleted workspace, no retries left: ${stopped.error}`, {
+          'event.domain': 'browser',
+          'rb.browser_id': data.browserId
+        });
+      }
+      throw new Error(stopped.error);
+    }
+    await stopMonitor({ internalBrowserId: data.browserId });
+  }
+};
+
+export {
+  nextBrowserStatus,
+  browserMonitors,
+  createBrowserMonitors,
+  removeStuckBrowsers,
+  stopDeletedBrowsers,
+  STUCK_BROWSERS_PER_RUN
+};

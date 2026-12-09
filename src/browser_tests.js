@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const { nextBrowserStatus, createBrowserMonitors, removeStuckBrowsers, STUCK_BROWSERS_PER_RUN } =
+const { nextBrowserStatus, createBrowserMonitors, removeStuckBrowsers, stopDeletedBrowsers, STUCK_BROWSERS_PER_RUN } =
   await import('./browser.js');
 const { consola } = await import('consola/basic');
 consola.level = -999;
@@ -287,4 +287,50 @@ test('removeStuckBrowsers reports a failed listing', async () => {
   assert.deepEqual(await removeStuckBrowsers({ listStuck: async () => ({ error: 'db down' }) }), {
     error: 'db down'
   });
+});
+
+test('stopDeletedBrowsers stops the VM and then the monitor of each job', async () => {
+  const calls = [];
+  await stopDeletedBrowsers([{ data: { browserId: 'Qaaa00001' } }, { data: { browserId: 'Qbbb00001' } }], {
+    stop: async ({ browserId }) => (calls.push(['stop', browserId]), { data: true }),
+    stopMonitor: async ({ internalBrowserId }) => (calls.push(['monitor', internalBrowserId]), { data: true })
+  });
+  assert.deepEqual(calls, [
+    ['stop', 'Qaaa00001'],
+    ['monitor', 'Qaaa00001'],
+    ['stop', 'Qbbb00001'],
+    ['monitor', 'Qbbb00001']
+  ]);
+});
+
+test('stopDeletedBrowsers fails the job when a VM does not stop, so it is tried again', async () => {
+  await assert.rejects(
+    stopDeletedBrowsers([{ data: { browserId: 'Qaaa00001' } }], {
+      stop: async () => ({ error: 'busy' }),
+      stopMonitor: async () => assert.fail('the monitor must stay until the VM stops')
+    }),
+    /busy/
+  );
+});
+
+test('stopDeletedBrowsers logs an error when the last try fails', async () => {
+  const logged = [];
+  const original = consola.error;
+  consola.error = (message, attributes) => logged.push(attributes['rb.browser_id']);
+  try {
+    const fail = { stop: async () => ({ error: 'busy' }), stopMonitor: async () => ({ data: true }) };
+    const job = { data: { browserId: 'Qaaa00001' }, retryLimit: 10 };
+    await assert.rejects(stopDeletedBrowsers([{ ...job, retryCount: 9 }], fail), /busy/);
+    await assert.rejects(stopDeletedBrowsers([{ ...job, retryCount: 10 }], fail), /busy/);
+  } finally {
+    consola.error = original;
+  }
+  assert.deepEqual(logged, ['Qaaa00001']);
+});
+
+test('stopDeletedBrowsers succeeds when the VM is already gone', async () => {
+  const jobs = [{ data: { browserId: 'Qgone0001' } }];
+  const stopMonitor = async () => ({ data: false });
+  await stopDeletedBrowsers(jobs, { stopMonitor });
+  await stopDeletedBrowsers(jobs, { stopMonitor });
 });

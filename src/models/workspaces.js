@@ -247,7 +247,31 @@ const transferOwnership = async ({ workspaceId, fromUserId, toUserId }) => {
   }
 };
 
-const deleteWorkspaceCascade = async ({ workspaceId }) => deleteWorkspace({ workspaceId });
+const deleteWorkspaceCascade = async ({ workspaceId }) => {
+  try {
+    const { startScheduler, STOP_BROWSERS_QUEUE } = await import('../scheduler.js');
+    const boss = await startScheduler();
+    return await (
+      await db()
+    ).transaction(async (tx) => {
+      const browsers = await tx.query(
+        "SELECT internal_browser_id FROM browser_instances WHERE workspace_id=$1 AND internal_browser_id <> '' AND status <> 'terminated'",
+        [workspaceId]
+      );
+      const r = await tx.query('DELETE FROM workspaces WHERE id=$1', [workspaceId]);
+      if (browsers.rows.length > 0) {
+        await boss.insert(
+          STOP_BROWSERS_QUEUE,
+          browsers.rows.map((row) => ({ data: { browserId: row.internal_browser_id } })),
+          { db: { executeSql: (text, values) => tx.query(text, values) } }
+        );
+      }
+      return { data: r.rowCount > 0 };
+    });
+  } catch (e) {
+    return { error: e.message };
+  }
+};
 
 const repairPersonalWorkspace = async ({ userId, email, workspaceId }) => {
   const w = await createWorkspace({
