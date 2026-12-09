@@ -99,6 +99,9 @@ test('GET /browsers/grid shows a thumbnail for a browser whose VM runs, not for 
   // Black until its VM screen can be read, so the card has its shape at once.
   assert.match(body, new RegExp(`id="screenshot-${starting}"`));
   assert.match(body, new RegExp(`id="screenshot-${booting}"`));
+  for (const id of [running, suspended]) {
+    assert.match(body, new RegExp(`id="screenshot-${id}"[^>]*loading="lazy"`));
+  }
 });
 
 test('GET /browsers/grid leaves out terminated browsers', async () => {
