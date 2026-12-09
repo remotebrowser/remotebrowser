@@ -6,6 +6,8 @@ Description=Chromium
 # so it needs that too, with the upstream proxy that the host may set at launch.
 Requires=display.service nftables.service tinyproxy.service
 After=display.service nftables.service tinyproxy.service tinyproxy-upstream.service network.target
+# Records what the tabs do in cdp.log (see cdp-trace.service).
+Wants=cdp-trace.service
 
 [Service]
 User=browser

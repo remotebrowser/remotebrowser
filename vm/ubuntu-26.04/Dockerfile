@@ -5,6 +5,14 @@
 # vm/linux/files, plus what Ubuntu needs in vm/ubuntu-26.04/files.
 # vm/build-ubuntu-26.04.sh turns this into a disk image; it never runs as a
 # container.
+
+# cdp-trace (vm/linux/src/cdp-trace.c), built on the same system, so the
+# image itself needs no compiler.
+FROM ubuntu:26.04 AS cdp-trace
+RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev
+COPY linux/src/cdp-trace.c /src/
+RUN cc -O2 -Wall -Wextra -o /src/cdp-trace /src/cdp-trace.c
+
 FROM ubuntu:26.04
 
 ENV DEBIAN_FRONTEND=noninteractive
@@ -67,6 +75,7 @@ RUN install -d /etc/apt/keyrings \
 RUN useradd --create-home --shell /usr/sbin/nologin browser
 
 COPY linux/files/ /
+COPY --from=cdp-trace /src/cdp-trace /usr/local/bin/cdp-trace
 COPY ubuntu-26.04/files/ /
 
 # Chromium is not enabled: chromium-start.timer starts it, once a VM starts

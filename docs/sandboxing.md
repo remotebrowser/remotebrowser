@@ -33,7 +33,7 @@ See [VM](vm.md) for what each OS adds, such as the user that the browser runs as
 
 ## Lifecycle
 
-A new browser gets a directory `machines/<id>` in the data directory, which only the app's user can read. It holds the VM's overlay disk, which records only its changes to the image, plus the QEMU sockets, the forwarded ports, and two logs: `qemu.log` from QEMU and `console.log` from the guest.
+A new browser gets a directory `machines/<id>` in the data directory, which only the app's user can read. It holds the VM's overlay disk, which records only its changes to the image, plus the QEMU sockets, the forwarded ports, and three logs: `qemu.log` from QEMU, `console.log` from the guest, and `cdp.log` with what the browser's tabs do (see [Trace](vm.md#trace)).
 
 - **Running**: QEMU runs detached from the app, so browsers keep running across an app restart.
 - **Suspend**: QEMU saves the VM's memory to `suspended.state` and exits, which frees the memory. The app compresses the file with `zstd`, if the host has it. Just before, the app takes a screenshot of each open page and keeps them in `suspended-previews`, so the browser's page can show them while it is suspended.

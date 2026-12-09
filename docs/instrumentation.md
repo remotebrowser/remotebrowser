@@ -15,6 +15,30 @@ OTEL_EXPORTER_OTLP_HEADERS=Authorization=Bearer <logfire-write-token>
 
 To change the service name, set `OTEL_SERVICE_NAME` (default: `remotebrowser`).
 
+## Browser activities
+
+Each browser VM writes what its tabs do, e.g. each navigation and its HTTP status, to `cdp.log` in its dir (see [VM](vm.md#trace)). The app sends these events to its own log too, so they go wherever the rest of it goes: stdout, journald or syslog, and OpenTelemetry.
+
+Each event is sent as the browser saw it. URLs often hold secrets in their query strings, such as sign-in tokens, and a `data:` URL holds a whole page. All of this reaches your log backend, and everyone who can read it, so trust where the logs go.
+
+Each event is one log entry with the message `BROWSER activity`, and these attributes:
+
+- `event.domain`: always `cdp`
+- `rb.browser_id`: the browser
+- `rb.cdp_event`: what happened, e.g. `navigation` (see [VM](vm.md#trace) for all of them)
+- `rb.cdp_time`: when it happened in the guest
+- `rb.cdp_tab`: the CDP target id of the tab
+- `rb.cdp_url`: the URL of the tab
+- `rb.cdp_status`: the HTTP status for `navigation` and `redirect`
+- `rb.cdp_from` and `rb.cdp_to`: the URLs of a `redirect`
+- `rb.cdp_frame`: `main` or `iframe`, for `navigation-failed`
+- `rb.cdp_error`: the network error of `navigation-failed`
+- `rb.cdp_code`: the exit code of the renderer for `tab-crashed`
+
+A `tab-crashed` or `navigation-failed` event is a warning, and the rest are info.
+
+The app reads each `cdp.log` every 2 seconds, and keeps how far it got in `cdp.log.offset` next to it, so an app restart sends each event once. It also reads the rest of the file before it removes a terminated browser, and when it shuts down.
+
 ## Client address
 
 Behind a reverse proxy, the socket peer is the proxy, not the user. This applies to any proxy that sets [`X-Forwarded-For`](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/X-Forwarded-For), such as [nginx](https://nginx.org), a cloud load balancer, or a platform router. Set `TRUSTED_PROXY_HOPS` to the number of proxies in front of the app, so that logs and traces record the real client address.

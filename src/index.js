@@ -42,6 +42,8 @@ if (accel === 'tcg') {
 // Building the image takes minutes, so the server does not wait for it.
 void bootstrapVm();
 
+vms.startCdpLog();
+
 const server = serve({ fetch: app.fetch, hostname: config.host, port: config.port }, () => {
   consola.info('SERVER listening on port', config.port, { 'event.domain': 'server' });
 });
@@ -98,7 +100,11 @@ const shutdown = async (signal) => {
     stopScreencasts(),
     stopHarness(),
     browserMonitors.stopAllBrowserMonitors(),
-    shutdownTelemetry(),
+    // Before telemetry flushes, so its last events go out too.
+    vms
+      .stopCdpLog()
+      .catch(() => {})
+      .then(shutdownTelemetry),
     closeDatabase()
   ]);
   process.exit(0);

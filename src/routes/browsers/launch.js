@@ -263,7 +263,7 @@ const startBrowser = async ({
     await stopUnownedVm(started.data.browserId);
     return;
   }
-  // Watch the browser's page navigations; best-effort, so nothing waits on it.
+  // Watch the browser's status; best-effort, so nothing waits on it.
   void startMonitor({ workspaceId, browserInstanceId, internalBrowserId: started.data.browserId }).then((monitored) => {
     if (monitored.error) {
       consola.error(`Unable to monitor browser ${browserInstanceId}: ${monitored.error}`);

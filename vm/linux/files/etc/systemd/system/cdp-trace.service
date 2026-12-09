@@ -1,0 +1,14 @@
+[Unit]
+Description=Write what the browser's tabs do, e.g. each navigation, for the host
+# QEMU saves this serial port as cdp.log in the machine's dir, so the host
+# sees these events with no CDP connection of its own. chromium.service
+# starts this.
+After=chromium.service
+
+[Service]
+DynamicUser=yes
+ExecStart=/usr/local/bin/cdp-trace
+StandardOutput=file:/dev/virtio-ports/org.remotebrowser.cdp.0
+StandardError=journal
+Restart=always
+RestartSec=2
