@@ -13,7 +13,10 @@
   };
 
   const swapWhenDecoded = (img, src) => {
-    if (img.src === src) return;
+    if (img.src === src) {
+      if (img.complete && img.naturalWidth === 0) img.src = src;
+      return;
+    }
     img.dataset.pendingSrc = src;
     const next = new Image();
     next.src = src;
