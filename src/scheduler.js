@@ -8,9 +8,10 @@ import { cleanupApiKeys } from './models/apikeys.js';
 import { cleanupBrowserHandles } from './models/browser-handles.js';
 import { cleanupCliSessions } from './models/cli.js';
 import { deleteOldBrowserLaunches } from './models/browsers.js';
-import { removeStuckBrowsers } from './browser.js';
+import { removeStuckBrowsers, stopDeletedBrowsers } from './browser.js';
 
 const CLEANUP_QUEUE = 'cleanup';
+const STOP_BROWSERS_QUEUE = 'stop-browsers';
 const EVERY_MINUTE = '* * * * *';
 
 const createBoss = async () => {
@@ -85,6 +86,8 @@ const createScheduler = async () => {
   await boss.createQueue(CLEANUP_QUEUE);
   await boss.schedule(CLEANUP_QUEUE, EVERY_MINUTE);
   await boss.work(CLEANUP_QUEUE, cleanup);
+  await boss.createQueue(STOP_BROWSERS_QUEUE, { retryLimit: 10, retryBackoff: true, expireInSeconds: 120 });
+  await boss.work(STOP_BROWSERS_QUEUE, { includeMetadata: true }, stopDeletedBrowsers);
   consola.info('SCHEDULER started', { 'event.domain': 'scheduler' });
   return boss;
 };
@@ -101,4 +104,4 @@ const drainScheduler = async () => {
   if (boss) await boss.stop();
 };
 
-export { startScheduler, drainScheduler };
+export { startScheduler, drainScheduler, STOP_BROWSERS_QUEUE };

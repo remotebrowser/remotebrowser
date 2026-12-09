@@ -28,6 +28,7 @@ const { generateShortId } = await import('../id.js');
 const { createApiKey } = await import('./apikeys.js');
 const { authenticateApiKey } = await import('../middleware/apikey.js');
 const { getDatabase, closeDatabase } = await import('../db/database.js');
+const { startScheduler, drainScheduler, STOP_BROWSERS_QUEUE } = await import('../scheduler.js');
 
 test.afterEach(async () => closeDatabase());
 
@@ -259,11 +260,91 @@ test('repairPersonalWorkspace recreates a deleted personal workspace at its old 
   assert.equal((await getCollaborator({ workspaceId: 2345, userId: ownerId })).data.role, 'Owner');
 });
 
-test('deleteWorkspaceCascade is an alias for deleteWorkspace', async () => {
-  const ownerId = await makeUser('owner1@example.com');
-  const workspace = await createWorkspace({ name: 'Team', ownerId });
-  assert.deepEqual(await deleteWorkspaceCascade({ workspaceId: workspace.data.workspaceId }), { data: true });
+const withQueue = (run) => async () => {
+  const boss = await startScheduler();
+  await boss.offWork(STOP_BROWSERS_QUEUE);
+  try {
+    await run(boss);
+  } finally {
+    await drainScheduler();
+  }
+};
+
+test(
+  'deleteWorkspaceCascade deletes a workspace without browsers',
+  withQueue(async () => {
+    const ownerId = await makeUser('owner1@example.com');
+    const workspace = await createWorkspace({ name: 'Team', ownerId });
+    assert.deepEqual(await deleteWorkspaceCascade({ workspaceId: workspace.data.workspaceId }), { data: true });
+  })
+);
+
+const seedBrowsers = async (ownerId) => {
+  const workspaceId = (await createWorkspace({ name: 'Team', ownerId })).data.workspaceId;
+  const database = await getDatabase();
+  const browsers = [
+    ['running', 'Qrun00001'],
+    ['suspended', 'Qsus00001'],
+    ['error', 'Qerr00001'],
+    ['terminated', 'Qend00001'],
+    ['starting', '']
+  ];
+  for (const [i, [status, internalId]] of browsers.entries()) {
+    await database.query(
+      `INSERT INTO browser_instances(status,user_id,workspace_id,browser_name,internal_browser_id,public_id,os)
+       VALUES($1,$2,$3,$4,$5,$6,'debian-13')`,
+      [status, ownerId, workspaceId, `b${i}`, internalId, `Bseed0${i}`]
+    );
+  }
+  return workspaceId;
+};
+
+const queuedStops = async (boss) =>
+  (await boss.findJobs(STOP_BROWSERS_QUEUE)).map((job) => job.data.browserId).toSorted();
+
+const countBrowsers = async (workspaceId) =>
+  (await (await getDatabase()).query('SELECT id FROM browser_instances WHERE workspace_id=$1', [workspaceId])).rows
+    .length;
+
+test(
+  'deleteWorkspaceCascade queues a stop for each VM of the workspace with the delete',
+  withQueue(async (boss) => {
+    const ownerId = await makeUser('owner1@example.com');
+    const workspaceId = await seedBrowsers(ownerId);
+    assert.deepEqual(await deleteWorkspaceCascade({ workspaceId }), { data: true });
+    assert.equal(await countBrowsers(workspaceId), 0);
+    assert.deepEqual(await queuedStops(boss), ['Qerr00001', 'Qrun00001', 'Qsus00001']);
+  })
+);
+
+test('deleteWorkspaceCascade starts the scheduler itself before its transaction', async () => {
+  try {
+    const ownerId = await makeUser('owner1@example.com');
+    const workspaceId = await seedBrowsers(ownerId);
+    assert.deepEqual(await deleteWorkspaceCascade({ workspaceId }), { data: true });
+    assert.equal((await queuedStops(await startScheduler())).length, 3);
+  } finally {
+    await drainScheduler();
+  }
 });
+
+test(
+  'deleteWorkspaceCascade keeps the rows and queues nothing when the transaction fails',
+  withQueue(async (boss) => {
+    const ownerId = await makeUser('owner1@example.com');
+    const workspaceId = await seedBrowsers(ownerId);
+    await (
+      await getDatabase()
+    ).exec(`
+    CREATE FUNCTION fail_commit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'commit failed'; END $$;
+    CREATE CONSTRAINT TRIGGER fail_commit AFTER DELETE ON workspaces DEFERRABLE INITIALLY DEFERRED
+      FOR EACH ROW EXECUTE FUNCTION fail_commit();
+  `);
+    assert.match((await deleteWorkspaceCascade({ workspaceId })).error, /commit failed/);
+    assert.equal(await countBrowsers(workspaceId), 5);
+    assert.deepEqual(await queuedStops(boss), []);
+  })
+);
 
 // A key would stop working anyway, but would come back if the same person were
 // invited again; so the key goes with the membership.
