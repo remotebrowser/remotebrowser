@@ -57,6 +57,8 @@ include('/partials/topnav', it) %> <%~ include('/partials/breadcrumbs', it) %>
     </table>
 
     <% if (it.isOwner) { %>
+    <h2>Rename workspace</h2>
+    <p><a href="/workspace/rename" class="btn-secondary">Rename this workspace</a></p>
     <h2>Delete workspace</h2>
     <p><a href="/workspace/delete" class="btn-danger">Delete this workspace</a></p>
     <% } %>

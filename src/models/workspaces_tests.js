@@ -21,6 +21,7 @@ const {
   listInvitationsByWorkspace,
   claimInvitationsForUser,
   transferOwnership,
+  renameWorkspace,
   deleteWorkspaceCascade
 } = await import('./workspaces.js');
 const { findOrCreateUser } = await import('./users.js');
@@ -375,4 +376,65 @@ test('deleteCollaborator deletes the member’s API keys for that workspace only
   await join();
   assert.deepEqual(await authenticateApiKey(`Bearer ${teamKey}`), { error: 'UNAUTHORIZED' }, 'must not come back');
   assert.ok((await authenticateApiKey(`Bearer ${ownKey}`)).data, 'keys of other workspaces stay');
+});
+
+test('renameWorkspace updates the name everywhere it is shown', async () => {
+  const ownerId = await makeUser('owner1@example.com');
+  const memberId = await makeUser('member1@example.com');
+  const workspace = await createWorkspace({ name: 'Team', ownerId });
+  const workspaceId = workspace.data.workspaceId;
+  await createCollaborator({
+    workspaceId,
+    userId: ownerId,
+    email: 'owner1@example.com',
+    role: 'Owner',
+    workspaceName: 'Team'
+  });
+  await createCollaborator({
+    workspaceId,
+    userId: memberId,
+    email: 'member1@example.com',
+    role: 'User',
+    workspaceName: 'Team'
+  });
+  await createInvitation({ workspaceId, email: 'invitee@example.com', role: 'User', workspaceName: 'Team' });
+
+  const renamed = await renameWorkspace({ workspaceId, name: 'Platform' });
+  assert.deepEqual(renamed, { data: true });
+
+  const row = (await (await getDatabase()).query('SELECT name FROM workspaces WHERE id=$1', [workspaceId])).rows[0];
+  assert.equal(row.name, 'Platform');
+  const roster = await listCollaboratorsByWorkspace({ workspaceId });
+  assert.deepEqual(
+    roster.data.map((c) => c.workspaceName),
+    ['Platform', 'Platform']
+  );
+  const invitations = await listInvitationsByWorkspace({ workspaceId });
+  assert.deepEqual(
+    invitations.data.map((i) => i.workspaceName),
+    ['Platform']
+  );
+});
+
+test('renameWorkspace leaves a personal workspace and other workspaces alone', async () => {
+  const ownerId = await makeUser('owner1@example.com');
+  const personal = await ensurePersonalWorkspace({
+    userId: ownerId,
+    email: 'owner1@example.com',
+    personalWorkspaceId: null
+  });
+  const other = await createWorkspace({ name: 'Other', ownerId });
+  await createCollaborator({
+    workspaceId: other.data.workspaceId,
+    userId: ownerId,
+    email: 'owner1@example.com',
+    role: 'Owner',
+    workspaceName: 'Other'
+  });
+
+  const renamed = await renameWorkspace({ workspaceId: personal.data.workspaceId, name: 'Platform' });
+  assert.deepEqual(renamed, { data: false });
+
+  const names = (await listCollaboratorsByUser({ userId: ownerId })).data.map((c) => c.workspaceName).sort();
+  assert.deepEqual(names, ['Other', PERSONAL_WORKSPACE_NAME]);
 });

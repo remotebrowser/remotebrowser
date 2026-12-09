@@ -24,6 +24,7 @@ const workspaceMachine = createMachine({
     roster: {
       on: {
         OPEN_INVITE: { target: 'inviting' },
+        OPEN_RENAME: { target: 'renaming' },
         OPEN_DELETE: { target: 'deleting' },
         COLLABORATOR_JOINS: ({ context }) =>
           context.invited ? { target: 'roster', context: { ...context, invited: false, joined: true } } : undefined,
@@ -52,6 +53,19 @@ const workspaceMachine = createMachine({
     badEmailRejected: { on: { CANCEL: { target: 'roster' } } },
     memberRejected: { on: { CANCEL: { target: 'roster' } } },
     inviteSent: { on: { BACK_TO_ROSTER: { target: 'roster' } } },
+    renaming: {
+      on: {
+        RENAME_BLANK: { target: 'renameRejected' },
+        RENAME_SUBMIT: { target: 'roster' },
+        CANCEL: { target: 'roster' }
+      }
+    },
+    renameRejected: {
+      on: {
+        RENAME_SUBMIT: { target: 'roster' },
+        CANCEL: { target: 'roster' }
+      }
+    },
     rosterAsAdmin: { on: { LEAVE: { target: 'workspaceGone' } } },
     deleting: {
       on: {
@@ -96,6 +110,9 @@ const pageSut = (page, testInfo) => {
   const ownerEmail = `e2e-model-ws-owner-${walkSuffix}@example.com`;
   const collaboratorEmail = `e2e-model-ws-collaborator-${walkSuffix}@example.com`;
   const workspaceName = `Model ${walkSuffix}`;
+  const renamedName = `Renamed ${walkSuffix}`;
+  // Kept out of the model's context, where it would double every roster state.
+  let currentName = workspaceName;
   let collaboratorContext = null;
 
   const collaboratorPage = async () => {
@@ -116,6 +133,7 @@ const pageSut = (page, testInfo) => {
     oracles: { pageError: true, unhandledRejection: true, http: 500 },
     reset: async (page) => {
       await page.context().clearCookies();
+      currentName = workspaceName;
       await signIn(page, ownerEmail);
     },
     events: {
@@ -167,7 +185,7 @@ const pageSut = (page, testInfo) => {
       COLLABORATOR_LEAVES: async (page) => {
         const collaborator = await collaboratorPage();
         await collaborator.goto('/workspaces');
-        await rowOf(collaborator, workspaceName).getByRole('button', { name: 'Switch' }).click();
+        await rowOf(collaborator, currentName).getByRole('button', { name: 'Switch' }).click();
         await collaborator.goto('/workspace');
         await collaborator.getByRole('link', { name: 'Leave workspace' }).click();
         await collaborator.getByRole('button', { name: 'Leave workspace' }).click();
@@ -183,13 +201,23 @@ const pageSut = (page, testInfo) => {
         await page.getByRole('link', { name: 'Leave workspace' }).click();
         await page.getByRole('button', { name: 'Leave workspace' }).click();
       },
+      OPEN_RENAME: (page) => page.getByRole('link', { name: 'Rename this workspace' }).click(),
+      RENAME_BLANK: async (page) => {
+        await page.getByLabel('Workspace name').fill('   ');
+        await page.getByRole('button', { name: 'Rename' }).click();
+      },
+      RENAME_SUBMIT: async (page) => {
+        await page.getByLabel('Workspace name').fill(renamedName);
+        await page.getByRole('button', { name: 'Rename' }).click();
+        currentName = renamedName;
+      },
       OPEN_DELETE: (page) => page.getByRole('link', { name: 'Delete this workspace' }).click(),
       SUBMIT_WRONG_NAME: async (page) => {
-        await page.getByLabel('Confirm workspace name').fill(`${workspaceName} typo`);
+        await page.getByLabel('Confirm workspace name').fill(`${currentName} typo`);
         await page.getByRole('button', { name: 'Delete', exact: true }).click();
       },
       SUBMIT_RIGHT_NAME: async (page) => {
-        await page.getByLabel('Confirm workspace name').fill(workspaceName);
+        await page.getByLabel('Confirm workspace name').fill(currentName);
         await page.getByRole('button', { name: 'Delete', exact: true }).click();
       }
     },
@@ -208,7 +236,7 @@ const pageSut = (page, testInfo) => {
       },
       roster: async (page, { context }) => {
         await expect(page).toHaveURL('/workspace');
-        await expect(page.getByLabel('Breadcrumb').getByRole('link', { name: workspaceName })).toBeVisible();
+        await expect(page.getByLabel('Breadcrumb').getByRole('link', { name: currentName })).toBeVisible();
         await expect(page.getByRole('alert')).toHaveCount(0);
         const row = rowOf(page, collaboratorEmail);
         await expect(row).toHaveCount(context.invited || context.joined ? 1 : 0);
@@ -229,8 +257,16 @@ const pageSut = (page, testInfo) => {
         await expect(page).toHaveURL(/\/workspace\/invite\/sent\?email=/);
         await expect(page.getByText(collaboratorEmail)).toBeVisible();
       },
+      renaming: async (page) => {
+        await expect(page).toHaveURL('/workspace/rename');
+        await expect(page.getByLabel('Workspace name')).toHaveValue(currentName);
+      },
+      renameRejected: async (page) => {
+        await expect(page.getByRole('alert')).toHaveText('A workspace name (up to 80 characters) is required.');
+      },
       rosterAsAdmin: async (page) => {
         await expect(rowOf(page, collaboratorEmail)).toContainText('Owner');
+        await expect(page.getByRole('link', { name: 'Rename this workspace' })).toHaveCount(0);
         await expect(page.getByRole('link', { name: 'Delete this workspace' })).toHaveCount(0);
       },
       deleting: async (page) => {
@@ -242,7 +278,7 @@ const pageSut = (page, testInfo) => {
       },
       workspaceGone: async (page) => {
         await expect(page).toHaveURL('/workspaces');
-        await expect(rowOf(page, workspaceName)).toHaveCount(0);
+        await expect(rowOf(page, currentName)).toHaveCount(0);
         await expect(rowOf(page, 'Personal')).toContainText('Active');
       }
     }
