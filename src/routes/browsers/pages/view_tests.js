@@ -357,3 +357,55 @@ test('GET /browsers/:browserId/screen is black once the browser stops', async ()
   });
   assert.ok(isBlackScreen(res));
 });
+
+test('GET /browsers/:browserId/view lets the viewer keep a suspended frame, and answers 304 while it is unchanged', async () => {
+  const workspaceId = await makeUser();
+  const cookie = makeSessionCookie();
+  const publicId = await makeBrowser(workspaceId, { internalBrowserId: 'br-asleep', status: 'suspended' });
+  cache.firstPages.set('br-asleep', 'page1');
+  cache.screenshots.set('br-asleep:page1', {
+    browserId: 'br-asleep',
+    pageId: 'page1',
+    data: FAKE_JPEG,
+    timestamp: Date.now()
+  });
+  const first = await setupApp().request(`/browsers/${publicId}/view`, { headers: { cookie: `session=${cookie}` } });
+  assert.equal(first.status, 200);
+  assert.equal(first.headers.get('content-type'), 'image/jpeg');
+  assert.equal(first.headers.get('cache-control'), 'private, no-cache');
+  const etag = first.headers.get('etag');
+  assert.match(etag, /^"[A-Za-z0-9_-]+"$/);
+  assert.deepEqual(Buffer.from(await first.arrayBuffer()), FAKE_JPEG);
+
+  const unchanged = await setupApp().request(`/browsers/${publicId}/view`, {
+    headers: { 'cookie': `session=${cookie}`, 'if-none-match': etag }
+  });
+  assert.equal(unchanged.status, 304);
+  assert.equal(unchanged.headers.get('etag'), etag);
+  assert.equal((await unchanged.arrayBuffer()).byteLength, 0);
+
+  cache.screenshots.set('br-asleep:page1', {
+    browserId: 'br-asleep',
+    pageId: 'page1',
+    data: Buffer.from('a newer frame'),
+    timestamp: Date.now()
+  });
+  const changed = await setupApp().request(`/browsers/${publicId}/view`, {
+    headers: { 'cookie': `session=${cookie}`, 'if-none-match': etag }
+  });
+  assert.equal(changed.status, 200);
+  assert.notEqual(changed.headers.get('etag'), etag);
+  cache.firstPages.delete('br-asleep');
+});
+
+test('GET /browsers/:browserId/view never caches the placeholder of a suspended browser with no saved frame', async () => {
+  const workspaceId = await makeUser();
+  const publicId = await makeBrowser(workspaceId, { internalBrowserId: 'br-blank', status: 'suspended' });
+  const res = await setupApp().request(`/browsers/${publicId}/view`, {
+    headers: { cookie: `session=${makeSessionCookie()}` }
+  });
+  assert.equal(res.status, 200);
+  assert.ok(isPng(Buffer.from(await res.arrayBuffer())));
+  assert.equal(res.headers.get('cache-control'), 'no-store, no-cache, must-revalidate');
+  assert.equal(res.headers.get('etag'), null);
+});

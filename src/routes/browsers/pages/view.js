@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { Hono } from 'hono';
 import { consola } from 'consola/basic';
 import { requireUser } from '../../../middleware/auth.js';
@@ -159,12 +160,20 @@ routes.get('/:browserId/view', requireUser, requireWorkspaceRole('User'), async 
   // A suspended VM cannot list its pages, so it is never captured.
   if (status === 'suspended' && internalBrowserId) {
     const frame = await getSuspendedScreenshot(internalBrowserId);
+    if (frame) {
+      const etag = `"${createHash('sha1').update(frame.data).digest('base64url')}"`;
+      c.header('Cache-Control', 'private, no-cache');
+      c.header('ETag', etag);
+      const ifNoneMatch = c.req.header('If-None-Match') ?? '';
+      if (ifNoneMatch.split(',').some((tag) => tag.trim().replace(/^W\//, '') === etag)) {
+        return c.body(null, 304);
+      }
+      return c.body(new Uint8Array(frame.data), 200, { 'Content-Type': 'image/jpeg' });
+    }
     c.header('Cache-Control', 'no-store, no-cache, must-revalidate');
     c.header('Pragma', 'no-cache');
     c.header('Expires', '0');
-    return frame
-      ? c.body(new Uint8Array(frame.data), 200, { 'Content-Type': 'image/jpeg' })
-      : c.body(new Uint8Array(TRANSPARENT_PNG), 200, { 'Content-Type': 'image/png' });
+    return c.body(new Uint8Array(TRANSPARENT_PNG), 200, { 'Content-Type': 'image/png' });
   }
   return sendLiveFrame(c, await liveFrame(instance.data));
 });
