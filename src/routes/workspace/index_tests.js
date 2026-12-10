@@ -104,3 +104,17 @@ test('GET /workspace links Leave workspace to a confirm page', async () => {
   assert.match(body, new RegExp(`href="/workspace/${userPublicId}/remove">Leave workspace<`));
   assert.doesNotMatch(body, /action="\/workspace\/[^"]+\/remove"/);
 });
+
+test('GET /workspace shows the Rename link to the Owner only', async () => {
+  await makeCollaborator({ role: 'Owner' });
+  const owner = await (
+    await setupApp().request('/workspace', { headers: { cookie: `session=${ownerSession()}` } })
+  ).text();
+  assert.match(owner, /href="\/workspace\/rename"/);
+  await closeDatabase();
+  await makeCollaborator({ role: 'Admin' });
+  const admin = await (
+    await setupApp().request('/workspace', { headers: { cookie: `session=${ownerSession()}` } })
+  ).text();
+  assert.doesNotMatch(admin, /href="\/workspace\/rename"/);
+});

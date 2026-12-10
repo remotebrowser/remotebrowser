@@ -4,7 +4,7 @@ A workspace is a group of people who share browsers. Browsers, [API keys](api.md
 
 ## Personal and shared workspaces
 
-Everyone gets a personal workspace when they first sign in. It is only for you: you cannot invite anyone to it, and you cannot delete it.
+Everyone gets a personal workspace when they first sign in. It is only for you: you cannot invite anyone to it, rename it, or delete it.
 
 To work with other people, create a shared workspace. Open the **Workspaces** page and click **Create a new workspace**. A random name is filled in for you; you can change it (up to 80 characters). You become its Owner, and it becomes your active workspace.
 
@@ -45,6 +45,10 @@ When someone leaves or is removed, their API keys for that workspace are deleted
 ## Transfer ownership
 
 The Owner cannot leave or be removed, so the workspace always has someone who can manage it. To hand it over, the Owner clicks **Make owner** next to another member. That member becomes the Owner, and the old Owner becomes an Admin. After that, the old Owner can leave like anyone else.
+
+## Rename a workspace
+
+The Owner can rename a shared workspace from the Collaborators page, with **Rename this workspace**. The rule is the same as when you create one: up to 80 characters. Browsers, API keys, and CLI logins are not affected. Your personal workspace cannot be renamed.
 
 ## Delete a workspace
 

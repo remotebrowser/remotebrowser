@@ -273,6 +273,22 @@ const deleteWorkspaceCascade = async ({ workspaceId }) => {
   }
 };
 
+// Collaborators and invitations keep their own copy of the name.
+const renameWorkspace = async ({ workspaceId, name }) => {
+  const database = await db();
+  try {
+    return await database.transaction(async (tx) => {
+      const r = await tx.query('UPDATE workspaces SET name=$2 WHERE id=$1 AND NOT personal', [workspaceId, name]);
+      if (r.rowCount === 0) return { data: false };
+      await tx.query('UPDATE collaborators SET workspace_name=$2 WHERE workspace_id=$1', [workspaceId, name]);
+      await tx.query('UPDATE invitations SET workspace_name=$2 WHERE workspace_id=$1', [workspaceId, name]);
+      return { data: true };
+    });
+  } catch (e) {
+    return { error: e.message };
+  }
+};
+
 const repairPersonalWorkspace = async ({ userId, email, workspaceId }) => {
   const w = await createWorkspace({
     name: PERSONAL_WORKSPACE_NAME,
@@ -320,5 +336,6 @@ export {
   listInvitationsByWorkspace,
   claimInvitationsForUser,
   transferOwnership,
+  renameWorkspace,
   deleteWorkspaceCascade
 };
