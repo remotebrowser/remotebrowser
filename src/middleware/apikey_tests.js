@@ -145,3 +145,46 @@ test('authenticateApiKey accepts a CLI token and acts in its workspace', async (
   assert.deepEqual(expired, { error: 'UNAUTHORIZED', expired: true });
   assert.deepEqual(await authenticateApiKey('Bearer rb-cli-v1-junk'), { error: 'UNAUTHORIZED' });
 });
+
+const makeMcpToken = async ({ userId, workspaceId }) => {
+  const crypto = await import('node:crypto');
+  const { createOauthRequest, decideOauthRequest, redeemOauthCode } = await import('../models/oauth.js');
+  const clientId = 'https://client.example/metadata.json';
+  const redirectUri = 'http://127.0.0.1:9999/callback';
+  const codeVerifier = 'v'.repeat(43);
+  const codeChallenge = crypto.createHash('sha256').update(codeVerifier).digest('base64url');
+  const request = await createOauthRequest({ clientId, clientName: 'Test', redirectUri, state: 's', codeChallenge });
+  const decided = await decideOauthRequest({ requestKey: request.data.requestKey, approve: true, userId, workspaceId });
+  const redeemed = await redeemOauthCode({ code: decided.data.code, clientId, redirectUri, codeVerifier });
+  return redeemed.data.token;
+};
+
+// The MCP login is only for /mcp, so a leaked MCP token cannot drive the REST API.
+test('authenticateApiKey refuses an MCP token', async () => {
+  const { userId, personalWorkspaceId } = await makeUser();
+  const token = await makeMcpToken({ userId, workspaceId: personalWorkspaceId });
+  assert.deepEqual(await authenticateApiKey(`Bearer ${token}`), { error: 'UNAUTHORIZED' });
+});
+
+test('authenticateMcpToken accepts only an MCP token', async () => {
+  const { authenticateMcpToken } = await import('./apikey.js');
+  const { createDeviceAuthorization, decideDeviceAuthorization, pollDeviceAuthorization } =
+    await import('../models/cli.js');
+  const { userId, personalWorkspaceId } = await makeUser();
+  const mcpToken = await makeMcpToken({ userId, workspaceId: personalWorkspaceId });
+  const apiKey = await makeKey({ workspaceId: personalWorkspaceId, userId });
+  const started = await createDeviceAuthorization({});
+  await decideDeviceAuthorization({
+    userCode: started.data.userCode,
+    approve: true,
+    userId,
+    workspaceId: personalWorkspaceId
+  });
+  const cliToken = (await pollDeviceAuthorization({ deviceCode: started.data.deviceCode })).data.token;
+
+  const authenticated = await authenticateMcpToken(`Bearer ${mcpToken}`);
+  assert.equal(authenticated.data.user.id, userId);
+  assert.deepEqual(authenticated.data.workspace, { id: personalWorkspaceId, role: 'Owner', isPersonal: true });
+  assert.deepEqual(await authenticateMcpToken(`Bearer ${apiKey}`), { error: 'UNAUTHORIZED' });
+  assert.deepEqual(await authenticateMcpToken(`Bearer ${cliToken}`), { error: 'UNAUTHORIZED' });
+});

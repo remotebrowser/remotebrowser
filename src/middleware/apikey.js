@@ -20,14 +20,16 @@ const loadKeyWorkspace = async ({ workspaceId, user }) => {
   return { data: { id: workspaceId, role: collaborator.data.role, isPersonal: false } };
 };
 
-// The credential behind a Bearer token: an API key or a CLI login. Both act
-// for their creator in one workspace. An expired CLI token gets its own error,
-// so the CLI can ask the user to log in again.
-const findCredential = async (token, now) => {
+// The credential behind a Bearer token, if the caller accepts its kind: an API
+// key ('api_key'), a CLI login ('cli') or an MCP login ('mcp'). Each acts for
+// its creator in one workspace. An expired login gets its own error, so the
+// CLI can ask the user to log in again.
+const findCredential = async (token, now, accepted) => {
   if (isCliToken(token)) {
     if (!isWellFormedCliToken(token)) return { data: null };
     const found = await findCliSessionByToken({ token });
     if (found.error || !found.data) return found;
+    if (!accepted.includes(found.data.kind)) return { data: null };
     if (found.data.expiresTimestamp <= now) return { data: null, expired: true };
     return {
       data: {
@@ -39,7 +41,7 @@ const findCredential = async (token, now) => {
     };
   }
   // The MAC check refuses a wrong credential without a database read.
-  if (!isWellFormedApiKey(token)) return { data: null };
+  if (!accepted.includes('api_key') || !isWellFormedApiKey(token)) return { data: null };
   const found = await findActiveApiKey({ apiKey: token, now });
   if (found.error || !found.data) return found;
   return {
@@ -52,18 +54,10 @@ const findCredential = async (token, now) => {
   };
 };
 
-/**
- * Resolves an Authorization header to the user and workspace its API key or
- * CLI token acts for. Every wrong credential gets the same UNAUTHORIZED error,
- * so a caller cannot learn what was wrong. Only an expired CLI token adds
- * expired: true. Any other error means the lookup failed.
- * @param {string | undefined} authorization
- * @returns {Promise<{data?: {user: {id: number, email: string}, workspace: {id: number, role: string, isPersonal: boolean}, logAttributes: Record<string, string>}, error?: string, expired?: boolean}>}
- */
-const authenticateApiKey = async (authorization, now = Date.now()) => {
+const authenticate = async (authorization, now, accepted) => {
   const match = BEARER_PATTERN.exec(typeof authorization === 'string' ? authorization : '');
   if (!match) return { error: 'UNAUTHORIZED' };
-  const found = await findCredential(match[1], now);
+  const found = await findCredential(match[1], now, accepted);
   if (found.error) return { error: found.error };
   if (!found.data) return found.expired ? { error: 'UNAUTHORIZED', expired: true } : { error: 'UNAUTHORIZED' };
   const user = await getUser({ id: found.data.userId });
@@ -87,15 +81,30 @@ const authenticateApiKey = async (authorization, now = Date.now()) => {
   };
 };
 
+/**
+ * Resolves an Authorization header for the REST API: an API key or a CLI
+ * token. Every wrong credential, an MCP token too, gets the same UNAUTHORIZED
+ * error, so a caller cannot learn what was wrong. Only an expired CLI token
+ * adds expired: true. Any other error means the lookup failed.
+ * @param {string | undefined} authorization
+ * @returns {Promise<{data?: {user: {id: number, email: string}, workspace: {id: number, role: string, isPersonal: boolean}, logAttributes: Record<string, string>}, error?: string, expired?: boolean}>}
+ */
+const authenticateApiKey = (authorization, now = Date.now()) => authenticate(authorization, now, ['api_key', 'cli']);
+
+// An MCP client always signs in through the web login, so /mcp needs no key,
+// and a leaked MCP token cannot drive the REST API.
+/** @type {typeof authenticateApiKey} */
+const authenticateMcpToken = (authorization, now = Date.now()) => authenticate(authorization, now, ['mcp']);
+
 // Sets the same 'user' and 'workspace' as the session guards, so API handlers
 // can share helpers with the pages.
-const requireApiKey = async (c, next) => {
-  const authenticated = await authenticateApiKey(c.req.header('Authorization'));
+const guard = (check, refusal) => async (c, next) => {
+  const authenticated = await check(c.req.header('Authorization'));
   if (authenticated.error === 'UNAUTHORIZED') {
     c.header('WWW-Authenticate', 'Bearer');
     // The CLI shows this text and adds how to log in again.
     if (authenticated.expired) return c.json({ error: 'Your login has expired.' }, 401);
-    return c.json({ error: 'A valid API key is required.' }, 401);
+    return c.json({ error: refusal }, 401);
   }
   if (authenticated.error) {
     consola.error('API could not check a key', { 'event.domain': 'api', 'error.type': String(authenticated.error) });
@@ -107,4 +116,8 @@ const requireApiKey = async (c, next) => {
   await next();
 };
 
-export { authenticateApiKey, requireApiKey, loadKeyWorkspace };
+const requireApiKey = guard(authenticateApiKey, 'A valid API key is required.');
+
+const requireMcpToken = guard(authenticateMcpToken, 'A valid MCP login is required.');
+
+export { authenticateApiKey, authenticateMcpToken, requireApiKey, requireMcpToken, loadKeyWorkspace };

@@ -8,7 +8,7 @@ process.env.PGLITE_DATA_DIR = 'memory://';
 const { createSessionCookie } = await import('../../auth/session.js');
 const { sign } = await import('../../auth/signing.js');
 const { routes, wellKnown } = await import('./index.js');
-const { authenticateApiKey } = await import('../../middleware/apikey.js');
+const { authenticateMcpToken } = await import('../../middleware/apikey.js');
 const { listCliSessionsByUser } = await import('../../models/cli.js');
 const { findOrCreateUser } = await import('../../models/users.js');
 const { ensurePersonalWorkspace } = await import('../../models/workspaces.js');
@@ -233,7 +233,7 @@ test('approving and exchanging the code gives a token that acts for the user in 
   assert.match(token.access_token, /^rb-cli-v1-/);
   assert.equal(token.token_type, 'Bearer');
   assert.equal(token.expires_in, 30 * 24 * 60 * 60);
-  const authenticated = await authenticateApiKey(`Bearer ${token.access_token}`);
+  const authenticated = await authenticateMcpToken(`Bearer ${token.access_token}`);
   assert.equal(authenticated.data.user.id, user.userId);
   assert.equal(authenticated.data.workspace.id, user.workspaceId);
   const sessions = await listCliSessionsByUser({ workspaceId: user.workspaceId, userId: user.userId });

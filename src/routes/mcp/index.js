@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { consola } from 'consola/basic';
 import { z } from 'zod';
 import { McpServer, createMcpHandler } from '@modelcontextprotocol/server';
-import { requireApiKey } from '../../middleware/apikey.js';
+import { requireMcpToken } from '../../middleware/apikey.js';
 import { absoluteOrigin } from '../../origin.js';
 import { listBrowserInstancesByWorkspace } from '../../models/browsers.js';
 import { BROWSER_APPS, DEFAULT_BROWSER_APP, DEFAULT_OS, OSES } from '../../vm/index.js';
@@ -33,7 +33,7 @@ const pointToLogin = async (c, next) => {
   }
 };
 
-routes.use('*', sameOriginOnly, pointToLogin, requireApiKey);
+routes.use('*', sameOriginOnly, pointToLogin, requireMcpToken);
 
 const BROWSER_ID = z.string().describe('The browser ID, such as B5xqk2m.');
 
@@ -255,7 +255,7 @@ const handler = createMcpHandler(({ authInfo }) => buildServer(authInfo.extra), 
   onerror: (error) => logError('MCP could not serve a request', error)
 });
 
-// The key was checked by requireApiKey; the SDK only carries its result.
+// The token was checked by requireMcpToken; the SDK only carries its result.
 routes.post('/', (c) =>
   handler.fetch(c.req.raw, {
     authInfo: {
