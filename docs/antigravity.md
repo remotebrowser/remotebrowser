@@ -36,11 +36,7 @@ A task run with `-p` can't ask you for approval, so allow the commands that the 
 ```json
 {
   "permissions": {
-    "allow": [
-      "command(remotebrowser)",
-      "command(npm)",
-      "command(node)"
-    ]
+    "allow": ["command(remotebrowser)", "command(npm)", "command(node)"]
   }
 }
 ```
