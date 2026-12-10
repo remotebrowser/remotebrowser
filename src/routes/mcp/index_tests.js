@@ -82,8 +82,7 @@ const makeUser = async (email = 'user@example.com') => {
 const makeApiKey = async ({ workspaceId, userId }) =>
   (await createApiKey({ workspaceId, userId, name: 'test', expiration: '1d' })).data.apiKey;
 
-// Goes through the same web login an MCP client uses.
-const makeToken = async ({ workspaceId, userId }) => {
+const makeMcpToken = async ({ workspaceId, userId }) => {
   const clientId = 'https://client.example/metadata.json';
   const redirectUri = 'http://127.0.0.1:9999/callback';
   const codeVerifier = 'v'.repeat(43);
@@ -193,7 +192,6 @@ test('POST /mcp answers 401 with a challenge that points to the login metadata',
   }
 });
 
-// An MCP client signs in through the web login, so a key or CLI token is never needed here.
 test('POST /mcp refuses an API key and a CLI token', async () => {
   const user = await makeUser();
   const app = setupApp();
@@ -209,21 +207,21 @@ test('POST /mcp refuses an API key and a CLI token', async () => {
 
 test('POST /mcp refuses a request from another origin', async () => {
   const user = await makeUser();
-  const token = await makeToken(user);
+  const token = await makeMcpToken(user);
   const res = await post(setupApp(), INITIALIZE, { token, headers: { origin: 'https://evil.example' } });
   assert.equal(res.status, 403);
 });
 
 test('POST /mcp accepts a request from its own origin', async () => {
   const user = await makeUser();
-  const token = await makeToken(user);
+  const token = await makeMcpToken(user);
   const res = await post(setupApp(), INITIALIZE, { token, headers: { origin: 'http://localhost' } });
   assert.equal(res.status, 200);
 });
 
 test('GET and DELETE /mcp answer 405, as the server keeps no stream or session', async () => {
   const user = await makeUser();
-  const token = await makeToken(user);
+  const token = await makeMcpToken(user);
   const app = setupApp();
   for (const method of ['GET', 'DELETE']) {
     const res = await app.request('/mcp', { method, headers: { authorization: `Bearer ${token}` } });
@@ -234,7 +232,7 @@ test('GET and DELETE /mcp answer 405, as the server keeps no stream or session',
 
 test('initialize names the server and offers tools, with no session', async () => {
   const user = await makeUser();
-  const token = await makeToken(user);
+  const token = await makeMcpToken(user);
   const res = await post(setupApp(), INITIALIZE, { token });
   assert.equal(res.status, 200);
   assert.equal(res.headers.get('mcp-session-id'), null);
@@ -245,7 +243,7 @@ test('initialize names the server and offers tools, with no session', async () =
 
 test('tools/list offers the browser tools, with hints that say which ones change or end a browser', async () => {
   const user = await makeUser();
-  const token = await makeToken(user);
+  const token = await makeMcpToken(user);
   const { tools } = await rpc(setupApp(), token, 'tools/list');
   const hints = Object.fromEntries(tools.map((tool) => [tool.name, tool.annotations]));
   assert.deepEqual(hints, {
@@ -272,7 +270,7 @@ test('list_browsers lists the starting and running browsers of the key’s works
   const starting = await makeBrowser({ ...user, status: 'starting' });
   await makeBrowser({ ...user, status: 'suspended' });
   await makeBrowser(other);
-  const token = await makeToken(user);
+  const token = await makeMcpToken(user);
   const result = await callTool(setupApp(), token, 'list_browsers');
   assert.notEqual(result.isError, true);
   const listed = result.structuredContent.browsers;
@@ -288,7 +286,7 @@ test('list_browsers lists the starting and running browsers of the key’s works
 test('get_browser returns the browser, in any status', async () => {
   const user = await makeUser();
   const browserId = await makeBrowser({ ...user, status: 'suspended', description: 'Kept' });
-  const token = await makeToken(user);
+  const token = await makeMcpToken(user);
   const result = await callTool(setupApp(), token, 'get_browser', { browser_id: browserId });
   assert.notEqual(result.isError, true);
   assert.equal(result.structuredContent.browser_id, browserId);
@@ -300,7 +298,7 @@ test('get_browser reports a browser of another workspace as not found', async ()
   const user = await makeUser();
   const other = await makeUser('other@example.com');
   const browserId = await makeBrowser(other);
-  const token = await makeToken(user);
+  const token = await makeMcpToken(user);
   const result = await callTool(setupApp(), token, 'get_browser', { browser_id: browserId });
   assert.equal(result.isError, true);
   assert.equal(result.content[0].text, 'Browser not found.');
@@ -308,7 +306,7 @@ test('get_browser reports a browser of another workspace as not found', async ()
 
 test('get_browser without a browser_id is a tool error the model can fix', async () => {
   const user = await makeUser();
-  const token = await makeToken(user);
+  const token = await makeMcpToken(user);
   const result = await callTool(setupApp(), token, 'get_browser', {});
   assert.equal(result.isError, true);
   assert.match(result.content[0].text, /browser_id/);
@@ -316,7 +314,7 @@ test('get_browser without a browser_id is a tool error the model can fix', async
 
 test('a client on the 2026-07-28 protocol discovers the server without a fallback', async () => {
   const user = await makeUser();
-  const token = await makeToken(user);
+  const token = await makeMcpToken(user);
   const result = await modernRpc(setupApp(), token, 'server/discover');
   assert.ok(result.supportedVersions.includes(MODERN));
   assert.equal(result._meta['io.modelcontextprotocol/serverInfo'].name, 'remotebrowser');
@@ -326,7 +324,7 @@ test('a client on the 2026-07-28 protocol discovers the server without a fallbac
 test('a client on the 2026-07-28 protocol calls a tool', async () => {
   const user = await makeUser();
   const browserId = await makeBrowser(user);
-  const token = await makeToken(user);
+  const token = await makeMcpToken(user);
   const result = await modernRpc(setupApp(), token, 'tools/call', {
     name: 'get_browser',
     arguments: { browser_id: browserId }
@@ -337,7 +335,7 @@ test('a client on the 2026-07-28 protocol calls a tool', async () => {
 test('get_browser includes the proxy, with its password hidden', async () => {
   const user = await makeUser();
   const browserId = await makeBrowser(user);
-  const token = await makeToken(user);
+  const token = await makeMcpToken(user);
   fakeVms();
   await callTool(setupApp(), token, 'configure_browser', {
     browser_id: browserId,
@@ -349,7 +347,7 @@ test('get_browser includes the proxy, with its password hidden', async () => {
 
 test('launch_browser launches a browser in the key’s workspace, with its settings', async () => {
   const user = await makeUser();
-  const token = await makeToken(user);
+  const token = await makeMcpToken(user);
   const calls = fakeVms({ launchBrowser: neverResolves });
   const result = await callTool(setupApp(), token, 'launch_browser', {
     description: 'For QA testing',
@@ -368,7 +366,7 @@ test('launch_browser launches a browser in the key’s workspace, with its setti
 
 test('launch_browser waits until the browser runs, by default', async () => {
   const user = await makeUser();
-  const token = await makeToken(user);
+  const token = await makeMcpToken(user);
   fakeVms();
   const result = await callTool(setupApp(), token, 'launch_browser');
   assert.notEqual(result.isError, true, JSON.stringify(result));
@@ -378,7 +376,7 @@ test('launch_browser waits until the browser runs, by default', async () => {
 
 test('launch_browser refuses a setting that is not allowed, with the REST API’s message', async () => {
   const user = await makeUser();
-  const token = await makeToken(user);
+  const token = await makeMcpToken(user);
   fakeVms();
   const result = await callTool(setupApp(), token, 'launch_browser', { os: 'windows', wait: false });
   assert.equal(result.isError, true);
@@ -387,7 +385,7 @@ test('launch_browser refuses a setting that is not allowed, with the REST API’
 
 test('launch_browser over the launch rate says when to try again', async () => {
   const user = await makeUser();
-  const token = await makeToken(user);
+  const token = await makeMcpToken(user);
   await (
     await getDatabase()
   ).query(
@@ -407,7 +405,7 @@ test('launch_browser over the launch rate says when to try again', async () => {
 test('suspend_browser and resume_browser move a browser from running to suspended and back', async () => {
   const user = await makeUser();
   const browserId = await makeBrowser(user);
-  const token = await makeToken(user);
+  const token = await makeMcpToken(user);
   const calls = fakeVms();
   const suspended = await callTool(setupApp(), token, 'suspend_browser', { browser_id: browserId });
   assert.deepEqual(suspended.structuredContent, { browser_id: browserId, status: 'suspended' });
@@ -421,7 +419,7 @@ test('suspend_browser and resume_browser move a browser from running to suspende
 test('suspend_browser and resume_browser say what status a browser in the wrong state is in', async () => {
   const user = await makeUser();
   const running = await makeBrowser(user);
-  const token = await makeToken(user);
+  const token = await makeMcpToken(user);
   fakeVms();
   const result = await callTool(setupApp(), token, 'resume_browser', { browser_id: running });
   assert.equal(result.isError, true);
@@ -431,7 +429,7 @@ test('suspend_browser and resume_browser say what status a browser in the wrong 
 test('configure_browser sets the proxy and hides its password', async () => {
   const user = await makeUser();
   const browserId = await makeBrowser(user);
-  const token = await makeToken(user);
+  const token = await makeMcpToken(user);
   const calls = fakeVms();
   const result = await callTool(setupApp(), token, 'configure_browser', {
     browser_id: browserId,
@@ -449,7 +447,7 @@ test('configure_browser sets the proxy and hides its password', async () => {
 test('configure_browser refuses a proxy URL that is not valid', async () => {
   const user = await makeUser();
   const browserId = await makeBrowser(user);
-  const token = await makeToken(user);
+  const token = await makeMcpToken(user);
   const calls = fakeVms();
   const result = await callTool(setupApp(), token, 'configure_browser', { browser_id: browserId, proxy: 'ftp://x' });
   assert.equal(result.isError, true);
@@ -459,7 +457,7 @@ test('configure_browser refuses a proxy URL that is not valid', async () => {
 test('terminate_browser ends the browser', async () => {
   const user = await makeUser();
   const browserId = await makeBrowser(user);
-  const token = await makeToken(user);
+  const token = await makeMcpToken(user);
   const calls = fakeVms();
   const result = await callTool(setupApp(), token, 'terminate_browser', { browser_id: browserId });
   assert.deepEqual(result.structuredContent, { browser_id: browserId, status: 'terminated' });
@@ -470,7 +468,7 @@ test('terminate_browser ends the browser', async () => {
 test('a User may not suspend, resume, configure, or terminate a browser someone else launched', async () => {
   const { owner, member } = await makeTeam();
   const browserId = await makeBrowser(owner);
-  const token = await makeToken(member);
+  const token = await makeMcpToken(member);
   const calls = fakeVms();
   for (const [name, args] of [
     ['suspend_browser', {}],
@@ -490,7 +488,7 @@ test('the write tools report a browser of another workspace as not found', async
   const user = await makeUser();
   const other = await makeUser('other@example.com');
   const theirs = await makeBrowser(other);
-  const token = await makeToken(user);
+  const token = await makeMcpToken(user);
   fakeVms();
   for (const [name, args] of [
     ['suspend_browser', {}],

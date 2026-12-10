@@ -20,10 +20,7 @@ const loadKeyWorkspace = async ({ workspaceId, user }) => {
   return { data: { id: workspaceId, role: collaborator.data.role, isPersonal: false } };
 };
 
-// The credential behind a Bearer token, if the caller accepts its kind: an API
-// key ('api_key'), a CLI login ('cli') or an MCP login ('mcp'). Each acts for
-// its creator in one workspace. An expired login gets its own error, so the
-// CLI can ask the user to log in again.
+/** @param {Array<'api_key' | 'cli' | 'mcp'>} accepted */
 const findCredential = async (token, now, accepted) => {
   if (isCliToken(token)) {
     if (!isWellFormedCliToken(token)) return { data: null };
@@ -54,6 +51,7 @@ const findCredential = async (token, now, accepted) => {
   };
 };
 
+/** @param {Array<'api_key' | 'cli' | 'mcp'>} accepted */
 const authenticate = async (authorization, now, accepted) => {
   const match = BEARER_PATTERN.exec(typeof authorization === 'string' ? authorization : '');
   if (!match) return { error: 'UNAUTHORIZED' };
@@ -91,8 +89,6 @@ const authenticate = async (authorization, now, accepted) => {
  */
 const authenticateApiKey = (authorization, now = Date.now()) => authenticate(authorization, now, ['api_key', 'cli']);
 
-// An MCP client always signs in through the web login, so /mcp needs no key,
-// and a leaked MCP token cannot drive the REST API.
 /** @type {typeof authenticateApiKey} */
 const authenticateMcpToken = (authorization, now = Date.now()) => authenticate(authorization, now, ['mcp']);
 

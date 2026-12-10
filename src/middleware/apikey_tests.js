@@ -159,7 +159,6 @@ const makeMcpToken = async ({ userId, workspaceId }) => {
   return redeemed.data.token;
 };
 
-// The MCP login is only for /mcp, so a leaked MCP token cannot drive the REST API.
 test('authenticateApiKey refuses an MCP token', async () => {
   const { userId, personalWorkspaceId } = await makeUser();
   const token = await makeMcpToken({ userId, workspaceId: personalWorkspaceId });
