@@ -40,7 +40,13 @@ const mcpLoginMachine = createMachine({
         VIEW_CLIENTS: { target: 'clientListed' }
       }
     },
-    clientListed: { on: { REVOKE: { target: 'revoked' } } },
+    clientListed: {
+      on: {
+        REVOKE: { target: 'revoked' },
+        USE_API_KEY: { target: 'keyRefused' }
+      }
+    },
+    keyRefused: {},
     revoked: { on: { START_AGAIN: { target: 'consent' } } }
   }
 });
@@ -108,6 +114,7 @@ const pageSut = (page, testInfo) => {
   let consentUrl;
   let code;
   let token;
+  let apiKey;
   const startLogin = async (page) => {
     verifier = randomBytes(32).toString('base64url');
     const authorize = new URL(issuer.authorization_endpoint);
@@ -181,6 +188,12 @@ const pageSut = (page, testInfo) => {
       REOPEN_CONSENT: (page) => page.goto(consentUrl),
       REPLAY_CODE: () => expectCodeRejected(verifier),
       VIEW_CLIENTS: (page) => page.goto('/'),
+      USE_API_KEY: async (page) => {
+        await page.getByRole('link', { name: 'New API key' }).click();
+        await page.getByRole('button', { name: 'Generate' }).click();
+        await page.getByRole('button', { name: 'View Key' }).click();
+        apiKey = await page.locator('.api-key-value').innerText();
+      },
       REVOKE: async (page) => {
         await page.getByRole('link', { name: client.name }).click();
         await page.getByRole('button', { name: 'Revoke' }).click();
@@ -215,9 +228,20 @@ const pageSut = (page, testInfo) => {
         const { tools } = await mcp.listTools();
         expect(tools.map((tool) => tool.name)).toContain('list_browsers');
         await mcp.close();
+        const rest = await fetch(`${BASE}/api/v1/browsers`, { headers: { Authorization: `Bearer ${token}` } });
+        expect(rest.status).toBe(401);
       },
       clientListed: async (page) => {
         await expect(clientRow(page)).toContainText('MCP');
+      },
+      keyRefused: async () => {
+        const response = await fetch(RESOURCE, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${apiKey}` },
+          body: '{}'
+        });
+        expect(response.status).toBe(401);
+        expect(response.headers.get('www-authenticate')).toBe(`Bearer resource_metadata="${RESOURCE_METADATA}"`);
       },
       revoked: async (page) => {
         await expect(page).toHaveURL('/');

@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import { test, expect } from '@playwright/test';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
-import { generateApiKey, signIn, useQemuVms } from './helpers.js';
+import { signIn, useQemuVms } from './helpers.js';
 
 useQemuVms();
 
@@ -71,7 +71,6 @@ const call = async (client, name, args = {}) => {
 
 test('an MCP client manages a browser from launch to terminate', async ({ page, request, baseURL }) => {
   await signIn(page, MCP_OWNER_EMAIL);
-  const apiKey = await generateApiKey(page, 'e2e-mcp');
   const token = await mcpLogin(page, baseURL);
 
   const unauthorized = await request.post('/mcp', { data: {} });
@@ -79,9 +78,6 @@ test('an MCP client manages a browser from launch to terminate', async ({ page, 
   expect(unauthorized.headers()['www-authenticate']).toBe(
     `Bearer resource_metadata="${baseURL}/.well-known/oauth-protected-resource/mcp"`
   );
-
-  const withKey = await request.post('/mcp', { data: {}, headers: { Authorization: `Bearer ${apiKey}` } });
-  expect(withKey.status()).toBe(401);
 
   const client = await connect(baseURL, token);
   const { tools } = await client.listTools();
