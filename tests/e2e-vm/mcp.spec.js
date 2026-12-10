@@ -1,16 +1,66 @@
+import { createHash, randomBytes } from 'node:crypto';
+import { createServer } from 'node:http';
 import { test, expect } from '@playwright/test';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
-import { generateApiKey, signIn, useQemuVms } from './helpers.js';
+import { signIn, useQemuVms } from './helpers.js';
 
 useQemuVms();
 
 const MCP_OWNER_EMAIL = 'e2e-mcp-owner@example.com';
 
-const connect = async (baseURL, apiKey) => {
+const connect = async (baseURL, token) => {
   const client = new Client({ name: 'e2e', version: '1.0.0' });
-  const headers = { Authorization: `Bearer ${apiKey}` };
+  const headers = { Authorization: `Bearer ${token}` };
   await client.connect(new StreamableHTTPClientTransport(new URL('/mcp', baseURL), { requestInit: { headers } }));
   return client;
+};
+
+// What an MCP client does: sign in through the browser and redeem the code.
+const mcpLogin = async (page, baseURL) => {
+  const server = createServer((req, res) => {
+    if (req.url === '/client.json') {
+      res.setHeader('content-type', 'application/json');
+      res.end(JSON.stringify({ client_id: clientId, client_name: 'e2e', redirect_uris: [redirectUri] }));
+      return;
+    }
+    res.end('You can close this tab.');
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const clientId = `${origin}/client.json`;
+  const redirectUri = `${origin}/callback`;
+  const resource = new URL('/mcp', baseURL).toString();
+  const verifier = randomBytes(32).toString('base64url');
+  try {
+    const authorize = new URL('/oauth/authorize', baseURL);
+    authorize.search = new URLSearchParams({
+      response_type: 'code',
+      client_id: clientId,
+      redirect_uri: redirectUri,
+      state: 'e2e',
+      code_challenge: createHash('sha256').update(verifier).digest('base64url'),
+      code_challenge_method: 'S256',
+      resource
+    }).toString();
+    await page.goto(authorize.toString());
+    await page.getByRole('button', { name: 'Connect' }).click();
+    await page.waitForURL(`${redirectUri}?**`);
+    const code = new URL(page.url()).searchParams.get('code');
+    const issued = await fetch(new URL('/oauth/token', baseURL), {
+      method: 'POST',
+      body: new URLSearchParams({
+        grant_type: 'authorization_code',
+        code,
+        client_id: clientId,
+        redirect_uri: redirectUri,
+        code_verifier: verifier,
+        resource
+      })
+    });
+    return (await issued.json()).access_token;
+  } finally {
+    server.close();
+  }
 };
 
 const call = async (client, name, args = {}) => {
@@ -21,7 +71,7 @@ const call = async (client, name, args = {}) => {
 
 test('an MCP client manages a browser from launch to terminate', async ({ page, request, baseURL }) => {
   await signIn(page, MCP_OWNER_EMAIL);
-  const apiKey = await generateApiKey(page, 'e2e-mcp');
+  const token = await mcpLogin(page, baseURL);
 
   const unauthorized = await request.post('/mcp', { data: {} });
   expect(unauthorized.status()).toBe(401);
@@ -29,7 +79,7 @@ test('an MCP client manages a browser from launch to terminate', async ({ page, 
     `Bearer resource_metadata="${baseURL}/.well-known/oauth-protected-resource/mcp"`
   );
 
-  const client = await connect(baseURL, apiKey);
+  const client = await connect(baseURL, token);
   const { tools } = await client.listTools();
   expect(tools.map((tool) => tool.name)).toEqual([
     'list_browsers',
