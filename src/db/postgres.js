@@ -1,3 +1,4 @@
+import { consola } from 'consola/basic';
 import pg from 'pg';
 
 const { Pool } = pg;
@@ -14,6 +15,9 @@ const normalize = (result) => ({
 
 const createPostgresDatabase = async ({ connectionString, ssl }) => {
   const pool = new Pool({ connectionString, ssl, max: 5 });
+  pool.on('error', (error) => {
+    consola.error('DATABASE idle client error', { 'event.domain': 'database', 'error.type': error.message });
+  });
   // Fail at boot, not on the first request.
   await pool.query('SELECT 1');
 
@@ -26,6 +30,9 @@ const createPostgresDatabase = async ({ connectionString, ssl }) => {
       // A transaction needs one held connection for its whole lifetime; pool.query()
       // alone would check out a different connection per call.
       const client = await pool.connect();
+      const onError = (error) =>
+        consola.error('DATABASE client error', { 'event.domain': 'database', 'error.type': error.message });
+      client.on('error', onError);
       try {
         await client.query('BEGIN');
         const result = await callback({
@@ -38,6 +45,7 @@ const createPostgresDatabase = async ({ connectionString, ssl }) => {
         await client.query('ROLLBACK');
         throw error;
       } finally {
+        client.off('error', onError);
         client.release();
       }
     },
