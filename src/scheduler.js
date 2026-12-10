@@ -7,6 +7,7 @@ import { deleteExpiredSigninCodes } from './models/users.js';
 import { cleanupApiKeys } from './models/apikeys.js';
 import { cleanupBrowserHandles } from './models/browser-handles.js';
 import { cleanupCliSessions } from './models/cli.js';
+import { cleanupOauthRequests } from './models/oauth.js';
 import { deleteOldBrowserLaunches } from './models/browsers.js';
 import { removeStuckBrowsers, stopDeletedBrowsers } from './browser.js';
 
@@ -70,6 +71,13 @@ const cleanup = async () => {
     consola.error('SCHEDULER could not remove expired CLI sessions', {
       'event.domain': 'scheduler',
       'error.type': String(removedCliSessions.error)
+    });
+  }
+  const removedOauthRequests = await cleanupOauthRequests();
+  if (removedOauthRequests.error) {
+    consola.error('SCHEDULER could not remove expired MCP logins', {
+      'event.domain': 'scheduler',
+      'error.type': String(removedOauthRequests.error)
     });
   }
   const duration = Math.round(performance.now() - timestamp);

@@ -1,0 +1,46 @@
+<% layout('/layout', { title: 'Connect ' + (it.clientName || it.clientHost), bodyClass: 'auth' }) %> <%~
+include('/partials/auth-aside') %>
+<main class="signin-main">
+  <div class="auth-head">
+    <h1 class="auth-brand">Remote Browser</h1>
+    <%~ include('/partials/theme-toggle') %>
+  </div>
+  <div class="signin-panel">
+    <h2>Connect <%= it.clientName || it.clientHost %>?</h2>
+    <% if (it.error) { %>
+    <div role="alert" class="danger"><%= it.error %></div>
+    <% } %>
+    <dl class="cli-login-details">
+      <dt>Client</dt>
+      <dd><%= it.clientName || it.clientHost %></dd>
+      <dt>Published by</dt>
+      <dd><%= it.clientHost %></dd>
+      <dt>Sends you to</dt>
+      <dd><%= it.redirectHost %></dd>
+      <dt>Requested</dt>
+      <dd><time datetime="<%= it.requestedAt %>" title="<%= it.requestedAt %>"><%= it.requestedAgo %></time></dd>
+      <dt>Account</dt>
+      <dd><%= it.email %></dd>
+    </dl>
+    <form method="post" class="signin-form">
+      <%~ include('/partials/csrf', it) %> <% if (it.workspaces.length > 1) { %>
+      <label for="workspace" class="cli-login-label">Workspace</label>
+      <select id="workspace" name="workspace" class="cli-login-select">
+        <% it.workspaces.forEach(function(workspace) { %> <% if (workspace.id === it.selectedWorkspaceId) { %>
+        <option value="<%= workspace.id %>" selected><%= workspace.name %></option>
+        <% } else { %>
+        <option value="<%= workspace.id %>"><%= workspace.name %></option>
+        <% } %> <% }) %>
+      </select>
+      <% } else { %>
+      <input type="hidden" name="workspace" value="<%= it.workspaces[0].id %>" />
+      <% } %>
+      <p class="signin-intro cli-login-warning">
+        This gives the client full access to the chosen workspace through MCP for <strong><%= it.days %> days</strong>.
+      </p>
+      <p class="signin-intro cli-login-warning">Only connect if you started this from your own client just now.</p>
+      <button type="submit" name="decision" value="approve" class="btn-primary">Connect</button>
+      <button type="submit" name="decision" value="deny" class="btn-secondary">Deny</button>
+    </form>
+  </div>
+</main>

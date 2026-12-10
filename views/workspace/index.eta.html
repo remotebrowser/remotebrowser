@@ -36,9 +36,12 @@ include('/partials/breadcrumbs', it) %>
       <a href="/api-keys/generate" class="btn-secondary" id="new-api-key-link">New API key</a>
     </div>
     <% } %>
-    <h2>CLI Sessions</h2>
+    <h2>Connected Clients</h2>
     <% if (it.cliSessions.length > 0) { %> <%~ include('/partials/cli-table', it) %> <% } else { %>
-    <p>No active sessions for the <a href="https://remotebrowser.ai/cli/" id="cli-docs-link">CLI</a>.</p>
+    <p>
+      No clients are connected. Log in with the <a href="https://remotebrowser.ai/cli/" id="cli-docs-link">CLI</a>, or
+      connect a client over <a href="https://remotebrowser.ai/mcp/" id="mcp-docs-link">MCP</a>.
+    </p>
     <% } %> <% if (!it.workspace.isPersonal) { %>
     <h2>Workspace Management</h2>
     <p><a href="/workspace" id="collaborators-link">Manage collaborators</a></p>

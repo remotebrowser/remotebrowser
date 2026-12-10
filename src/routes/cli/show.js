@@ -38,6 +38,7 @@ const ago = (timestamp, now) => (timestamp === null ? null : formatRelativeTime(
 const summarizeCliSession = (session, now) => ({
   publicId: session.publicId,
   name: session.name,
+  kind: session.kind === 'mcp' ? 'MCP' : 'CLI',
   deviceName: session.deviceName,
   ipAddress: session.ipAddress,
   userAgent: session.userAgent,

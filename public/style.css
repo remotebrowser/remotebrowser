@@ -2647,3 +2647,13 @@ footer {
 .playground-result::before {
   content: '← ';
 }
+
+.client-kind {
+  margin-left: 0.5em;
+  padding: 0.05em 0.45em;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  color: var(--text-muted);
+  font-size: 0.75em;
+  vertical-align: middle;
+}

@@ -13,6 +13,7 @@ const DAY_MS = 24 * 60 * MINUTE_MS;
 // Fixed for now; using the token does not extend it.
 const CLI_SESSION_DAYS = 30;
 const CLI_SESSION_MS = CLI_SESSION_DAYS * DAY_MS;
+const CLI_SESSION_SECONDS = Math.round(CLI_SESSION_MS / 1000);
 
 // How long the user has to approve a login (RFC 8628 suggests 10-15 minutes).
 const DEVICE_CODE_TTL_MS = 15 * MINUTE_MS;
@@ -51,10 +52,60 @@ const mapSession = (r) => ({
   expiresTimestamp: r.expires_timestamp,
   // Null until the token is first used.
   lastUsedTimestamp: r.last_used_timestamp,
+  kind: r.kind,
   // Set only when the query joins users.
   creatorEmail: r.creator_email
 });
 
+// The CLI and MCP logins issue the same session, so its lifetime and limits live here once.
+const insertCliSession = async (
+  tx,
+  {
+    publicId = generatePublicId(),
+    workspaceId,
+    userId,
+    name,
+    token,
+    deviceName = null,
+    ipAddress,
+    userAgent,
+    kind = 'cli',
+    clientId = null,
+    now
+  }
+) => {
+  const r = await tx.query(
+    `INSERT INTO cli_sessions(public_id,workspace_id,user_id,name,token_hash,device_name,ip_address,user_agent,created_timestamp,expires_timestamp,kind,client_id)
+     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
+    [
+      publicId,
+      workspaceId,
+      userId,
+      name,
+      hashSecret(token),
+      deviceName,
+      clip(ipAddress, 64),
+      clip(userAgent, 200),
+      now,
+      now + CLI_SESSION_MS,
+      kind,
+      clientId
+    ]
+  );
+  return mapSession(r.rows[0]);
+};
+// A taken public id aborts the transaction, so the caller's whole transaction runs again.
+const retryWhilePublicIdTaken = async (run) => {
+  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
+    try {
+      return await run();
+    } catch (e) {
+      if (e.code === '23505' && e.constraint === 'cli_sessions_public_id_unique_idx') continue;
+      return { error: e.message };
+    }
+  }
+  return { error: 'PUBLIC_ID_NOT_UNIQUE' };
+};
 const mapAuthorization = (r) => ({
   deviceAuthorizationId: r.id,
   userCode: r.user_code,
@@ -138,59 +189,40 @@ const decideDeviceAuthorization = async ({ userCode, approve, userId, workspaceI
 const pollDeviceAuthorization = async ({ deviceCode, now = Date.now(), generateId = generatePublicId }) => {
   if (typeof deviceCode !== 'string' || !deviceCode) return { data: { status: 'expired' } };
   const database = await db();
-  for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt += 1) {
+  return retryWhilePublicIdTaken(() => {
     const token = generateCliToken();
-    try {
-      return await database.transaction(async (tx) => {
-        // Locked, so two polls at once cannot both take the token.
-        const found = await tx.query('SELECT * FROM device_authorizations WHERE device_code_hash=$1 FOR UPDATE', [
-          hashSecret(deviceCode)
-        ]);
-        const row = found.rows[0];
-        if (!row || row.status === 'used' || Number(row.expires_timestamp) <= now) {
-          return { data: { status: 'expired' } };
-        }
-        const lastPolled = row.last_polled_timestamp === null ? null : Number(row.last_polled_timestamp);
-        await tx.query('UPDATE device_authorizations SET last_polled_timestamp=$2 WHERE id=$1', [row.id, now]);
-        if (lastPolled !== null && now - lastPolled < POLL_INTERVAL_SECONDS * 1000 - POLL_TOLERANCE_MS) {
-          return { data: { status: 'slow_down' } };
-        }
-        if (row.status === 'pending') return { data: { status: 'pending' } };
-        if (row.status === 'denied') return { data: { status: 'denied' } };
-        const deviceName = row.device_name;
-        const inserted = await tx.query(
-          `INSERT INTO cli_sessions(public_id,workspace_id,user_id,name,token_hash,device_name,ip_address,user_agent,created_timestamp,expires_timestamp)
-           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
-          [
-            generateId(),
-            row.workspace_id,
-            row.user_id,
-            deviceName ? `CLI on ${deviceName}` : 'CLI',
-            hashSecret(token),
-            deviceName,
-            row.ip_address,
-            row.user_agent,
-            now,
-            now + CLI_SESSION_MS
-          ]
-        );
-        await tx.query(`UPDATE device_authorizations SET status='used' WHERE id=$1`, [row.id]);
-        return {
-          data: {
-            status: 'issued',
-            token,
-            expiresIn: Math.round(CLI_SESSION_MS / 1000),
-            session: mapSession(inserted.rows[0])
-          }
-        };
+    return database.transaction(async (tx) => {
+      // Locked, so two polls at once cannot both take the token.
+      const found = await tx.query('SELECT * FROM device_authorizations WHERE device_code_hash=$1 FOR UPDATE', [
+        hashSecret(deviceCode)
+      ]);
+      const row = found.rows[0];
+      if (!row || row.status === 'used' || Number(row.expires_timestamp) <= now) {
+        return { data: { status: 'expired' } };
+      }
+      const lastPolled = row.last_polled_timestamp === null ? null : Number(row.last_polled_timestamp);
+      await tx.query('UPDATE device_authorizations SET last_polled_timestamp=$2 WHERE id=$1', [row.id, now]);
+      if (lastPolled !== null && now - lastPolled < POLL_INTERVAL_SECONDS * 1000 - POLL_TOLERANCE_MS) {
+        return { data: { status: 'slow_down' } };
+      }
+      if (row.status === 'pending') return { data: { status: 'pending' } };
+      if (row.status === 'denied') return { data: { status: 'denied' } };
+      const deviceName = row.device_name;
+      const session = await insertCliSession(tx, {
+        publicId: generateId(),
+        workspaceId: row.workspace_id,
+        userId: row.user_id,
+        name: deviceName ? `CLI on ${deviceName}` : 'CLI',
+        token,
+        deviceName,
+        ipAddress: row.ip_address,
+        userAgent: row.user_agent,
+        now
       });
-    } catch (e) {
-      // The generated public_id is already taken; draw again.
-      if (e.code === '23505' && e.constraint === 'cli_sessions_public_id_unique_idx') continue;
-      return { error: e.message };
-    }
-  }
-  return { error: 'PUBLIC_ID_NOT_UNIQUE' };
+      await tx.query(`UPDATE device_authorizations SET status='used' WHERE id=$1`, [row.id]);
+      return { data: { status: 'issued', token, expiresIn: CLI_SESSION_SECONDS, session } };
+    });
+  });
 };
 
 // Like API keys, a session acts for its creator, so a user sees only their own.
@@ -310,6 +342,9 @@ const cleanupCliSessions = async ({ now = Date.now(), limit = 100 } = {}) => {
 
 export {
   CLI_SESSION_DAYS,
+  CLI_SESSION_SECONDS,
+  insertCliSession,
+  retryWhilePublicIdTaken,
   DEVICE_CODE_TTL_MS,
   POLL_INTERVAL_SECONDS,
   createDeviceAuthorization,

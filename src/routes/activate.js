@@ -40,7 +40,7 @@ const render = (c, template, data = {}) =>
   });
 
 // Every workspace the user belongs to, their own first.
-const loadWorkspaces = async (user) => {
+export const loadWorkspaces = async (user) => {
   const listed = await listCollaboratorsByUser({ userId: user.id });
   if (listed.error) return { error: listed.error };
   const shared = listed.data
