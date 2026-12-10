@@ -91,7 +91,8 @@ test('GET /browsers/grid shows a thumbnail for a browser whose VM runs, not for 
       `<figure class="browser-suspended-preview">\\s*<img\\s+class="browser-screenshot"\\s+id="screenshot-${suspended}"[^>]*>\\s*<figcaption class="browser-suspended-label">Suspended</figcaption>`
     )
   );
-  assert.match(body, new RegExp(`id="screenshot-${suspended}"\\s+src="/browsers/${suspended}/view"\\s+alt=""`));
+  assert.match(body, new RegExp(`id="screenshot-${suspended}"\\s+data-src="/browsers/${suspended}/view"\\s+alt=""`));
+  assert.doesNotMatch(body, new RegExp(`id="screenshot-${suspended}"[^>]*\\ssrc=`));
   assert.match(body, new RegExp(`id="screenshot-${running}"\\s+src="/browsers/${running}/view\\?t=\\d+"\\s+alt=""`));
   assert.doesNotMatch(body, /class="browser-grid-status">suspended</);
   assert.doesNotMatch(
@@ -101,9 +102,7 @@ test('GET /browsers/grid shows a thumbnail for a browser whose VM runs, not for 
   // Black until its VM screen can be read, so the card has its shape at once.
   assert.match(body, new RegExp(`id="screenshot-${starting}"`));
   assert.match(body, new RegExp(`id="screenshot-${booting}"`));
-  for (const id of [running, suspended]) {
-    assert.match(body, new RegExp(`id="screenshot-${id}"[^>]*loading="lazy"`));
-  }
+  assert.match(body, new RegExp(`id="screenshot-${running}"[^>]*loading="lazy"`));
 });
 
 test('GET /browsers/grid leaves out terminated browsers', async () => {

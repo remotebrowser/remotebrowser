@@ -29,9 +29,8 @@ include('/partials/breadcrumbs', it) %>
             <img
               class="browser-screenshot"
               id="screenshot-<%= browser.publicId %>"
-              src="/browsers/<%= browser.publicId %>/view"
+              data-src="/browsers/<%= browser.publicId %>/view"
               alt=""
-              loading="lazy"
               decoding="async"
             />
             <figcaption class="browser-suspended-label">Suspended</figcaption>
