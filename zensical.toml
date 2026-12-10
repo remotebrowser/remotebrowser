@@ -25,6 +25,7 @@ nav = [
     { "OpenCode" = "opencode.md" },
     { "Pi" = "pi.md" },
     { "Cline" = "cline.md" },
+    { "Codex" = "codex.md" },
   ] },
   { "Self-Hosting" = [
     { "Overview" = "self-hosting.md" },
