@@ -13,6 +13,7 @@ const { listCliSessionsByUser } = await import('../../models/cli.js');
 const { findOrCreateUser } = await import('../../models/users.js');
 const { ensurePersonalWorkspace } = await import('../../models/workspaces.js');
 const { closeDatabase } = await import('../../db/database.js');
+const { fetcher } = await import('./client.js');
 
 const CLIENT_ID = 'https://client.example/oauth/metadata.json';
 const CLIENT_METADATA = {
@@ -32,10 +33,10 @@ let fetched;
 
 test.beforeEach(() => {
   fetched = [];
-  mock.method(globalThis, 'fetch', async (url) => {
-    fetched.push(String(url));
-    if (String(url) !== CLIENT_ID) return new Response('Not found', { status: 404 });
-    return Response.json(CLIENT_METADATA);
+  mock.method(fetcher, 'text', async (url) => {
+    fetched.push(url);
+    if (url !== CLIENT_ID) throw new Error('status 404');
+    return JSON.stringify(CLIENT_METADATA);
   });
 });
 
@@ -163,9 +164,7 @@ test('GET /oauth/authorize accepts any port on a listed loopback redirect URI', 
 
 test('GET /oauth/authorize refuses a client whose metadata names another client ID', async () => {
   mock.restoreAll();
-  mock.method(globalThis, 'fetch', async () =>
-    Response.json({ ...CLIENT_METADATA, client_id: 'https://other.example/' })
-  );
+  mock.method(fetcher, 'text', async () => JSON.stringify({ ...CLIENT_METADATA, client_id: 'https://other.example/' }));
   const res = await setupApp().request(authorizeUrl());
   assert.equal(res.status, 400);
 });
