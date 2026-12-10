@@ -5,30 +5,21 @@ include('/partials/breadcrumbs', it) %>
     <h1>Move to a shared workspace</h1>
     <% if (it.error) { %>
     <div role="alert" class="danger"><%= it.error %></div>
-    <% } %>
-    <p>
-      Moved browsers follow the access rules of the shared workspace. For these browsers, these stop working at once:
-    </p>
-    <ul>
-      <li>your personal API keys</li>
-      <li>your CLI logins</li>
-      <li>browser links</li>
-      <li>open connections made with any of these</li>
-    </ul>
-    <p>
-      Right after the move, switch your project to an API key of the shared workspace. Running browsers keep running.
-      Browsers cannot be moved back.
-    </p>
-    <% if (it.targets.length === 0) { %>
+    <% } %> <% if (it.browsers.length === 0) { %>
+    <p>There are no browsers to move.</p>
+    <a href="/browsers" class="btn-secondary">Back to browsers</a>
+    <% } else if (it.targets.length === 0) { %>
     <p>
       You are not in a shared workspace yet. <a href="/workspaces/create">Create a workspace</a>, then come back here to
       move your browsers.
     </p>
-    <% } else { %>
-    <form method="post" action="/browsers/move" class="page-form">
+    <% } else { %> <% const count = it.scope === 'all' ? it.browsers.length : it.selected.length; const targetName =
+    (it.targets.find((target) => target.id === it.target) || {}).name; %>
+    <p>Moved browsers keep running. They follow the access rules of the shared workspace.</p>
+    <form method="post" action="/browsers/move" class="page-form move-form">
       <%~ include('/partials/csrf', it) %>
       <label for="target">Shared workspace</label>
-      <select id="target" name="target">
+      <select id="target" name="target" class="cli-login-select">
         <option value="">Choose a workspace</option>
         <% it.targets.forEach(function (target) { %> <% if (target.id === it.target) { %>
         <option value="<%= target.id %>" selected><%= target.name %></option>
@@ -45,7 +36,7 @@ include('/partials/breadcrumbs', it) %>
           <% } else { %>
           <input type="radio" name="scope" value="all" />
           <% } %>
-          <span>All browsers in this workspace (<%= it.browsers.length %>)</span>
+          <span>All <%= it.browsers.length %> <%= it.browsers.length === 1 ? 'browser' : 'browsers' %></span>
         </label>
         <label class="radio-label">
           <% if (it.scope === 'selected') { %>
@@ -53,51 +44,80 @@ include('/partials/breadcrumbs', it) %>
           <% } else { %>
           <input type="radio" name="scope" value="selected" />
           <% } %>
-          <span>Only the browsers selected below</span>
+          <span>Choose browsers</span>
         </label>
       </div>
-      <% if (it.browsers.length > 0) { %>
-      <table class="roster-table">
-        <thead>
-          <tr>
-            <th></th>
-            <th>Name</th>
-            <th>Status</th>
-          </tr>
-        </thead>
-        <tbody>
-          <% it.browsers.forEach(function (browser) { %>
-          <tr>
-            <td>
-              <% if (it.selected.includes(browser.publicId)) { %>
-              <input
-                type="checkbox"
-                name="browsers"
-                value="<%= browser.publicId %>"
-                id="move-<%= browser.publicId %>"
-                checked
-              />
-              <% } else { %>
-              <input
-                type="checkbox"
-                name="browsers"
-                value="<%= browser.publicId %>"
-                id="move-<%= browser.publicId %>"
-              />
-              <% } %>
-            </td>
-            <td><label for="move-<%= browser.publicId %>"><%= browser.browserName %></label></td>
-            <td><span class="browser-status" data-status="<%= browser.status %>"><%= browser.status %></span></td>
-          </tr>
-          <% }) %>
-        </tbody>
-      </table>
-      <% } %>
+      <div class="move-browser-list">
+        <table class="roster-table">
+          <thead>
+            <tr>
+              <th></th>
+              <th>Name</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            <% it.browsers.forEach(function (browser) { %>
+            <tr>
+              <td>
+                <% if (it.selected.includes(browser.publicId)) { %>
+                <input
+                  type="checkbox"
+                  name="browsers"
+                  value="<%= browser.publicId %>"
+                  id="move-<%= browser.publicId %>"
+                  checked
+                />
+                <% } else { %>
+                <input
+                  type="checkbox"
+                  name="browsers"
+                  value="<%= browser.publicId %>"
+                  id="move-<%= browser.publicId %>"
+                />
+                <% } %>
+              </td>
+              <td><label for="move-<%= browser.publicId %>"><%= browser.browserName %></label></td>
+              <td><span class="browser-status" data-status="<%= browser.status %>"><%= browser.status %></span></td>
+            </tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+      <div class="move-warning" role="note">
+        <p><strong>This cannot be undone.</strong> For the moved browsers, these stop working at once:</p>
+        <ul>
+          <li>your personal API keys</li>
+          <li>your CLI logins</li>
+          <li>browser links</li>
+          <li>open connections made with any of these</li>
+        </ul>
+        <p>Right after the move, switch your project to an API key of the shared workspace.</p>
+      </div>
       <div class="form-actions">
-        <button type="submit" class="btn-primary">Move browsers</button>
+        <button type="submit" class="btn-primary" id="move-button" data-total="<%= it.browsers.length %>">
+          Move <%= count %> <%= count === 1 ? 'browser' : 'browsers' %><% if (targetName) { %> to <%= targetName %><% }
+          %>
+        </button>
         <a href="/browsers" class="btn-secondary">Cancel</a>
       </div>
     </form>
     <% } %>
   </article>
 </main>
+<script nonce="<%= it.scriptNonce %>">
+  // The label is only a hint; the server reads the form itself.
+  const moveForm = document.querySelector('.move-form');
+  if (moveForm) {
+    const moveButton = moveForm.querySelector('#move-button');
+    moveForm.addEventListener('change', () => {
+      const all = moveForm.querySelector('input[name="scope"][value="all"]').checked;
+      const count = all
+        ? Number(moveButton.dataset.total)
+        : moveForm.querySelectorAll('input[name="browsers"]:checked').length;
+      const target = moveForm.elements.namedItem('target');
+      const name = target.value ? target.selectedOptions[0].textContent : '';
+      moveButton.textContent = `Move ${count} ${count === 1 ? 'browser' : 'browsers'}${name ? ` to ${name}` : ''}`;
+    });
+  }
+</script>

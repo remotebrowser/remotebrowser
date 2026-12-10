@@ -149,6 +149,7 @@ test('GET /browsers/move lists the personal browsers and only the shared workspa
 
 test('GET /browsers/move links to create a workspace when the user has no shared one', async () => {
   const user = await makeUser();
+  await makeBrowser({ workspaceId: user.personalWorkspaceId, userId: user.userId });
   const res = await getMove(setupApp(), user);
   assert.equal(res.status, 200);
   const body = await res.text();
@@ -232,7 +233,7 @@ test('POST /browsers/move moves the selected browsers only, lands on the target,
     stopListening();
   }
   assert.equal(res.status, 303);
-  assert.equal(res.headers.get('location'), '/browsers');
+  assert.equal(res.headers.get('location'), '/browsers?moved=2');
   assert.equal(rewrittenSession(res).activeWorkspaceId, sharedId);
   assert.equal(rechecks, 1);
   const moved = (await listBrowserInstancesByWorkspace({ workspaceId: sharedId })).data.map((b) => b.publicId);
@@ -263,4 +264,77 @@ test('POST /browsers/move with no browsers selected shows an error', async () =>
   const res = await postMove(setupApp(), user, { target: sharedId });
   assert.equal(res.status, 400);
   assert.match(await res.text(), /Choose the browsers to move/);
+});
+
+const moveButton = (body) =>
+  body
+    .match(/<button[^>]*id="move-button"[^>]*>([^<]*)<\/button>/)[1]
+    .replace(/\s+/g, ' ')
+    .trim();
+
+test('GET /browsers/move preselects the only shared workspace and names it on the button', async () => {
+  const user = await makeUser();
+  const sharedId = await makeShared(user);
+  for (let i = 0; i < 3; i += 1) {
+    await makeBrowser({ workspaceId: user.personalWorkspaceId, userId: user.userId });
+  }
+  const body = await (await getMove(setupApp(), user)).text();
+  assert.match(body, new RegExp(`<option value="${sharedId}" selected>Acme Corp</option>`));
+  assert.equal(moveButton(body), 'Move 3 browsers to Acme Corp');
+});
+
+test('GET /browsers/move preselects nothing when there are several shared workspaces', async () => {
+  const user = await makeUser();
+  await makeShared(user, { name: 'Acme Corp' });
+  await makeShared(user, { name: 'Beta Team' });
+  await makeBrowser({ workspaceId: user.personalWorkspaceId, userId: user.userId });
+  const body = await (await getMove(setupApp(), user)).text();
+  assert.doesNotMatch(body, /<option value="\d+" selected>/);
+  assert.equal(moveButton(body), 'Move 1 browser');
+});
+
+test('GET /browsers/move styles the target like the other workspace pickers', async () => {
+  const user = await makeUser();
+  await makeShared(user);
+  await makeBrowser({ workspaceId: user.personalWorkspaceId, userId: user.userId });
+  const body = await (await getMove(setupApp(), user)).text();
+  assert.match(body, /<select id="target" name="target" class="cli-login-select"/);
+});
+
+test('GET /browsers/move keeps the browser list under its own choice, so it is hidden while all are moved', async () => {
+  const user = await makeUser();
+  await makeShared(user);
+  await makeBrowser({ workspaceId: user.personalWorkspaceId, userId: user.userId });
+  const body = await (await getMove(setupApp(), user)).text();
+  assert.match(body, /<span>Choose browsers<\/span>/);
+  assert.match(body, /class="move-browser-list"[\s\S]*name="browsers"/);
+});
+
+test('GET /browsers/move warns that the move cannot be undone, right above the button', async () => {
+  const user = await makeUser();
+  await makeShared(user);
+  await makeBrowser({ workspaceId: user.personalWorkspaceId, userId: user.userId });
+  const body = await (await getMove(setupApp(), user)).text();
+  const warning = body.indexOf('This cannot be undone');
+  assert.ok(warning > body.indexOf('name="target"'), 'the warning comes after the choices');
+  assert.ok(warning < body.indexOf('id="move-button"'), 'the warning comes before the button');
+  assert.match(body, /class="move-warning"[\s\S]*<li>your personal API keys/);
+});
+
+test('GET /browsers/move with nothing to move says so and shows no form', async () => {
+  const user = await makeUser();
+  await makeShared(user);
+  await makeBrowser({ workspaceId: user.personalWorkspaceId, userId: user.userId, status: 'starting' });
+  const body = await (await getMove(setupApp(), user)).text();
+  assert.match(body, /There are no browsers to move\./);
+  assert.doesNotMatch(body, /name="target"/);
+});
+
+test('POST /browsers/move with nothing to move shows an error and stays in the personal workspace', async () => {
+  const user = await makeUser();
+  const sharedId = await makeShared(user);
+  const res = await postMove(setupApp(), user, { target: sharedId, scope: 'all' });
+  assert.equal(res.status, 400);
+  assert.match(await res.text(), /There are no browsers to move\./);
+  assert.equal(rewrittenSession(res), null);
 });

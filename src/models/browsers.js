@@ -301,8 +301,11 @@ const getBrowserInstanceByPublicId = async ({ workspaceId, publicId, personalWor
   return { data: r.rows[0] ? map(r.rows[0]) : null };
 };
 
-// Handles are deleted because they name the old workspace. A starting browser
-// stays, because its launch writes to the old workspace when it finishes.
+// A starting browser stays, because its launch writes to the old workspace
+// when it finishes.
+const isMovableBrowser = (browser) => browser.status !== 'starting';
+
+// Handles are deleted because they name the old workspace.
 const moveBrowserInstances = async ({ fromWorkspaceId, toWorkspaceId, publicIds = [], all = false }) => {
   try {
     return await (
@@ -350,5 +353,6 @@ export {
   listProvisionedBrowserInstances,
   getBrowserInstance,
   getBrowserInstanceByPublicId,
-  moveBrowserInstances
+  moveBrowserInstances,
+  isMovableBrowser
 };

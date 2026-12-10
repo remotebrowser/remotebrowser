@@ -113,6 +113,7 @@ const pageSut = (page, testInfo) => {
   const collaboratorEmail = `e2e-model-ws-collaborator-${walkSuffix}@example.com`;
   const workspaceName = `Model ${walkSuffix}`;
   let collaboratorContext = null;
+  let seeded = false;
 
   const collaboratorPage = async () => {
     if (!collaboratorContext) {
@@ -147,13 +148,24 @@ const pageSut = (page, testInfo) => {
         await page.goto('/workspaces');
         const personal = rowOf(page, 'Personal').getByRole('button', { name: 'Switch' });
         if (await personal.count()) await personal.click();
+        // The app project has no VMs, so the move needs browsers seeded by hand.
+        if (!seeded) {
+          expect((await page.request.post('/dev/browsers?count=3')).ok()).toBe(true);
+          seeded = true;
+        }
         await page.goto('/browsers');
         await page.getByRole('link', { name: 'Move to a shared workspace' }).click();
       },
-      SUBMIT_NO_TARGET: (page) => page.getByRole('button', { name: 'Move browsers' }).click(),
+      SUBMIT_NO_TARGET: async (page) => {
+        await page.getByLabel('Shared workspace').selectOption('');
+        await page.getByRole('button', { name: /^Move \d+ browsers?/ }).click();
+      },
       SUBMIT_MOVE: async (page) => {
         await page.getByLabel('Shared workspace').selectOption({ label: workspaceName });
-        await page.getByRole('button', { name: 'Move browsers' }).click();
+        await page.getByText('Choose browsers').click();
+        await page.locator('input[name="browsers"]').nth(0).check();
+        await page.locator('input[name="browsers"]').nth(1).check();
+        await page.getByRole('button', { name: /^Move \d+ browsers?/ }).click();
       },
       SUBMIT_BLANK_NAME: async (page) => {
         await page.getByLabel('Workspace name').fill('   ');
@@ -233,18 +245,26 @@ const pageSut = (page, testInfo) => {
       moveNeedsWorkspace: async (page) => {
         await expect(page).toHaveURL('/browsers/move');
         await expect(page.getByLabel('Shared workspace')).toHaveCount(0);
-        await expect(page.getByText('switch your project to an API key of the shared workspace')).toBeVisible();
+        await expect(page.getByRole('link', { name: 'Create a workspace' })).toBeVisible();
       },
       moving: async (page) => {
         await expect(page).toHaveURL('/browsers/move');
         await expect(page.getByRole('alert')).toHaveCount(0);
-        await expect(page.getByLabel('Shared workspace').getByRole('option', { name: workspaceName })).toHaveCount(1);
+        await expect(page.getByLabel('Shared workspace').locator('option:checked')).toHaveText(workspaceName);
+        await expect(page.locator('input[name="browsers"]')).toHaveCount(3);
+        await expect(page.locator('input[name="browsers"]').first()).toBeHidden();
+        await expect(page.getByText('This cannot be undone')).toBeVisible();
+        await expect(page.getByRole('button', { name: `Move 3 browsers to ${workspaceName}` })).toBeVisible();
       },
       moveRejected: async (page) => {
         await expect(page.getByRole('alert')).toHaveText('Choose a shared workspace to move the browsers to.');
       },
       browsersMoved: async (page) => {
-        await expect(page).toHaveURL('/browsers');
+        await expect(page).toHaveURL('/browsers?moved=2');
+        await expect(page.getByRole('status')).toContainText(
+          `Moved 2 browsers from your personal workspace to ${workspaceName}.`
+        );
+        await expect(page.getByRole('link', { name: `Create an API key for ${workspaceName}` })).toBeVisible();
         await expect(page.getByLabel('Breadcrumb').getByRole('link', { name: workspaceName })).toBeVisible();
         await expect(page.getByRole('link', { name: 'Move to a shared workspace' })).toHaveCount(0);
       },

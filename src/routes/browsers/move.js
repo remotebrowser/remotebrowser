@@ -11,7 +11,7 @@ import {
   loadWorkspaceSwitcherItems
 } from '../../middleware/workspace.js';
 import { listCollaboratorsByUser, getCollaborator } from '../../models/workspaces.js';
-import { listBrowserInstancesByWorkspace, moveBrowserInstances } from '../../models/browsers.js';
+import { listBrowserInstancesByWorkspace, moveBrowserInstances, isMovableBrowser } from '../../models/browsers.js';
 import { browserMonitors } from '../../browser.js';
 import { recheckApiSessions } from '../api/sessions.js';
 import { formString } from '../../form.js';
@@ -43,8 +43,9 @@ const renderMove = async (c, data = {}) => {
     personalWorkspaceRepair: { userId: user.id, email: user.email }
   });
   const browsers = (listed.error ? [] : listed.data)
-    .filter((browser) => browser.status !== 'starting')
+    .filter(isMovableBrowser)
     .map(({ publicId, browserName, status }) => ({ publicId, browserName, status }));
+  const targets = await loadTargets(user);
   return eta.render('browsers/move', {
     email: user.email,
     csrfToken: createCsrfToken(c),
@@ -52,11 +53,13 @@ const renderMove = async (c, data = {}) => {
     workspaces: await loadWorkspaceSwitcherItems(c),
     breadcrumbs: buildBrowsersBreadcrumbs(workspace, 'Move'),
     browsers,
-    targets: await loadTargets(user),
+    targets,
     error: null,
-    target: null,
+    // With one choice, an empty pick would only lead to an error.
+    target: targets.length === 1 ? targets[0].id : null,
     scope: 'all',
     selected: [],
+    scriptNonce: c.get('secureHeadersNonce'),
     ...data
   });
 };
@@ -99,6 +102,9 @@ routes.post('/move', requireUser, requireWorkspaceRole('User'), requirePersonalW
     consola.error('moveBrowserInstances failed:', moved.error);
     return fail(400, 'Unable to move the browsers. Please try again.');
   }
+  if (moved.data.moved.length === 0) {
+    return fail(400, 'There are no browsers to move.');
+  }
   browserMonitors.moveBrowserMonitors({
     internalBrowserIds: moved.data.moved.map((browser) => browser.internalBrowserId).filter(Boolean),
     workspaceId: target
@@ -112,5 +118,5 @@ routes.post('/move', requireUser, requireWorkspaceRole('User'), requirePersonalW
     'browser.count': moved.data.moved.length
   });
   setActiveWorkspace(c, target);
-  return c.redirect('/browsers', 303);
+  return c.redirect(`/browsers?moved=${moved.data.moved.length}`, 303);
 });

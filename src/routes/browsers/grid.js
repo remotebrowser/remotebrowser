@@ -7,7 +7,7 @@ import {
   buildBrowsersBreadcrumbs,
   loadWorkspaceSwitcherItems
 } from '../../middleware/workspace.js';
-import { listBrowserInstancesByWorkspace } from '../../models/browsers.js';
+import { listBrowserInstancesByWorkspace, isMovableBrowser } from '../../models/browsers.js';
 import { STATUS_FILTERS, readStatusFilter, matchesStatusFilter, statusFilterQuery } from './status-filter.js';
 
 export const routes = new Hono();
@@ -44,6 +44,7 @@ const renderGrid = async (c) => {
     statusFilters: STATUS_FILTERS,
     statusQuery: statusFilterQuery(statusFilter),
     view: 'grid',
+    canMove: workspace.isPersonal && instances.some(isMovableBrowser),
     browsers: instances
       .filter((instance) => matchesStatusFilter(statusFilter, instance.status))
       .map(summarizeBrowserInstance),
