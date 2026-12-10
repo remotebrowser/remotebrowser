@@ -357,3 +357,23 @@ test('GET /browsers/:browserId/screen is black once the browser stops', async ()
   });
   assert.ok(isBlackScreen(res));
 });
+
+for (const status of ['suspended', 'terminated']) {
+  test(`GET /browsers/:browserId/pages/:pageId/view returns 404 and queues no capture for a ${status} browser`, async () => {
+    const workspaceId = await makeUser();
+    const browserPublicId = await makeBrowser(workspaceId, { internalBrowserId: BROWSER_ID, status });
+    let captures = 0;
+    cache.pool.capture = async () => {
+      captures += 1;
+      return captureResult;
+    };
+    const app = setupApp();
+    const cookie = makeSessionCookie();
+    const res = await app.request(`/browsers/${browserPublicId}/pages/page1/view`, {
+      headers: { cookie: `session=${cookie}` }
+    });
+    assert.equal(res.status, 404);
+    await flush();
+    assert.equal(captures, 0);
+  });
+}

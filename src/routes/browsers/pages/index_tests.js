@@ -84,7 +84,8 @@ const { createSessionCookie } = await import('../../../auth/session.js');
 const { routes } = await import('./index.js');
 const { findOrCreateUser } = await import('../../../models/users.js');
 const { ensurePersonalWorkspace } = await import('../../../models/workspaces.js');
-const { launchBrowserInstance, recordProvisionedBrowser } = await import('../../../models/browsers.js');
+const { launchBrowserInstance, recordProvisionedBrowser, updateBrowserInstanceStatus, getBrowserInstanceByPublicId } =
+  await import('../../../models/browsers.js');
 const { closeDatabase } = await import('../../../db/database.js');
 
 test.afterEach(async () => closeDatabase());
@@ -154,6 +155,22 @@ test('GET /browsers/:browserId/pages returns 404 when the browser does not exist
   assert.equal(res.status, 404);
   assert.match(await res.text(), /<h1>Browser not found<\/h1>/);
 });
+
+for (const status of ['suspended', 'terminated']) {
+  test(`GET /browsers/:browserId/pages returns 404 and lists no pages for a ${status} browser`, async () => {
+    const workspaceId = await makeUser();
+    const browserPublicId = await makeReadyBrowser(workspaceId, DEFAULT_BROWSER_ID);
+    const { data } = await getBrowserInstanceByPublicId({ workspaceId, publicId: browserPublicId });
+    await updateBrowserInstanceStatus({ workspaceId, browserInstanceId: data.browserInstanceId, toStatus: status });
+
+    const app = setupApp();
+    const res = await app.request(`/browsers/${browserPublicId}/pages`, { headers: { cookie: sessionCookie() } });
+    assert.equal(res.status, 404);
+    const body = await res.text();
+    assert.match(body, /<h1>Browser not found<\/h1>/);
+    assert.doesNotMatch(body, /Title for page1/);
+  });
+}
 
 test('GET /browsers/:browserId/pages lists every open page, each linking to its own view', async () => {
   const workspaceId = await makeUser();
