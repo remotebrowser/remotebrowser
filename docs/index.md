@@ -32,42 +32,42 @@ They can already write code, consult a knowledge base, speak, and more. Now give
 <div class="rb-features" markdown>
 <div markdown>
 
-### :lucide-users: Designed for teams
+## :lucide-users: Designed for teams
 
 Give every team its own [workspace](workspaces.md) with owner, admin, and user roles. Browsers and API keys stay inside, and each browser runs in [isolation](isolation.md).
 
 </div>
 <div markdown>
 
-### :lucide-eye: Trust, but verify
+## :lucide-eye: Trust, but verify
 
 Automation is never perfect. Decide who can do what with [access control](workspaces.md), stream logs and traces through [OpenTelemetry](instrumentation.md), and keep video recordings for audit.
 
 </div>
 <div markdown>
 
-### :lucide-history: Built to persist
+## :lucide-history: Built to persist
 
 Suspend a browser, then resume it right where it left off. Sign-ins, tabs, and state stay for as long as you need. No more throwaway sessions.
 
 </div>
 <div markdown>
 
-### :lucide-plug: Fits any workflow
+## :lucide-plug: Fits any workflow
 
 [Works with](agent-browser.md) any automation tool and personal assistant, such as Playwright, OpenClaw, and Hermes. Drive browsers from the [API](api.md), [SDKs](sdk.md), or [CLI](cli.md).
 
 </div>
 <div markdown>
 
-### :lucide-shield-check: Critical by design
+## :lucide-shield-check: Critical by design
 
 Your web app automations are business-critical. [Deploy](self-hosting.md) the browser fleet within your security perimeter, to stay compliant and avoid accidental exposure.
 
 </div>
 <div markdown>
 
-### :lucide-heart-handshake: Free and open source
+## :lucide-heart-handshake: Free and open source
 
 [Up and running](self-hosting.md) in 5 minutes, with no sales call, no month-long POC, and no vendor lock-in. [Audit the code](https://github.com/remotebrowser/remotebrowser) and adapt it to your needs.
 

@@ -1,0 +1,37 @@
+/* The theme's accent (#526cfe) is below 4.5:1 as text on the sidebar, code
+   blocks, and the active page, and white on it fails too. These values pass
+   on every background they appear on, in both schemes. */
+:root,
+[data-md-color-scheme='default'] {
+  --md-accent-fg-color: #3f51d6;
+  --md-accent-fg-color--transparent: #3f51d61a;
+  --md-accent-bg-color: #fff;
+}
+
+/* In dark mode a light accent keeps text readable, so text on it is dark. */
+[data-md-color-scheme='slate'] {
+  --md-accent-fg-color: #7e91ff;
+  --md-accent-fg-color--transparent: #7e91ff1a;
+  --md-accent-bg-color: hsla(var(--md-hue), 15%, 5%, 1);
+}
+
+/* The theme has no focus ring here, and the browser default is near black,
+   which disappears on the dark header. */
+.md-search__button:focus-visible,
+.md-search__button.focus-visible {
+  outline: 2px solid var(--md-accent-fg-color);
+  outline-offset: 2px;
+}
+
+/* No palette option is ever checked, so Tab lands on the first one. In dark
+   mode its label is hidden and the theme's ring never shows. */
+[data-md-component='palette']:has(.md-option:focus-visible, .md-option.focus-visible) > label:not([hidden]) {
+  outline: 2px solid var(--md-accent-fg-color);
+  outline-offset: 2px;
+}
+
+/* The theme shows the copy button only on hover, so touch and keyboard users
+   cannot find it. */
+.md-code__button {
+  color: var(--md-default-fg-color--light);
+}

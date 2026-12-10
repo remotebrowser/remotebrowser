@@ -45,14 +45,18 @@
   margin-bottom: 2rem;
 }
 
-.md-typeset .rb-features h3 {
+.md-typeset .rb-features h2 {
   display: flex;
   gap: 0.5rem;
   align-items: center;
-  margin-top: 0;
+  margin: 0 0 0.8em;
+  /* An h2 for the outline, sized like the theme's h3. */
+  font-size: 1.25em;
+  line-height: 1.5;
+  letter-spacing: -0.01em;
 }
 
-.md-typeset .rb-features h3 .twemoji svg {
+.md-typeset .rb-features h2 .twemoji svg {
   width: 1.3em;
   height: 1.3em;
   color: var(--md-accent-fg-color);
