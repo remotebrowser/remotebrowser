@@ -546,6 +546,26 @@ describe('moveBrowserInstances', () => {
     assert.deepEqual(await publicIdsIn(personalId), [starting.publicId]);
   });
 
+  test('leaves a terminated browser in Personal, with all and when it is named', async () => {
+    const { userId, personalId } = await makePersonal();
+    const shared = (await createWorkspace({ name: 'Team', ownerId: userId })).data.workspaceId;
+    const ended = await launchIn(personalId, userId);
+    await updateBrowserInstanceStatus({
+      workspaceId: personalId,
+      browserInstanceId: ended.browserInstanceId,
+      toStatus: 'terminated'
+    });
+    const named = await moveBrowserInstances({
+      fromWorkspaceId: personalId,
+      toWorkspaceId: shared,
+      publicIds: [ended.publicId]
+    });
+    assert.deepEqual(named, { data: { moved: [] } });
+    const all = await moveBrowserInstances({ fromWorkspaceId: personalId, toWorkspaceId: shared, all: true });
+    assert.deepEqual(all, { data: { moved: [] } });
+    assert.deepEqual(await publicIdsIn(personalId), [ended.publicId]);
+  });
+
   test('never moves a browser of another workspace, even when its id is named', async () => {
     const { userId, personalId } = await makePersonal();
     const other = await makePersonal('other@example.com');

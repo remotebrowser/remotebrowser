@@ -254,7 +254,9 @@ const pageSut = (page, testInfo) => {
         await expect(page.locator('input[name="browsers"]')).toHaveCount(3);
         await expect(page.locator('input[name="browsers"]').first()).toBeHidden();
         await expect(page.getByText('This cannot be undone')).toBeVisible();
-        await expect(page.getByRole('button', { name: `Move 3 browsers to ${workspaceName}` })).toBeVisible();
+        const move = await page.getByRole('button', { name: `Move 3 browsers to ${workspaceName}` }).boundingBox();
+        const cancel = await page.getByRole('link', { name: 'Cancel' }).boundingBox();
+        expect(Math.abs(move.y - cancel.y)).toBeLessThanOrEqual(1);
       },
       moveRejected: async (page) => {
         await expect(page.getByRole('alert')).toHaveText('Choose a shared workspace to move the browsers to.');
@@ -272,6 +274,14 @@ const pageSut = (page, testInfo) => {
         await expect(page).toHaveURL('/browsers');
         await expect(page.getByLabel('Breadcrumb').getByRole('link', { name: 'Personal workspace' })).toBeVisible();
         await expect(page.getByRole('link', { name: 'Move to a shared workspace' })).toBeVisible();
+        // On a phone the two actions stack instead of wrapping their labels.
+        const size = page.viewportSize();
+        await page.setViewportSize({ width: 375, height: 812 });
+        const launch = await page.getByRole('link', { name: 'Launch a browser' }).boundingBox();
+        const move = await page.getByRole('link', { name: 'Move to a shared workspace' }).boundingBox();
+        expect(move.y).toBeGreaterThan(launch.y + launch.height - 1);
+        expect(move.width).toBe(launch.width);
+        await page.setViewportSize(size);
       },
       creating: async (page) => {
         await expect(page).toHaveURL('/workspaces/create');
