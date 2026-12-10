@@ -1559,6 +1559,12 @@ a:is(.btn-primary, .btn-secondary, .btn-danger) {
   color: var(--text-muted);
 }
 
+.browser-grid-pages {
+  display: flex;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
 pre {
   padding: 0.75rem 1rem;
   overflow-x: auto;

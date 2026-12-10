@@ -8,7 +8,7 @@ include('/partials/breadcrumbs', it) %>
     swaps it. */ %>
     <div
       id="browser-view"
-      hx-get="/browsers/grid<%= it.statusQuery %>"
+      hx-get="/browsers/grid<%= it.pageQuery %>"
       hx-trigger="every 3s"
       hx-select="#browser-view"
       hx-swap="outerHTML"
@@ -56,6 +56,14 @@ include('/partials/breadcrumbs', it) %>
         </a>
         <% }) %>
       </div>
+      <% } %> <% if (it.newerQuery || it.olderQuery) { %>
+      <nav class="browser-grid-pages" aria-label="Pages">
+        <% if (it.newerQuery) { %>
+        <a href="/browsers/grid<%= it.newerQuery %>" id="browser-grid-newer">Previous</a>
+        <% } %> <% if (it.olderQuery) { %>
+        <a href="/browsers/grid<%= it.olderQuery %>" id="browser-grid-older">Next</a>
+        <% } %>
+      </nav>
       <% } %>
     </div>
     <div class="browser-table-actions">

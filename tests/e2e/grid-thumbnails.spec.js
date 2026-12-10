@@ -27,6 +27,7 @@ const renderGrid = () =>
     statusFilter: 'active',
     statusFilters: [],
     statusQuery: '',
+    pageQuery: '',
     view: 'grid',
     browsers,
     scriptNonce: '',
