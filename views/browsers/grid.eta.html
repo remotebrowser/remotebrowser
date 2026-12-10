@@ -31,6 +31,7 @@ include('/partials/breadcrumbs', it) %>
               id="screenshot-<%= browser.publicId %>"
               src="/browsers/<%= browser.publicId %>/view"
               alt=""
+              loading="lazy"
               decoding="async"
             />
             <figcaption class="browser-suspended-label">Suspended</figcaption>
@@ -45,6 +46,7 @@ include('/partials/breadcrumbs', it) %>
             id="screenshot-<%= browser.publicId %>"
             src="/browsers/<%= browser.publicId %>/view?t=<%= it.screenshotCacheBust %>"
             alt=""
+            loading="lazy"
             decoding="async"
           />
           <% } else { %>
