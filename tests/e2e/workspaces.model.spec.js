@@ -59,9 +59,16 @@ const workspaceMachine = createMachine({
     rosterAsAdmin: { on: { LEAVE: { target: 'workspaceGone' } } },
     // The app project has no VMs, so the personal workspace has no browsers;
     // the unit tests cover what happens to the browsers themselves.
-    moving: { on: { SUBMIT_NO_TARGET: { target: 'moveRejected' }, SUBMIT_MOVE: { target: 'browsersMoved' } } },
-    moveRejected: { on: { SUBMIT_MOVE: { target: 'browsersMoved' } } },
+    moving: {
+      on: {
+        SUBMIT_NO_TARGET: { target: 'moveRejected' },
+        SUBMIT_MOVE: { target: 'browsersMoved' },
+        CANCEL: { target: 'moveCancelled' }
+      }
+    },
+    moveRejected: { on: { SUBMIT_MOVE: { target: 'browsersMoved' }, CANCEL: { target: 'moveCancelled' } } },
     browsersMoved: {},
+    moveCancelled: {},
     deleting: {
       on: {
         SUBMIT_WRONG_NAME: { target: 'deleteRejected' },
@@ -240,6 +247,11 @@ const pageSut = (page, testInfo) => {
         await expect(page).toHaveURL('/browsers');
         await expect(page.getByLabel('Breadcrumb').getByRole('link', { name: workspaceName })).toBeVisible();
         await expect(page.getByRole('link', { name: 'Move to a shared workspace' })).toHaveCount(0);
+      },
+      moveCancelled: async (page) => {
+        await expect(page).toHaveURL('/browsers');
+        await expect(page.getByLabel('Breadcrumb').getByRole('link', { name: 'Personal workspace' })).toBeVisible();
+        await expect(page.getByRole('link', { name: 'Move to a shared workspace' })).toBeVisible();
       },
       creating: async (page) => {
         await expect(page).toHaveURL('/workspaces/create');
