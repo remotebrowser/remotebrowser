@@ -507,7 +507,7 @@ describe('moveBrowserInstances', () => {
       publicIds: [a.publicId]
     });
     assert.deepEqual(moved, {
-      data: { moved: [{ browserInstanceId: a.browserInstanceId, internalBrowserId: 'Qaaa11111' }] }
+      data: ['Qaaa11111']
     });
     assert.deepEqual(await publicIdsIn(shared), [a.publicId]);
     assert.deepEqual(await publicIdsIn(personalId), [b.publicId]);
@@ -528,7 +528,7 @@ describe('moveBrowserInstances', () => {
     const b = await launchIn(personalId, userId);
     const starting = await launchIn(personalId, userId, { provisioned: false });
     const moved = await moveBrowserInstances({ fromWorkspaceId: personalId, toWorkspaceId: shared, all: true });
-    assert.equal(moved.data.moved.length, 2);
+    assert.equal(moved.data.length, 2);
     assert.deepEqual(await publicIdsIn(shared), [a.publicId, b.publicId].sort());
     assert.deepEqual(await publicIdsIn(personalId), [starting.publicId]);
   });
@@ -542,7 +542,7 @@ describe('moveBrowserInstances', () => {
       toWorkspaceId: shared,
       publicIds: [starting.publicId]
     });
-    assert.deepEqual(moved, { data: { moved: [] } });
+    assert.deepEqual(moved, { data: [] });
     assert.deepEqual(await publicIdsIn(personalId), [starting.publicId]);
   });
 
@@ -560,9 +560,9 @@ describe('moveBrowserInstances', () => {
       toWorkspaceId: shared,
       publicIds: [ended.publicId]
     });
-    assert.deepEqual(named, { data: { moved: [] } });
+    assert.deepEqual(named, { data: [] });
     const all = await moveBrowserInstances({ fromWorkspaceId: personalId, toWorkspaceId: shared, all: true });
-    assert.deepEqual(all, { data: { moved: [] } });
+    assert.deepEqual(all, { data: [] });
     assert.deepEqual(await publicIdsIn(personalId), [ended.publicId]);
   });
 
@@ -576,7 +576,7 @@ describe('moveBrowserInstances', () => {
       toWorkspaceId: shared,
       publicIds: [theirs.publicId]
     });
-    assert.deepEqual(moved, { data: { moved: [] } });
+    assert.deepEqual(moved, { data: [] });
     assert.deepEqual(await publicIdsIn(other.personalId), [theirs.publicId]);
   });
 
@@ -616,7 +616,7 @@ describe('moveBrowserInstances', () => {
       [personalId, userId]
     );
     const moved = await moveBrowserInstances({ fromWorkspaceId: personalId, toWorkspaceId: shared, all: true });
-    assert.equal(moved.data.moved.length, 2000);
+    assert.equal(moved.data.length, 2000);
     assert.equal((await publicIdsIn(personalId)).length, 0);
   });
 });

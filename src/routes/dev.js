@@ -16,8 +16,6 @@ if (!config.isProduction) {
     return c.json({ nonce });
   });
 
-  // The e2e suite runs without VMs, so it seeds running browsers to have
-  // something to move.
   routes.post('/browsers', requireUser, async (c) => {
     const user = c.get('user');
     const count = Math.min(Math.max(Number.parseInt(c.req.query('count') ?? '1', 10) || 1, 1), 10);

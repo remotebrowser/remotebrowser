@@ -5,6 +5,7 @@ import { Hono } from 'hono';
 process.env.PGLITE_DATA_DIR = 'memory://';
 
 const { sign } = await import('../../auth/signing.js');
+const { CSRF_TOKEN_TTL_MS } = await import('../../auth/csrf.js');
 const { createSessionCookie, readSessionCookie } = await import('../../auth/session.js');
 const { routes } = await import('./move.js');
 const { routes: apiRoutes } = await import('../api/browsers.js');
@@ -29,11 +30,9 @@ const setupApp = () => {
   return app;
 };
 
-// Same TTL as csrf.js.
-const CSRF_TTL_MS = 15 * 60 * 1000;
 const CSRF_ID = 'a'.repeat(32);
 const makeCsrfToken = () => {
-  const expires = Date.now() + CSRF_TTL_MS;
+  const expires = Date.now() + CSRF_TOKEN_TTL_MS;
   return `${expires}.${sign(`csrf.${CSRF_ID}.${expires}`)}`;
 };
 
@@ -200,7 +199,6 @@ test('POST /browsers/move refuses a workspace the user does not belong to', asyn
 test('POST /browsers/move refuses a personal workspace as the target', async () => {
   const user = await makeUser();
   const other = await makeUser('other@example.com');
-  // Not possible through the app, but the target check must not trust that.
   await createCollaborator({
     workspaceId: other.personalWorkspaceId,
     userId: user.userId,
@@ -225,7 +223,6 @@ test('POST /browsers/move moves the selected browsers only, lands on the target,
   const stopListening = onRecheckApiSessions(() => {
     rechecks += 1;
   });
-  /** @type {Response} */
   let res;
   try {
     res = await postMove(setupApp(), user, { target: sharedId, browsers: [first, second] });

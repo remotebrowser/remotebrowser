@@ -106,7 +106,6 @@ include('/partials/breadcrumbs', it) %>
   </article>
 </main>
 <script nonce="<%= it.scriptNonce %>">
-  // The label is only a hint; the server reads the form itself.
   const moveForm = document.querySelector('.move-form');
   if (moveForm) {
     const moveButton = moveForm.querySelector('#move-button');

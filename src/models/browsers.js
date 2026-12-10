@@ -301,36 +301,36 @@ const getBrowserInstanceByPublicId = async ({ workspaceId, publicId, personalWor
   return { data: r.rows[0] ? map(r.rows[0]) : null };
 };
 
-// A starting browser stays, because its launch writes to the old workspace
-// when it finishes. A terminated one has nothing left to share.
-const isMovableBrowser = (browser) => browser.status !== 'starting' && browser.status !== 'terminated';
+const UNMOVABLE_STATUSES = ['starting', 'terminated'];
 
-// Handles are deleted because they name the old workspace.
+const isMovableBrowser = (browser) => !UNMOVABLE_STATUSES.includes(browser.status);
+
+const canMoveBrowsers = (workspace, browsers) => workspace.isPersonal && browsers.some(isMovableBrowser);
+
+const lockWorkspacesForMove = async (tx, workspaceIds) => {
+  const r = await tx.query('SELECT id, personal FROM workspaces WHERE id = ANY($1::bigint[]) FOR UPDATE', [
+    workspaceIds
+  ]);
+  return new Map(r.rows.map((row) => [Number(row.id), row.personal]));
+};
+
 const moveBrowserInstances = async ({ fromWorkspaceId, toWorkspaceId, publicIds = [], all = false }) => {
   try {
     return await (
       await db()
     ).transaction(async (tx) => {
-      // Locked, so a launch or a delete cannot change either side under the move.
-      const workspaces = await tx.query('SELECT id, personal FROM workspaces WHERE id = ANY($1::bigint[]) FOR UPDATE', [
-        [fromWorkspaceId, toWorkspaceId]
-      ]);
-      const personal = new Map(workspaces.rows.map((row) => [Number(row.id), row.personal]));
+      const personal = await lockWorkspacesForMove(tx, [fromWorkspaceId, toWorkspaceId]);
       if (personal.get(fromWorkspaceId) !== true) return { error: 'NOT_PERSONAL_SOURCE' };
       if (personal.get(toWorkspaceId) !== false) return { error: 'NOT_SHARED_TARGET' };
       const r = await tx.query(
         `UPDATE browser_instances SET workspace_id=$2
-         WHERE workspace_id=$1 AND status NOT IN ('starting', 'terminated') AND ($3 OR public_id = ANY($4::text[]))
+         WHERE workspace_id=$1 AND status <> ALL($5::text[]) AND ($3 OR public_id = ANY($4::text[]))
          RETURNING id, internal_browser_id`,
-        [fromWorkspaceId, toWorkspaceId, all, publicIds]
+        [fromWorkspaceId, toWorkspaceId, all, publicIds, UNMOVABLE_STATUSES]
       );
       const ids = r.rows.map((row) => row.id);
       await tx.query('DELETE FROM browser_handles WHERE browser_instance_id = ANY($1::bigint[])', [ids]);
-      return {
-        data: {
-          moved: r.rows.map((row) => ({ browserInstanceId: row.id, internalBrowserId: row.internal_browser_id }))
-        }
-      };
+      return { data: r.rows.map((row) => row.internal_browser_id) };
     });
   } catch (e) {
     return { error: e.message };
@@ -354,5 +354,6 @@ export {
   getBrowserInstance,
   getBrowserInstanceByPublicId,
   moveBrowserInstances,
-  isMovableBrowser
+  isMovableBrowser,
+  canMoveBrowsers
 };

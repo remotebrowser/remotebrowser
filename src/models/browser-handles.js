@@ -20,9 +20,7 @@ const generatePublicId = () => generateShortId('h', 10);
 const MAX_PUBLIC_ID_ATTEMPTS = 5;
 const isPublicIdCollision = (e) => e.code === '23505' && e.constraint === 'browser_handles_public_id_unique_idx';
 
-// Scoped by workspace too: a browser moved since the caller found it must not
-// get a handle that names its old workspace.
-const lockLiveBrowserRow = async (tx, browserInstanceId, workspaceId) => {
+const lockLiveBrowserRowInWorkspace = async (tx, browserInstanceId, workspaceId) => {
   const r = await tx.query(
     "SELECT id FROM browser_instances WHERE id=$1 AND workspace_id=$2 AND status <> 'terminated' FOR UPDATE",
     [browserInstanceId, workspaceId]
@@ -47,7 +45,8 @@ const createBrowserHandle = async ({
     const handle = generateBrowserHandle();
     try {
       return await database.transaction(async (tx) => {
-        if (!(await lockLiveBrowserRow(tx, browserInstanceId, workspaceId))) return { error: 'NO_SUCH_BROWSER' };
+        if (!(await lockLiveBrowserRowInWorkspace(tx, browserInstanceId, workspaceId)))
+          return { error: 'NO_SUCH_BROWSER' };
         const live = await tx.query(
           'SELECT count(*) AS count FROM browser_handles WHERE browser_instance_id=$1 AND usage_count > 0 AND expires_timestamp > $2',
           [browserInstanceId, now]

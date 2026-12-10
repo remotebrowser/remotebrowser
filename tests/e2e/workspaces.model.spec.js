@@ -7,6 +7,7 @@ import { createPlaywrightSut } from '@xstate/test/playwright';
 const EMAIL_ONLY_THE_BROWSER_ACCEPTS = 'someone@localhost';
 
 const START = { invited: false, joined: false, role: 'User' };
+const isFreshRoster = (context) => !context.invited && !context.joined;
 
 const workspaceMachine = createMachine({
   id: 'workspace',
@@ -14,7 +15,6 @@ const workspaceMachine = createMachine({
   context: START,
   states: {
     personalDashboard: { on: { OPEN_CREATE: { target: 'creating' }, OPEN_MOVE: { target: 'moveNeedsWorkspace' } } },
-    // No shared workspace yet, so the move page only links to create one.
     moveNeedsWorkspace: { on: { OPEN_CREATE: { target: 'creating' } } },
     creating: {
       on: {
@@ -27,8 +27,7 @@ const workspaceMachine = createMachine({
       on: {
         OPEN_INVITE: { target: 'inviting' },
         OPEN_DELETE: { target: 'deleting' },
-        // Only from a fresh roster: who else is in the workspace does not change the move.
-        OPEN_MOVE: ({ context }) => (context.invited || context.joined ? undefined : { target: 'moving' }),
+        OPEN_MOVE: ({ context }) => (isFreshRoster(context) ? { target: 'moving' } : undefined),
         COLLABORATOR_JOINS: ({ context }) =>
           context.invited ? { target: 'roster', context: { ...context, invited: false, joined: true } } : undefined,
         PROMOTE: ({ context }) =>
@@ -57,8 +56,6 @@ const workspaceMachine = createMachine({
     memberRejected: { on: { CANCEL: { target: 'roster' } } },
     inviteSent: { on: { BACK_TO_ROSTER: { target: 'roster' } } },
     rosterAsAdmin: { on: { LEAVE: { target: 'workspaceGone' } } },
-    // The app project has no VMs, so the personal workspace has no browsers;
-    // the unit tests cover what happens to the browsers themselves.
     moving: {
       on: {
         SUBMIT_NO_TARGET: { target: 'moveRejected' },
@@ -148,7 +145,6 @@ const pageSut = (page, testInfo) => {
         await page.goto('/workspaces');
         const personal = rowOf(page, 'Personal').getByRole('button', { name: 'Switch' });
         if (await personal.count()) await personal.click();
-        // The app project has no VMs, so the move needs browsers seeded by hand.
         if (!seeded) {
           expect((await page.request.post('/dev/browsers?count=3')).ok()).toBe(true);
           seeded = true;
@@ -274,7 +270,6 @@ const pageSut = (page, testInfo) => {
         await expect(page).toHaveURL('/browsers');
         await expect(page.getByLabel('Breadcrumb').getByRole('link', { name: 'Personal workspace' })).toBeVisible();
         await expect(page.getByRole('link', { name: 'Move to a shared workspace' })).toBeVisible();
-        // On a phone the two actions stack instead of wrapping their labels.
         const size = page.viewportSize();
         await page.setViewportSize({ width: 375, height: 812 });
         const launch = await page.getByRole('link', { name: 'Launch a browser' }).boundingBox();

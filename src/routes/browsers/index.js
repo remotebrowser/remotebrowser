@@ -3,7 +3,7 @@ import { eta } from '../../render.js';
 import { createCsrfToken } from '../../auth/csrf.js';
 import { requireUser } from '../../middleware/auth.js';
 import { requireWorkspaceRole, buildBreadcrumbs, loadWorkspaceSwitcherItems } from '../../middleware/workspace.js';
-import { listBrowserInstancesByWorkspace, isMovableBrowser } from '../../models/browsers.js';
+import { listBrowserInstancesByWorkspace, canMoveBrowsers } from '../../models/browsers.js';
 import { STATUS_FILTERS, readStatusFilter, matchesStatusFilter, statusFilterQuery } from './status-filter.js';
 
 export const routes = new Hono();
@@ -15,7 +15,6 @@ const summarizeBrowserInstance = (instance) => ({
   status: instance.status
 });
 
-// Set by the move, which redirects here.
 const readMovedCount = (c, workspace) => {
   const moved = c.req.query('moved') ?? '';
   return !workspace.isPersonal && /^[1-9][0-9]{0,6}$/.test(moved) ? Number(moved) : 0;
@@ -44,7 +43,7 @@ const renderBrowsers = async (c) => {
     statusFilters: STATUS_FILTERS,
     statusQuery: statusFilterQuery(statusFilter),
     view: 'list',
-    canMove: workspace.isPersonal && instances.some(isMovableBrowser),
+    canMove: canMoveBrowsers(workspace, instances),
     moved: readMovedCount(c, workspace),
     // Set by secureHeaders first; the inline script reads it back for CSP.
     scriptNonce: c.get('secureHeadersNonce')

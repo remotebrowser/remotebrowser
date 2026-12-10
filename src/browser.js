@@ -206,7 +206,6 @@ const createBrowserMonitors = ({
     await Promise.allSettled(running.map((record) => record.monitor?.stop() ?? Promise.resolve()));
   };
 
-  // A moved browser keeps running; its status rows now live in the new workspace.
   const moveBrowserMonitors = ({ internalBrowserIds, workspaceId }) => {
     for (const internalBrowserId of internalBrowserIds) {
       const record = monitors.get(internalBrowserId);

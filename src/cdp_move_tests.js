@@ -5,12 +5,11 @@ import { Hono } from 'hono';
 import { consola } from 'consola/basic';
 import { WebSocket, WebSocketServer } from 'ws';
 
-// Uses the real key, handle and database checks, unlike cdp_tests.js, so a
-// move is seen to end what the personal credentials opened.
 process.env.PGLITE_DATA_DIR = 'memory://';
 
 const { mountCdpRelay, REVOKED_CLOSE_CODE } = await import('./cdp.js');
 const { sign } = await import('./auth/signing.js');
+const { CSRF_TOKEN_TTL_MS } = await import('./auth/csrf.js');
 const { createSessionCookie } = await import('./auth/session.js');
 const { routes } = await import('./routes/browsers/move.js');
 const { createApiKey } = await import('./models/apikeys.js');
@@ -75,7 +74,7 @@ const nextClose = (socket) => new Promise((resolve) => socket.once('close', (cod
 
 const CSRF_ID = 'a'.repeat(32);
 const makeCsrfToken = () => {
-  const expires = Date.now() + 15 * 60 * 1000;
+  const expires = Date.now() + CSRF_TOKEN_TTL_MS;
   return `${expires}.${sign(`csrf.${CSRF_ID}.${expires}`)}`;
 };
 

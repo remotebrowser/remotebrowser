@@ -604,7 +604,6 @@ a:is(.btn-primary, .btn-secondary, .btn-danger) {
   border-left: 3px solid var(--danger-text);
 }
 
-/* Checked boxes still post while hidden, but the server ignores them when all move. */
 .move-form:has(input[name='scope'][value='all']:checked) .move-browser-list {
   display: none;
 }
@@ -930,7 +929,6 @@ a:is(.btn-primary, .btn-secondary, .btn-danger) {
   }
 }
 
-/* Side by side, both labels wrap on a phone. */
 @media (max-width: 30rem) {
   .browser-table-actions {
     flex-direction: column;
