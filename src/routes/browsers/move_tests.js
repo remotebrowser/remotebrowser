@@ -143,18 +143,23 @@ test('GET /browsers/move lists the personal browsers and only the shared workspa
   for (const stops of ['your personal API keys', 'your CLI logins', 'browser links', 'open connections']) {
     assert.match(body, new RegExp(`<li>${stops}`));
   }
-  assert.match(body, /switch your project to an API key of the shared workspace/);
-  assert.doesNotMatch(body, />Create a workspace<\/a>/);
+  assert.match(textOf(body), /switch your project to an API key of the shared workspace\./);
+  assert.doesNotMatch(body, /Create a shared workspace/);
 });
 
-test('GET /browsers/move links to create a workspace when the user has no shared one', async () => {
+test('GET /browsers/move leads with creating a shared workspace, which comes back here', async () => {
   const user = await makeUser();
   await makeBrowser({ workspaceId: user.personalWorkspaceId, userId: user.userId });
   const res = await getMove(setupApp(), user);
   assert.equal(res.status, 200);
   const body = await res.text();
-  assert.match(body, /<a href="\/workspaces\/create">Create a workspace<\/a>/);
+  assert.match(body, /You need a shared workspace first/);
+  assert.match(
+    body,
+    /<a href="\/workspaces\/create\?next=\/browsers\/move" class="btn-primary">Create a shared workspace<\/a>/
+  );
   assert.doesNotMatch(body, /name="target"/);
+  assert.doesNotMatch(body, /This cannot be undone/);
 });
 
 test('GET /browsers/move sends a shared workspace back to its browser list', async () => {
@@ -266,6 +271,8 @@ test('POST /browsers/move with no browsers selected shows an error', async () =>
   assert.match(await res.text(), /Choose the browsers to move/);
 });
 
+const textOf = (body) => body.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
+
 const moveButton = (body) =>
   body
     .match(/<button[^>]*id="move-button"[^>]*>([^<]*)<\/button>/)[1]
@@ -306,7 +313,7 @@ test('GET /browsers/move keeps the browser list under its own choice, so it is h
   await makeShared(user);
   await makeBrowser({ workspaceId: user.personalWorkspaceId, userId: user.userId });
   const body = await (await getMove(setupApp(), user)).text();
-  assert.match(body, /<span>Choose browsers<\/span>/);
+  assert.match(body, /Choose browsers<\/span>/);
   assert.match(body, /class="move-browser-list"[\s\S]*name="browsers"/);
 });
 
@@ -337,4 +344,125 @@ test('POST /browsers/move with nothing to move shows an error and stays in the p
   assert.equal(res.status, 400);
   assert.match(await res.text(), /There are no browsers to move\./);
   assert.equal(rewrittenSession(res), null);
+});
+
+const getMoveAt = (app, user, path) => app.request(path, { headers: { cookie: `session=${sessionCookie(user)}` } });
+
+const makeNamed = async (user, browserName, status = 'running') => {
+  const launched = await launchBrowserInstance({
+    workspaceId: user.personalWorkspaceId,
+    userId: user.userId,
+    browserName
+  });
+  const { browserInstanceId, publicId } = launched.data;
+  if (status !== 'starting') {
+    const workspaceId = user.personalWorkspaceId;
+    await recordProvisionedBrowser({
+      workspaceId,
+      browserInstanceId,
+      internalBrowserId: 'Qabc12345',
+      userId: user.userId
+    });
+    await updateBrowserInstanceStatus({ workspaceId, browserInstanceId, toStatus: status });
+  }
+  return publicId;
+};
+
+test('GET /browsers/move counts only movable browsers and says in one line which stay', async () => {
+  const user = await makeUser();
+  await makeShared(user);
+  await makeNamed(user, 'run-a');
+  await makeNamed(user, 'run-b');
+  await makeNamed(user, 'nap-a', 'suspended');
+  const ended = await makeNamed(user, 'gone-a', 'terminated');
+  await makeNamed(user, 'gone-b', 'terminated');
+  await makeNamed(user, 'new-a', 'starting');
+  const body = await (await getMove(setupApp(), user)).text();
+  assert.match(body, /All 3 browsers/);
+  assert.match(body, /2 running · 1 suspended/);
+  assert.match(
+    body,
+    /2 terminated browsers stay in Personal\. 1 browser is still starting and can be moved once it runs\./
+  );
+  assert.doesNotMatch(body, new RegExp(`value="${ended}"`));
+  assert.equal(moveButton(body), 'Move 3 browsers to Acme Corp');
+});
+
+test('GET /browsers/move?q= lists only the matching browsers and selects them all', async () => {
+  const user = await makeUser();
+  await makeShared(user);
+  const a = await makeNamed(user, 'Checkout-1');
+  const b = await makeNamed(user, 'checkout-2');
+  const other = await makeNamed(user, 'search-1');
+  const body = await (await getMoveAt(setupApp(), user, '/browsers/move?q=checkout')).text();
+  assert.match(body, new RegExp(`value="${a}"`));
+  assert.match(body, new RegExp(`value="${b}"`));
+  assert.doesNotMatch(body, new RegExp(`value="${other}"`));
+  assert.match(body, /<input type="radio" name="scope" value="selected" checked/);
+  assert.match(body, /<input type="checkbox" name="matching" value="1" id="move-matching" checked/);
+  assert.match(body, /Select all 2 matching/);
+  assert.match(body, /<input\s+type="search"\s+name="q"\s+value="checkout"\s+form="move-search"/);
+  assert.equal(moveButton(body), 'Move 2 browsers to Acme Corp');
+});
+
+test('POST /browsers/move with matching moves what the search finds, not the ids sent', async () => {
+  const user = await makeUser();
+  const sharedId = await makeShared(user);
+  const a = await makeNamed(user, 'checkout-1');
+  const b = await makeNamed(user, 'checkout-2', 'suspended');
+  await makeNamed(user, 'checkout-3', 'terminated');
+  const other = await makeNamed(user, 'search-1');
+  const res = await postMove(setupApp(), user, {
+    target: sharedId,
+    scope: 'selected',
+    matching: '1',
+    q: 'checkout',
+    browsers: other
+  });
+  assert.equal(res.status, 303);
+  assert.equal(res.headers.get('location'), '/browsers?moved=2');
+  const moved = (await listBrowserInstancesByWorkspace({ workspaceId: sharedId })).data.map((x) => x.publicId);
+  assert.deepEqual(moved.sort(), [a, b].sort());
+});
+
+test('POST /browsers/move refuses more than 500 ticked browsers and moves nothing', async () => {
+  const user = await makeUser();
+  const sharedId = await makeShared(user);
+  const kept = await makeBrowser({ workspaceId: user.personalWorkspaceId, userId: user.userId });
+  const ids = [kept, ...Array.from({ length: 500 }, (_, i) => `Bx${String(i).padStart(6, '0')}`)];
+  const res = await postMove(setupApp(), user, { target: sharedId, scope: 'selected', browsers: ids });
+  assert.equal(res.status, 400);
+  assert.match(await res.text(), /too many to pick one at a time/);
+  assert.equal((await listBrowserInstancesByWorkspace({ workspaceId: sharedId })).data.length, 0);
+});
+
+test('GET /browsers/move?target= preselects that shared workspace', async () => {
+  const user = await makeUser();
+  await makeShared(user, { name: 'Acme Corp' });
+  const betaId = await makeShared(user, { name: 'Beta Team' });
+  await makeBrowser({ workspaceId: user.personalWorkspaceId, userId: user.userId });
+  const body = await (await getMoveAt(setupApp(), user, `/browsers/move?target=${betaId}`)).text();
+  assert.match(body, new RegExp(`<option value="${betaId}" selected>Beta Team</option>`));
+  assert.equal(moveButton(body), 'Move 1 browser to Beta Team');
+});
+
+test('GET /browsers/move?target= ignores a workspace the user cannot move to', async () => {
+  const user = await makeUser();
+  await makeShared(user, { name: 'Acme Corp' });
+  await makeShared(user, { name: 'Beta Team' });
+  const stranger = await makeUser('stranger@example.com');
+  const theirs = await makeShared(stranger, { name: 'Not Mine' });
+  await makeBrowser({ workspaceId: user.personalWorkspaceId, userId: user.userId });
+  const body = await (await getMoveAt(setupApp(), user, `/browsers/move?target=${theirs}`)).text();
+  assert.doesNotMatch(body, /<option value="\d+" selected>/);
+});
+
+test('GET /browsers/move puts the warning and the buttons in one panel, naming the target', async () => {
+  const user = await makeUser();
+  await makeShared(user);
+  await makeBrowser({ workspaceId: user.personalWorkspaceId, userId: user.userId });
+  const body = await (await getMove(setupApp(), user)).text();
+  assert.match(body, /class="move-panel"[\s\S]*class="move-warning"[\s\S]*id="move-button"/);
+  assert.match(textOf(body), /switch your project to an API key of Acme Corp\./);
+  assert.doesNotMatch(body, /For these \d+ browsers/);
 });

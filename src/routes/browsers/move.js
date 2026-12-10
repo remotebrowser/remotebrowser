@@ -35,30 +35,78 @@ const loadTargets = async (user) => {
     .map((seat) => ({ id: seat.workspaceId, name: seat.workspaceName }));
 };
 
+// Ids ride in the form body, and 16 KB holds about this many.
+const MAX_PICKED = 500;
+const TOO_MANY = `That is too many to pick one at a time (the limit is ${MAX_PICKED}). Search by name, then use Select all matching.`;
+
+const nameMatches = (q) => (browser) => browser.browserName.toLowerCase().includes(q.toLowerCase());
+
+const countByStatus = (browsers) => {
+  const counts = new Map();
+  for (const { status } of browsers) counts.set(status, (counts.get(status) ?? 0) + 1);
+  return [...counts]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([status, count]) => `${count} ${status}`)
+    .join(' · ');
+};
+
+const describeStays = (browsers) => {
+  const terminated = browsers.filter((browser) => browser.status === 'terminated').length;
+  const starting = browsers.filter((browser) => browser.status === 'starting').length;
+  const lines = [];
+  if (terminated) {
+    lines.push(`${terminated} terminated ${terminated === 1 ? 'browser stays' : 'browsers stay'} in Personal.`);
+  }
+  if (starting) {
+    lines.push(
+      starting === 1
+        ? '1 browser is still starting and can be moved once it runs.'
+        : `${starting} browsers are still starting and can be moved once they run.`
+    );
+  }
+  return lines.join(' ');
+};
+
+const loadPersonalBrowsers = async (c) => {
+  const user = c.get('user');
+  const listed = await listBrowserInstancesByWorkspace({
+    workspaceId: c.get('workspace').id,
+    personalWorkspaceRepair: { userId: user.id, email: user.email }
+  });
+  return listed.error ? [] : listed.data;
+};
+
 const renderMove = async (c, data = {}) => {
   const user = c.get('user');
   const workspace = c.get('workspace');
-  const listed = await listBrowserInstancesByWorkspace({
-    workspaceId: workspace.id,
-    personalWorkspaceRepair: { userId: user.id, email: user.email }
-  });
-  const browsers = (listed.error ? [] : listed.data)
-    .filter(isMovableBrowser)
-    .map(({ publicId, browserName, status }) => ({ publicId, browserName, status }));
+  const all = await loadPersonalBrowsers(c);
+  const movable = all.filter(isMovableBrowser);
   const targets = await loadTargets(user);
+  const asked = Number(c.req.query('target'));
+  const q = data.q ?? (c.req.query('q') ?? '').trim();
+  const searched = data.searched ?? c.req.query('q') !== undefined;
   return eta.render('browsers/move', {
     email: user.email,
     csrfToken: createCsrfToken(c),
     workspace,
     workspaces: await loadWorkspaceSwitcherItems(c),
     breadcrumbs: buildBrowsersBreadcrumbs(workspace, 'Move'),
-    browsers,
+    total: movable.length,
+    statusSummary: countByStatus(movable),
+    stays: describeStays(all),
+    browsers: movable
+      .filter(nameMatches(q))
+      .map(({ publicId, browserName, status }) => ({ publicId, browserName, status })),
     targets,
     error: null,
     // With one choice, an empty pick would only lead to an error.
-    target: targets.length === 1 ? targets[0].id : null,
-    scope: 'all',
+    target: targets.some((t) => t.id === asked) ? asked : targets.length === 1 ? targets[0].id : null,
+    q,
+    scope: searched ? 'selected' : 'all',
+    matching: searched,
     selected: [],
+    maxPicked: MAX_PICKED,
+    tooMany: TOO_MANY,
     scriptNonce: c.get('secureHeadersNonce'),
     ...data
   });
@@ -72,17 +120,25 @@ routes.post('/move', requireUser, requireWorkspaceRole('User'), requirePersonalW
   const body = await c.req.parseBody({ all: true });
   const target = Number(formString(body.target));
   const scope = formString(body.scope) === 'all' ? 'all' : 'selected';
+  const matching = scope === 'selected' && formString(body.matching) === '1';
+  const q = formString(body.q).trim();
   const selected = [body.browsers ?? []].flat().map(formString).filter(Boolean);
   const fail = async (status, error) =>
-    c.html(await renderMove(c, { error, target: target || null, scope, selected }), status);
+    c.html(
+      await renderMove(c, { error, target: target || null, scope, matching, q, searched: Boolean(q), selected }),
+      status
+    );
   if (!verifyCsrfToken(c, formString(body.csrf))) {
     return fail(403, 'Your session expired. Please try again.');
   }
   if (!Number.isSafeInteger(target) || target <= 0) {
     return fail(400, 'Choose a shared workspace to move the browsers to.');
   }
-  if (scope === 'selected' && selected.length === 0) {
+  if (scope === 'selected' && !matching && selected.length === 0) {
     return fail(400, 'Choose the browsers to move.');
+  }
+  if (scope === 'selected' && !matching && selected.length > MAX_PICKED) {
+    return fail(400, TOO_MANY);
   }
   const user = c.get('user');
   const seat = await getCollaborator({ workspaceId: target, userId: user.id });
@@ -92,7 +148,9 @@ routes.post('/move', requireUser, requireWorkspaceRole('User'), requirePersonalW
   const moved = await moveBrowserInstances({
     fromWorkspaceId: user.personalWorkspaceId,
     toWorkspaceId: target,
-    publicIds: selected,
+    publicIds: matching
+      ? (await loadPersonalBrowsers(c)).filter(nameMatches(q)).map((browser) => browser.publicId)
+      : selected,
     all: scope === 'all'
   });
   if (moved.error === 'NOT_SHARED_TARGET') {

@@ -2,122 +2,203 @@
 include('/partials/breadcrumbs', it) %>
 <main>
   <article>
-    <h1>Move to a shared workspace</h1>
-    <% if (it.error) { %>
+    <h1>Move browsers to a shared workspace</h1>
+    <% const tooMany = it.error === it.tooMany; %> <% if (it.error && !tooMany) { %>
     <div role="alert" class="danger"><%= it.error %></div>
-    <% } %> <% if (it.browsers.length === 0) { %>
+    <% } %> <% if (it.total === 0) { %>
     <p>There are no browsers to move.</p>
     <a href="/browsers" class="btn-secondary">Back to browsers</a>
     <% } else if (it.targets.length === 0) { %>
-    <p>
-      You are not in a shared workspace yet. <a href="/workspaces/create">Create a workspace</a>, then come back here to
-      move your browsers.
-    </p>
-    <% } else { %> <% const count = it.scope === 'all' ? it.browsers.length : it.selected.length; const targetName =
-    (it.targets.find((target) => target.id === it.target) || {}).name; %>
-    <p>Moved browsers keep running. They follow the access rules of the shared workspace.</p>
-    <form method="post" action="/browsers/move" class="page-form move-form">
+    <div class="move-need-workspace" role="note">
+      <p><strong>You need a shared workspace first</strong></p>
+      <p>
+        A shared workspace lets your team use the same browsers and API keys. Create one, and you come back here to move
+        your <%= it.total %> <%= it.total === 1 ? 'browser' : 'browsers' %>.
+      </p>
+    </div>
+    <div class="form-actions">
+      <a href="/workspaces/create?next=/browsers/move" class="btn-primary">Create a shared workspace</a>
+      <a href="/browsers" class="btn-secondary">Cancel</a>
+    </div>
+    <% } else { %> <% const count = it.scope === 'all' ? it.total : it.matching ? it.browsers.length :
+    it.selected.length; const targetName = (it.targets.find((target) => target.id === it.target) || {}).name; %>
+    <form method="post" action="/browsers/move" class="page-form move-form" data-max="<%= it.maxPicked %>">
       <%~ include('/partials/csrf', it) %>
-      <label for="target">Shared workspace</label>
-      <select id="target" name="target" class="cli-login-select">
-        <option value="">Choose a workspace</option>
-        <% it.targets.forEach(function (target) { %> <% if (target.id === it.target) { %>
-        <option value="<%= target.id %>" selected><%= target.name %></option>
-        <% } else { %>
-        <option value="<%= target.id %>"><%= target.name %></option>
-        <% } %> <% }) %>
-      </select>
-      <div class="field-break"></div>
-      <span id="scopeLabel" class="field-label">Browsers</span>
-      <div class="field-radios" role="radiogroup" aria-labelledby="scopeLabel">
-        <label class="radio-label">
-          <% if (it.scope === 'all') { %>
-          <input type="radio" name="scope" value="all" checked />
+      <div class="move-choices">
+        <label for="target">Move to</label>
+        <select id="target" name="target" class="cli-login-select">
+          <option value="">Choose a workspace</option>
+          <% it.targets.forEach(function (target) { %> <% if (target.id === it.target) { %>
+          <option value="<%= target.id %>" selected><%= target.name %></option>
           <% } else { %>
-          <input type="radio" name="scope" value="all" />
-          <% } %>
-          <span>All <%= it.browsers.length %> <%= it.browsers.length === 1 ? 'browser' : 'browsers' %></span>
-        </label>
-        <label class="radio-label">
-          <% if (it.scope === 'selected') { %>
-          <input type="radio" name="scope" value="selected" checked />
-          <% } else { %>
-          <input type="radio" name="scope" value="selected" />
-          <% } %>
-          <span>Choose browsers</span>
-        </label>
-      </div>
-      <div class="move-browser-list">
-        <table class="roster-table">
-          <thead>
-            <tr>
-              <th></th>
-              <th>Name</th>
-              <th>Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            <% it.browsers.forEach(function (browser) { %>
-            <tr>
-              <td>
-                <% if (it.selected.includes(browser.publicId)) { %>
+          <option value="<%= target.id %>"><%= target.name %></option>
+          <% } %> <% }) %>
+        </select>
+        <div class="field-break"></div>
+        <span id="scopeLabel" class="field-label">What to move</span>
+        <% if (it.stays) { %>
+        <p class="move-stays"><%= it.stays %></p>
+        <% } %>
+        <div class="field-radios" role="radiogroup" aria-labelledby="scopeLabel">
+          <label class="radio-label move-choice">
+            <% if (it.scope === 'all') { %>
+            <input type="radio" name="scope" value="all" checked />
+            <% } else { %>
+            <input type="radio" name="scope" value="all" />
+            <% } %>
+            <span>
+              <span class="move-choice-title">All <%= it.total %> <%= it.total === 1 ? 'browser' : 'browsers' %></span>
+              <span class="radio-detail"><%= it.statusSummary %></span>
+            </span>
+          </label>
+          <div class="move-choice">
+            <label class="radio-label">
+              <% if (it.scope === 'selected') { %>
+              <input type="radio" name="scope" value="selected" checked />
+              <% } else { %>
+              <input type="radio" name="scope" value="selected" />
+              <% } %>
+              <span>
+                <span class="move-choice-title">Choose browsers</span>
+                <span class="radio-detail">Search by name, then pick.</span>
+              </span>
+            </label>
+            <div class="move-browser-list">
+              <div class="move-search">
                 <input
-                  type="checkbox"
-                  name="browsers"
-                  value="<%= browser.publicId %>"
-                  id="move-<%= browser.publicId %>"
-                  checked
+                  type="search"
+                  name="q"
+                  value="<%= it.q %>"
+                  form="move-search"
+                  aria-label="Search by name"
+                  placeholder="Search by name"
                 />
-                <% } else { %>
-                <input
-                  type="checkbox"
-                  name="browsers"
-                  value="<%= browser.publicId %>"
-                  id="move-<%= browser.publicId %>"
-                />
-                <% } %>
-              </td>
-              <td><label for="move-<%= browser.publicId %>"><%= browser.browserName %></label></td>
-              <td><span class="browser-status" data-status="<%= browser.status %>"><%= browser.status %></span></td>
-            </tr>
-            <% }) %>
-          </tbody>
-        </table>
+                <button type="submit" class="btn-secondary" form="move-search">Search</button>
+              </div>
+              <input type="hidden" name="q" value="<%= it.q %>" />
+              <% if (tooMany) { %>
+              <p id="move-too-many" class="move-too-many" role="alert" tabindex="-1"><%= it.tooMany %></p>
+              <% } else { %>
+              <p id="move-too-many" class="move-too-many" role="alert" tabindex="-1" hidden><%= it.tooMany %></p>
+              <% } %>
+              <table class="roster-table">
+                <thead>
+                  <tr>
+                    <th>
+                      <% if (it.matching) { %>
+                      <input type="checkbox" name="matching" value="1" id="move-matching" checked />
+                      <% } else { %>
+                      <input type="checkbox" name="matching" value="1" id="move-matching" />
+                      <% } %>
+                    </th>
+                    <th>
+                      <label for="move-matching">Select all <%= it.browsers.length %> matching</label>
+                    </th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <% it.browsers.forEach(function (browser) { %>
+                  <tr>
+                    <td>
+                      <% if (it.selected.includes(browser.publicId)) { %>
+                      <input
+                        type="checkbox"
+                        name="browsers"
+                        value="<%= browser.publicId %>"
+                        id="move-<%= browser.publicId %>"
+                        checked
+                      />
+                      <% } else { %>
+                      <input
+                        type="checkbox"
+                        name="browsers"
+                        value="<%= browser.publicId %>"
+                        id="move-<%= browser.publicId %>"
+                      />
+                      <% } %>
+                    </td>
+                    <td><label for="move-<%= browser.publicId %>"><%= browser.browserName %></label></td>
+                    <td>
+                      <span class="browser-status" data-status="<%= browser.status %>"><%= browser.status %></span>
+                    </td>
+                  </tr>
+                  <% }) %>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
       </div>
-      <div class="move-warning" role="note">
-        <p><strong>This cannot be undone.</strong> For the moved browsers, these stop working at once:</p>
-        <ul>
-          <li>your personal API keys</li>
-          <li>your CLI logins</li>
-          <li>browser links</li>
-          <li>open connections made with any of these</li>
-        </ul>
-        <p>Right after the move, switch your project to an API key of the shared workspace.</p>
+      <div class="move-panel">
+        <div class="move-warning" role="note">
+          <p><strong>This cannot be undone</strong></p>
+          <p>For the moved browsers, these stop working at once:</p>
+          <ul>
+            <li>your personal API keys</li>
+            <li>your CLI logins</li>
+            <li>browser links</li>
+            <li>open connections made with any of these</li>
+          </ul>
+          <p>
+            Right after the move, switch your project to an API key of
+            <span id="move-target-name"><%= targetName || 'the shared workspace' %></span>.
+          </p>
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="btn-primary" id="move-button" data-total="<%= it.total %>">
+            Move <%= count %> <%= count === 1 ? 'browser' : 'browsers' %><% if (targetName) { %> to <%= targetName %><%
+            } %>
+          </button>
+          <a href="/browsers" class="btn-secondary">Cancel</a>
+        </div>
       </div>
-      <div class="form-actions">
-        <button type="submit" class="btn-primary" id="move-button" data-total="<%= it.browsers.length %>">
-          Move <%= count %> <%= count === 1 ? 'browser' : 'browsers' %><% if (targetName) { %> to <%= targetName %><% }
-          %>
-        </button>
-        <a href="/browsers" class="btn-secondary">Cancel</a>
-      </div>
+    </form>
+    <form id="move-search" method="get" action="/browsers/move">
+      <% if (it.target) { %>
+      <input type="hidden" name="target" value="<%= it.target %>" />
+      <% } %>
     </form>
     <% } %>
   </article>
 </main>
 <script nonce="<%= it.scriptNonce %>">
-  // The label is only a hint; the server reads the form itself.
+  // The labels are only hints; the server reads the form itself.
   const moveForm = document.querySelector('.move-form');
   if (moveForm) {
     const moveButton = moveForm.querySelector('#move-button');
-    moveForm.addEventListener('change', () => {
-      const all = moveForm.querySelector('input[name="scope"][value="all"]').checked;
-      const count = all
-        ? Number(moveButton.dataset.total)
-        : moveForm.querySelectorAll('input[name="browsers"]:checked').length;
+    const matching = moveForm.querySelector('#move-matching');
+    const rows = [...moveForm.querySelectorAll('input[name="browsers"]')];
+    const tooMany = moveForm.querySelector('#move-too-many');
+    const allChosen = () => moveForm.querySelector('input[name="scope"][value="all"]').checked;
+    const count = () => {
+      if (allChosen()) return Number(moveButton.dataset.total);
+      return matching.checked ? rows.length : rows.filter((row) => row.checked).length;
+    };
+    const update = () => {
       const target = moveForm.elements.namedItem('target');
       const name = target.value ? target.selectedOptions[0].textContent : '';
-      moveButton.textContent = `Move ${count} ${count === 1 ? 'browser' : 'browsers'}${name ? ` to ${name}` : ''}`;
+      const n = count();
+      moveButton.textContent = `Move ${n} ${n === 1 ? 'browser' : 'browsers'}${name ? ` to ${name}` : ''}`;
+      moveForm.querySelector('#move-target-name').textContent = name || 'the shared workspace';
+    };
+    if (matching.checked) rows.forEach((row) => (row.checked = true));
+    moveForm.addEventListener('change', (event) => {
+      if (event.target === matching) rows.forEach((row) => (row.checked = matching.checked));
+      else if (event.target.name === 'browsers' && !event.target.checked) matching.checked = false;
+      update();
+    });
+    // Back navigation can restore the page with the rows still turned off.
+    window.addEventListener('pageshow', () => rows.forEach((row) => (row.disabled = false)));
+    moveForm.addEventListener('submit', (event) => {
+      if (!allChosen() && !matching.checked && count() > Number(moveForm.dataset.max)) {
+        event.preventDefault();
+        tooMany.hidden = false;
+        tooMany.focus();
+        return;
+      }
+      // The server finds these itself, so their ids stay out of the 16 KB form.
+      if (allChosen() || matching.checked) rows.forEach((row) => (row.disabled = true));
     });
   }
 </script>

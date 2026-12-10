@@ -6,7 +6,7 @@ import { createPlaywrightSut } from '@xstate/test/playwright';
 
 const EMAIL_ONLY_THE_BROWSER_ACCEPTS = 'someone@localhost';
 
-const START = { invited: false, joined: false, role: 'User' };
+const START = { invited: false, joined: false, role: 'User', fromMove: false };
 
 const workspaceMachine = createMachine({
   id: 'workspace',
@@ -14,15 +14,19 @@ const workspaceMachine = createMachine({
   context: START,
   states: {
     personalDashboard: { on: { OPEN_CREATE: { target: 'creating' }, OPEN_MOVE: { target: 'moveNeedsWorkspace' } } },
-    // No shared workspace yet, so the move page only links to create one.
-    moveNeedsWorkspace: { on: { OPEN_CREATE: { target: 'creating' } } },
+    // No shared workspace yet, so the move page only offers to create one.
+    moveNeedsWorkspace: { on: { OPEN_CREATE: { target: 'creating', context: { ...START, fromMove: true } } } },
     creating: {
       on: {
         SUBMIT_BLANK_NAME: { target: 'nameRejected' },
-        SUBMIT_NAME: { target: 'roster' }
+        SUBMIT_NAME: ({ context }) => (context.fromMove ? { target: 'moving', context: START } : { target: 'roster' })
       }
     },
-    nameRejected: { on: { SUBMIT_NAME: { target: 'roster' } } },
+    nameRejected: {
+      on: {
+        SUBMIT_NAME: ({ context }) => (context.fromMove ? { target: 'moving', context: START } : { target: 'roster' })
+      }
+    },
     roster: {
       on: {
         OPEN_INVITE: { target: 'inviting' },
@@ -138,7 +142,7 @@ const pageSut = (page, testInfo) => {
     events: {
       OPEN_CREATE: async (page) => {
         if (page.url().endsWith('/browsers/move')) {
-          await page.getByRole('link', { name: 'Create a workspace' }).click();
+          await page.getByRole('link', { name: 'Create a shared workspace' }).click();
           return;
         }
         await page.goto('/workspaces');
@@ -157,11 +161,11 @@ const pageSut = (page, testInfo) => {
         await page.getByRole('link', { name: 'Move to a shared workspace' }).click();
       },
       SUBMIT_NO_TARGET: async (page) => {
-        await page.getByLabel('Shared workspace').selectOption('');
+        await page.getByLabel('Move to', { exact: true }).selectOption('');
         await page.getByRole('button', { name: /^Move \d+ browsers?/ }).click();
       },
       SUBMIT_MOVE: async (page) => {
-        await page.getByLabel('Shared workspace').selectOption({ label: workspaceName });
+        await page.getByLabel('Move to', { exact: true }).selectOption({ label: workspaceName });
         await page.getByText('Choose browsers').click();
         await page.locator('input[name="browsers"]').nth(0).check();
         await page.locator('input[name="browsers"]').nth(1).check();
@@ -244,13 +248,16 @@ const pageSut = (page, testInfo) => {
       },
       moveNeedsWorkspace: async (page) => {
         await expect(page).toHaveURL('/browsers/move');
-        await expect(page.getByLabel('Shared workspace')).toHaveCount(0);
-        await expect(page.getByRole('link', { name: 'Create a workspace' })).toBeVisible();
+        await expect(page.getByLabel('Move to', { exact: true })).toHaveCount(0);
+        await expect(page.getByRole('link', { name: 'Create a shared workspace' })).toBeVisible();
       },
       moving: async (page) => {
-        await expect(page).toHaveURL('/browsers/move');
+        await expect(page).toHaveURL(/\/browsers\/move(\?target=\d+)?$/);
         await expect(page.getByRole('alert')).toHaveCount(0);
-        await expect(page.getByLabel('Shared workspace').locator('option:checked')).toHaveText(workspaceName);
+        await expect(page.getByLabel('Move to', { exact: true }).locator('option:checked')).toHaveText(workspaceName);
+        const choices = await page.getByLabel('Move to', { exact: true }).boundingBox();
+        const warning = await page.getByText('This cannot be undone').boundingBox();
+        expect(warning.x).toBeGreaterThan(choices.x + choices.width);
         await expect(page.locator('input[name="browsers"]')).toHaveCount(3);
         await expect(page.locator('input[name="browsers"]').first()).toBeHidden();
         await expect(page.getByText('This cannot be undone')).toBeVisible();
@@ -272,10 +279,23 @@ const pageSut = (page, testInfo) => {
         await expect(page).toHaveURL('/browsers');
         await expect(page.getByLabel('Breadcrumb').getByRole('link', { name: 'Personal workspace' })).toBeVisible();
         await expect(page.getByRole('link', { name: 'Move to a shared workspace' })).toBeVisible();
+        // On a phone the two actions stack instead of wrapping their labels.
+        const size = page.viewportSize();
+        await page.setViewportSize({ width: 375, height: 812 });
+        const launch = await page.getByRole('link', { name: 'Launch a browser' }).boundingBox();
+        const move = await page.getByRole('link', { name: 'Move to a shared workspace' }).boundingBox();
+        expect(move.y).toBeGreaterThan(launch.y + launch.height - 1);
+        expect(move.width).toBe(launch.width);
+        await page.setViewportSize(size);
       },
-      creating: async (page) => {
-        await expect(page).toHaveURL('/workspaces/create');
+      creating: async (page, { context }) => {
+        await expect(page).toHaveURL(context.fromMove ? '/workspaces/create?next=/browsers/move' : '/workspaces/create');
         await expect(page.getByRole('alert')).toHaveCount(0);
+        if (context.fromMove) {
+          const create = await page.getByRole('button', { name: 'Create workspace' }).boundingBox();
+          const cancel = await page.getByRole('link', { name: 'Cancel' }).boundingBox();
+          expect(Math.abs(create.y - cancel.y)).toBeLessThanOrEqual(1);
+        }
       },
       nameRejected: async (page) => {
         await expect(page.getByRole('alert')).toHaveText('A workspace name (up to 80 characters) is required.');

@@ -144,3 +144,46 @@ test('POST /workspaces/create creates a Workspace and an Owner Collaborator, swi
   assert.equal(seat.data.role, 'Owner');
   assert.equal(seat.data.workspaceName, 'Acme Corp');
 });
+
+const postCreate = (fields) => {
+  const csrfId = 'a'.repeat(32);
+  return setupApp().request('/workspaces/create', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/x-www-form-urlencoded',
+      'cookie': `session=${makeSessionCookie()}; csrf_id=${csrfId}`
+    },
+    body: new URLSearchParams({ csrf: makeCsrfToken(csrfId), ...fields }).toString()
+  });
+};
+
+test('GET /workspaces/create?next=/browsers/move says where it goes next and offers Cancel', async () => {
+  await makeUser();
+  const res = await setupApp().request('/workspaces/create?next=/browsers/move', {
+    headers: { cookie: `session=${makeSessionCookie()}` }
+  });
+  const body = await res.text();
+  assert.match(body, /<input type="hidden" name="next" value="\/browsers\/move"/);
+  assert.match(body, /Next, you go back to moving your browsers into it\./);
+  assert.match(body, /<a href="\/browsers\/move" class="btn-secondary">Cancel<\/a>/);
+});
+
+// The move page only works from Personal, so the session must not switch.
+test('POST /workspaces/create with next=/browsers/move goes back to the move with the new workspace chosen', async () => {
+  await makeUser();
+  const res = await postCreate({ name: 'Acme Corp', next: '/browsers/move' });
+  assert.equal(res.status, 303);
+  const location = res.headers.get('location');
+  assert.match(location, /^\/browsers\/move\?target=\d+$/);
+  assert.equal(res.headers.get('set-cookie'), null);
+  const workspaceId = Number(location.split('=')[1]);
+  assert.equal((await getCollaborator({ workspaceId, userId })).data.role, 'Owner');
+});
+
+test('POST /workspaces/create ignores any other next', async () => {
+  await makeUser();
+  for (const next of ['https://example.com/browsers/move', '//example.com', '/workspace/delete']) {
+    const res = await postCreate({ name: 'Acme Corp', next });
+    assert.equal(res.headers.get('location'), '/workspace');
+  }
+});

@@ -13,6 +13,9 @@ export const routes = new Hono();
 // No workspace context; breadcrumb trail is just the current page.
 const BREADCRUMBS = Object.freeze([{ label: 'Create', href: null }]);
 
+// Only the move page asks to come back, so any other value is ignored.
+const RETURN_TO_MOVE = '/browsers/move';
+
 const generateWorkspaceName = () => `${randomItem(ADJECTIVES)}-${randomItem(SOCIAL_ANIMALS)}`;
 
 // Prefilled name; re-renders keep typed input on error.
@@ -23,13 +26,18 @@ const renderWorkspaceCreate = (c, data = {}) => {
     csrfToken: createCsrfToken(c),
     error: null,
     breadcrumbs: BREADCRUMBS,
+    next: c.req.query('next') === RETURN_TO_MOVE ? RETURN_TO_MOVE : null,
     ...data,
     suggestedName: data.suggestedName || generateWorkspaceName()
   });
 };
 
 const renderWorkspaceCreateError = (c, body, error) =>
-  renderWorkspaceCreate(c, { error, suggestedName: formString(body.name).trim() });
+  renderWorkspaceCreate(c, {
+    error,
+    suggestedName: formString(body.name).trim(),
+    next: formString(body.next) === RETURN_TO_MOVE ? RETURN_TO_MOVE : null
+  });
 
 routes.get('/create', requireUser, (c) => c.html(renderWorkspaceCreate(c)));
 
@@ -70,6 +78,10 @@ routes.post('/create', requireUser, async (c) => {
     'workspace.id': created.data.workspaceId,
     'workspace.name': name
   });
+  // The move page only works from Personal, so stay there and pick the new one.
+  if (formString(body.next) === RETURN_TO_MOVE) {
+    return c.redirect(`${RETURN_TO_MOVE}?target=${created.data.workspaceId}`, 303);
+  }
   // Switch to the new workspace; creating one implies working in it.
   setActiveWorkspace(c, created.data.workspaceId);
   return c.redirect('/workspace', 303);

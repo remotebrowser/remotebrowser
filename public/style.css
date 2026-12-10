@@ -609,6 +609,107 @@ a:is(.btn-primary, .btn-secondary, .btn-danger) {
   display: none;
 }
 
+.page-form.move-form {
+  max-width: 60rem;
+}
+
+/* Choices on the left, and the warning with the button on the right, so the
+   consequences stay next to the click while the list scrolls. */
+@media (min-width: 60rem) {
+  .page-form.move-form {
+    grid-template-columns: minmax(0, 1fr) 22rem;
+    column-gap: 2.5rem;
+    align-items: start;
+  }
+
+  .move-panel {
+    grid-column: 2;
+    position: sticky;
+    top: 1rem;
+  }
+}
+
+.move-choices {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.move-choices > label,
+.move-choices > .field-label {
+  font-weight: 500;
+}
+
+.move-stays {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+
+.move-choice {
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.move-choice:has(input[name='scope']:checked) {
+  border-color: var(--accent);
+}
+
+.move-choice-title {
+  display: block;
+  font-weight: 500;
+}
+
+.move-search {
+  display: flex;
+  gap: 0.5rem;
+  margin: 0.75rem 0 0.5rem;
+}
+
+.move-too-many {
+  margin: 0 0 0.5rem;
+  color: var(--danger-text);
+}
+
+/* Without paging, a long list scrolls in its own box and the page stays short. */
+.move-browser-list {
+  max-height: 24rem;
+  overflow-y: auto;
+}
+
+.move-panel {
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.move-panel .move-warning {
+  margin-top: 0;
+}
+
+.move-panel .form-actions {
+  flex-direction: column;
+  align-items: stretch;
+  margin-top: 1rem;
+}
+
+.move-panel .form-actions > * {
+  text-align: center;
+}
+
+.move-need-workspace {
+  max-width: 40rem;
+  margin-bottom: 1rem;
+  padding: 0.75rem 1rem;
+  background-color: var(--fill-soft);
+  border-left: 3px solid var(--accent);
+}
+
+.move-need-workspace p {
+  margin: 0.25rem 0;
+}
+
 .move-warning {
   margin-top: 1rem;
   padding: 0.75rem 1rem;
@@ -736,7 +837,7 @@ a:is(.btn-primary, .btn-secondary, .btn-danger) {
 .page-form .field-checkbox,
 .page-form .field-checkbox-input,
 .page-form .form-actions,
-.page-form button {
+.page-form > button {
   grid-column: 1;
   margin-top: 0.5rem;
 }
@@ -927,6 +1028,18 @@ a:is(.btn-primary, .btn-secondary, .btn-danger) {
   .browser-table-actions,
   .key-table-actions {
     max-width: none;
+  }
+}
+
+/* Side by side, both labels wrap on a phone. */
+@media (max-width: 30rem) {
+  .browser-table-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .browser-table-actions > * {
+    text-align: center;
   }
 }
 

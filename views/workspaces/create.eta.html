@@ -10,7 +10,16 @@ include('/partials/breadcrumbs', it) %>
       <%~ include('/partials/csrf', it) %>
       <label for="name">Workspace name</label>
       <input type="text" id="name" name="name" value="<%= it.suggestedName %>" required maxlength="80" />
+      <% if (it.next) { %>
+      <input type="hidden" name="next" value="<%= it.next %>" />
+      <p>Next, you go back to moving your browsers into it.</p>
+      <div class="form-actions">
+        <button type="submit" class="btn-primary">Create workspace</button>
+        <a href="<%= it.next %>" class="btn-secondary">Cancel</a>
+      </div>
+      <% } else { %>
       <button type="submit" class="btn-primary">Create workspace</button>
+      <% } %>
     </form>
   </article>
 </main>

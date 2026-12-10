@@ -302,8 +302,8 @@ const getBrowserInstanceByPublicId = async ({ workspaceId, publicId, personalWor
 };
 
 // A starting browser stays, because its launch writes to the old workspace
-// when it finishes.
-const isMovableBrowser = (browser) => browser.status !== 'starting';
+// when it finishes. A terminated one has nothing left to share.
+const isMovableBrowser = (browser) => browser.status !== 'starting' && browser.status !== 'terminated';
 
 // Handles are deleted because they name the old workspace.
 const moveBrowserInstances = async ({ fromWorkspaceId, toWorkspaceId, publicIds = [], all = false }) => {
@@ -320,7 +320,7 @@ const moveBrowserInstances = async ({ fromWorkspaceId, toWorkspaceId, publicIds 
       if (personal.get(toWorkspaceId) !== false) return { error: 'NOT_SHARED_TARGET' };
       const r = await tx.query(
         `UPDATE browser_instances SET workspace_id=$2
-         WHERE workspace_id=$1 AND status <> 'starting' AND ($3 OR public_id = ANY($4::text[]))
+         WHERE workspace_id=$1 AND status NOT IN ('starting', 'terminated') AND ($3 OR public_id = ANY($4::text[]))
          RETURNING id, internal_browser_id`,
         [fromWorkspaceId, toWorkspaceId, all, publicIds]
       );
