@@ -119,7 +119,7 @@ const createBrowserMonitors = ({
   };
 
   const spawn = (record) => {
-    const { workspaceId, browserInstanceId, internalBrowserId, cdpUrl } = record;
+    const { browserInstanceId, internalBrowserId, cdpUrl } = record;
     record.monitor = createMonitor({
       internalBrowserId,
       cdpUrl,
@@ -133,7 +133,7 @@ const createBrowserMonitors = ({
         if (state === 'ready') {
           record.restarts = 0;
         }
-        setStatus({ workspaceId, browserInstanceId, state });
+        setStatus({ workspaceId: record.workspaceId, browserInstanceId, state });
       },
       onExit: () => void restart(record)
     });
@@ -206,6 +206,14 @@ const createBrowserMonitors = ({
     await Promise.allSettled(running.map((record) => record.monitor?.stop() ?? Promise.resolve()));
   };
 
+  // A moved browser keeps running; its status rows now live in the new workspace.
+  const moveBrowserMonitors = ({ internalBrowserIds, workspaceId }) => {
+    for (const internalBrowserId of internalBrowserIds) {
+      const record = monitors.get(internalBrowserId);
+      if (record) record.workspaceId = workspaceId;
+    }
+  };
+
   const isMonitored = (internalBrowserId) => monitors.has(internalBrowserId);
   const monitoredCount = () => monitors.size;
 
@@ -214,6 +222,7 @@ const createBrowserMonitors = ({
     startAllBrowserMonitors,
     stopBrowserMonitor,
     stopAllBrowserMonitors,
+    moveBrowserMonitors,
     isMonitored,
     monitoredCount
   };

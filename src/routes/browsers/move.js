@@ -1,0 +1,116 @@
+import { Hono } from 'hono';
+import { consola } from 'consola/basic';
+import { eta } from '../../render.js';
+import { createCsrfToken, verifyCsrfToken } from '../../auth/csrf.js';
+import { setActiveWorkspace } from '../../auth/session.js';
+import { requireUser } from '../../middleware/auth.js';
+import {
+  requireWorkspaceRole,
+  hasRole,
+  buildBrowsersBreadcrumbs,
+  loadWorkspaceSwitcherItems
+} from '../../middleware/workspace.js';
+import { listCollaboratorsByUser, getCollaborator } from '../../models/workspaces.js';
+import { listBrowserInstancesByWorkspace, moveBrowserInstances } from '../../models/browsers.js';
+import { browserMonitors } from '../../browser.js';
+import { recheckApiSessions } from '../api/sessions.js';
+import { formString } from '../../form.js';
+
+export const routes = new Hono();
+
+// Personal is a private sandbox for good, so browsers only ever leave it.
+const requirePersonalWorkspace = async (c, next) => {
+  if (!c.get('workspace').isPersonal) {
+    return c.redirect('/browsers', 303);
+  }
+  await next();
+};
+
+// The user needs the User role in the target to use the moved browsers.
+const loadTargets = async (user) => {
+  const listed = await listCollaboratorsByUser({ userId: user.id });
+  if (listed.error) return [];
+  return listed.data
+    .filter((seat) => seat.workspaceId !== user.personalWorkspaceId && hasRole(seat.role, 'User'))
+    .map((seat) => ({ id: seat.workspaceId, name: seat.workspaceName }));
+};
+
+const renderMove = async (c, data = {}) => {
+  const user = c.get('user');
+  const workspace = c.get('workspace');
+  const listed = await listBrowserInstancesByWorkspace({
+    workspaceId: workspace.id,
+    personalWorkspaceRepair: { userId: user.id, email: user.email }
+  });
+  const browsers = (listed.error ? [] : listed.data)
+    .filter((browser) => browser.status !== 'starting')
+    .map(({ publicId, browserName, status }) => ({ publicId, browserName, status }));
+  return eta.render('browsers/move', {
+    email: user.email,
+    csrfToken: createCsrfToken(c),
+    workspace,
+    workspaces: await loadWorkspaceSwitcherItems(c),
+    breadcrumbs: buildBrowsersBreadcrumbs(workspace, 'Move'),
+    browsers,
+    targets: await loadTargets(user),
+    error: null,
+    target: null,
+    scope: 'all',
+    selected: [],
+    ...data
+  });
+};
+
+routes.get('/move', requireUser, requireWorkspaceRole('User'), requirePersonalWorkspace, async (c) =>
+  c.html(await renderMove(c))
+);
+
+routes.post('/move', requireUser, requireWorkspaceRole('User'), requirePersonalWorkspace, async (c) => {
+  const body = await c.req.parseBody({ all: true });
+  const target = Number(formString(body.target));
+  const scope = formString(body.scope) === 'all' ? 'all' : 'selected';
+  const selected = [body.browsers ?? []].flat().map(formString).filter(Boolean);
+  const fail = async (status, error) =>
+    c.html(await renderMove(c, { error, target: target || null, scope, selected }), status);
+  if (!verifyCsrfToken(c, formString(body.csrf))) {
+    return fail(403, 'Your session expired. Please try again.');
+  }
+  if (!Number.isSafeInteger(target) || target <= 0) {
+    return fail(400, 'Choose a shared workspace to move the browsers to.');
+  }
+  if (scope === 'selected' && selected.length === 0) {
+    return fail(400, 'Choose the browsers to move.');
+  }
+  const user = c.get('user');
+  const seat = await getCollaborator({ workspaceId: target, userId: user.id });
+  if (seat.error || !seat.data || !hasRole(seat.data.role, 'User')) {
+    return fail(403, 'You can only move browsers to a shared workspace you belong to.');
+  }
+  const moved = await moveBrowserInstances({
+    fromWorkspaceId: user.personalWorkspaceId,
+    toWorkspaceId: target,
+    publicIds: selected,
+    all: scope === 'all'
+  });
+  if (moved.error === 'NOT_SHARED_TARGET') {
+    return fail(403, 'You can only move browsers to a shared workspace you belong to.');
+  }
+  if (moved.error) {
+    consola.error('moveBrowserInstances failed:', moved.error);
+    return fail(400, 'Unable to move the browsers. Please try again.');
+  }
+  browserMonitors.moveBrowserMonitors({
+    internalBrowserIds: moved.data.moved.map((browser) => browser.internalBrowserId).filter(Boolean),
+    workspaceId: target
+  });
+  // Personal keys and handles no longer reach these browsers; end what they opened.
+  recheckApiSessions();
+  consola.info('MOVE_BROWSERS', {
+    'event.domain': 'workspace',
+    'user.id': user.id,
+    'workspace.id': target,
+    'browser.count': moved.data.moved.length
+  });
+  setActiveWorkspace(c, target);
+  return c.redirect('/browsers', 303);
+});

@@ -301,6 +301,39 @@ const getBrowserInstanceByPublicId = async ({ workspaceId, publicId, personalWor
   return { data: r.rows[0] ? map(r.rows[0]) : null };
 };
 
+// Handles are deleted because they name the old workspace. A starting browser
+// stays, because its launch writes to the old workspace when it finishes.
+const moveBrowserInstances = async ({ fromWorkspaceId, toWorkspaceId, publicIds = [], all = false }) => {
+  try {
+    return await (
+      await db()
+    ).transaction(async (tx) => {
+      // Locked, so a launch or a delete cannot change either side under the move.
+      const workspaces = await tx.query('SELECT id, personal FROM workspaces WHERE id = ANY($1::bigint[]) FOR UPDATE', [
+        [fromWorkspaceId, toWorkspaceId]
+      ]);
+      const personal = new Map(workspaces.rows.map((row) => [Number(row.id), row.personal]));
+      if (personal.get(fromWorkspaceId) !== true) return { error: 'NOT_PERSONAL_SOURCE' };
+      if (personal.get(toWorkspaceId) !== false) return { error: 'NOT_SHARED_TARGET' };
+      const r = await tx.query(
+        `UPDATE browser_instances SET workspace_id=$2
+         WHERE workspace_id=$1 AND status <> 'starting' AND ($3 OR public_id = ANY($4::text[]))
+         RETURNING id, internal_browser_id`,
+        [fromWorkspaceId, toWorkspaceId, all, publicIds]
+      );
+      const ids = r.rows.map((row) => row.id);
+      await tx.query('DELETE FROM browser_handles WHERE browser_instance_id = ANY($1::bigint[])', [ids]);
+      return {
+        data: {
+          moved: r.rows.map((row) => ({ browserInstanceId: row.id, internalBrowserId: row.internal_browser_id }))
+        }
+      };
+    });
+  } catch (e) {
+    return { error: e.message };
+  }
+};
+
 export {
   MAX_BROWSER_LAUNCHES_PER_MINUTE,
   STARTING_WINDOW_MS,
@@ -316,5 +349,6 @@ export {
   listBrowserInstancesByWorkspace,
   listProvisionedBrowserInstances,
   getBrowserInstance,
-  getBrowserInstanceByPublicId
+  getBrowserInstanceByPublicId,
+  moveBrowserInstances
 };

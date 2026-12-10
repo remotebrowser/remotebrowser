@@ -1,0 +1,103 @@
+<% layout('/layout', { title: 'Remote Browser - Move browsers' }) %> <%~ include('/partials/topnav', it) %> <%~
+include('/partials/breadcrumbs', it) %>
+<main>
+  <article>
+    <h1>Move to a shared workspace</h1>
+    <% if (it.error) { %>
+    <div role="alert" class="danger"><%= it.error %></div>
+    <% } %>
+    <p>
+      Moved browsers follow the access rules of the shared workspace. For these browsers, these stop working at once:
+    </p>
+    <ul>
+      <li>your personal API keys</li>
+      <li>your CLI logins</li>
+      <li>browser links</li>
+      <li>open connections made with any of these</li>
+    </ul>
+    <p>
+      Right after the move, switch your project to an API key of the shared workspace. Running browsers keep running.
+      Browsers cannot be moved back.
+    </p>
+    <% if (it.targets.length === 0) { %>
+    <p>
+      You are not in a shared workspace yet. <a href="/workspaces/create">Create a workspace</a>, then come back here to
+      move your browsers.
+    </p>
+    <% } else { %>
+    <form method="post" action="/browsers/move" class="page-form">
+      <%~ include('/partials/csrf', it) %>
+      <label for="target">Shared workspace</label>
+      <select id="target" name="target">
+        <option value="">Choose a workspace</option>
+        <% it.targets.forEach(function (target) { %> <% if (target.id === it.target) { %>
+        <option value="<%= target.id %>" selected><%= target.name %></option>
+        <% } else { %>
+        <option value="<%= target.id %>"><%= target.name %></option>
+        <% } %> <% }) %>
+      </select>
+      <div class="field-break"></div>
+      <span id="scopeLabel" class="field-label">Browsers</span>
+      <div class="field-radios" role="radiogroup" aria-labelledby="scopeLabel">
+        <label class="radio-label">
+          <% if (it.scope === 'all') { %>
+          <input type="radio" name="scope" value="all" checked />
+          <% } else { %>
+          <input type="radio" name="scope" value="all" />
+          <% } %>
+          <span>All browsers in this workspace (<%= it.browsers.length %>)</span>
+        </label>
+        <label class="radio-label">
+          <% if (it.scope === 'selected') { %>
+          <input type="radio" name="scope" value="selected" checked />
+          <% } else { %>
+          <input type="radio" name="scope" value="selected" />
+          <% } %>
+          <span>Only the browsers selected below</span>
+        </label>
+      </div>
+      <% if (it.browsers.length > 0) { %>
+      <table class="roster-table">
+        <thead>
+          <tr>
+            <th></th>
+            <th>Name</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% it.browsers.forEach(function (browser) { %>
+          <tr>
+            <td>
+              <% if (it.selected.includes(browser.publicId)) { %>
+              <input
+                type="checkbox"
+                name="browsers"
+                value="<%= browser.publicId %>"
+                id="move-<%= browser.publicId %>"
+                checked
+              />
+              <% } else { %>
+              <input
+                type="checkbox"
+                name="browsers"
+                value="<%= browser.publicId %>"
+                id="move-<%= browser.publicId %>"
+              />
+              <% } %>
+            </td>
+            <td><label for="move-<%= browser.publicId %>"><%= browser.browserName %></label></td>
+            <td><span class="browser-status" data-status="<%= browser.status %>"><%= browser.status %></span></td>
+          </tr>
+          <% }) %>
+        </tbody>
+      </table>
+      <% } %>
+      <div class="form-actions">
+        <button type="submit" class="btn-primary">Move browsers</button>
+        <a href="/browsers" class="btn-secondary">Cancel</a>
+      </div>
+    </form>
+    <% } %>
+  </article>
+</main>

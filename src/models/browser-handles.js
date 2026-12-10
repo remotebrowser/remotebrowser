@@ -20,10 +20,13 @@ const generatePublicId = () => generateShortId('h', 10);
 const MAX_PUBLIC_ID_ATTEMPTS = 5;
 const isPublicIdCollision = (e) => e.code === '23505' && e.constraint === 'browser_handles_public_id_unique_idx';
 
-const lockLiveBrowserRow = async (tx, browserInstanceId) => {
-  const r = await tx.query("SELECT id FROM browser_instances WHERE id=$1 AND status <> 'terminated' FOR UPDATE", [
-    browserInstanceId
-  ]);
+// Scoped by workspace too: a browser moved since the caller found it must not
+// get a handle that names its old workspace.
+const lockLiveBrowserRow = async (tx, browserInstanceId, workspaceId) => {
+  const r = await tx.query(
+    "SELECT id FROM browser_instances WHERE id=$1 AND workspace_id=$2 AND status <> 'terminated' FOR UPDATE",
+    [browserInstanceId, workspaceId]
+  );
   return r.rows.length > 0;
 };
 
@@ -44,7 +47,7 @@ const createBrowserHandle = async ({
     const handle = generateBrowserHandle();
     try {
       return await database.transaction(async (tx) => {
-        if (!(await lockLiveBrowserRow(tx, browserInstanceId))) return { error: 'NO_SUCH_BROWSER' };
+        if (!(await lockLiveBrowserRow(tx, browserInstanceId, workspaceId))) return { error: 'NO_SUCH_BROWSER' };
         const live = await tx.query(
           'SELECT count(*) AS count FROM browser_handles WHERE browser_instance_id=$1 AND usage_count > 0 AND expires_timestamp > $2',
           [browserInstanceId, now]
@@ -86,7 +89,7 @@ const useBrowserHandle = async ({ handle, now = Date.now() }) => {
     ).transaction(async (tx) => {
       const r = await tx.query(
         `SELECT h.id, h.public_id, h.usage_count, h.expires_timestamp, h.workspace_id, h.user_id, b.public_id AS browser_public_id
-         FROM browser_handles h JOIN browser_instances b ON b.id = h.browser_instance_id
+         FROM browser_handles h JOIN browser_instances b ON b.id = h.browser_instance_id AND b.workspace_id = h.workspace_id
          WHERE h.handle_hash=$1 FOR UPDATE OF h`,
         [hashBrowserHandle(handle)]
       );

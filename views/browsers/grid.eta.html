@@ -59,6 +59,9 @@ include('/partials/breadcrumbs', it) %>
     </div>
     <div class="browser-table-actions">
       <a href="/browsers/launch" class="btn-primary">Launch a browser</a>
+      <% if (it.workspace.isPersonal) { %>
+      <a href="/browsers/move" class="btn-secondary">Move to a shared workspace</a>
+      <% } %>
     </div>
   </article>
 </main>

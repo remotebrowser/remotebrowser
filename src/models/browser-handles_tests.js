@@ -193,3 +193,35 @@ test('cleanupBrowserHandles removes at most 32 handles per run, and the next run
   assert.equal((await rows()).length, 8);
   assert.equal((await cleanupBrowserHandles({ now: NOW + 2000 })).data, 8);
 });
+
+test('createBrowserHandle refuses a browser that is not in the given workspace', async () => {
+  const { userId, browserInstanceId } = await makeBrowser();
+  const other = await findOrCreateUser({ email: 'other@example.com' });
+  const otherWorkspace = await ensurePersonalWorkspace({
+    userId: other.data.id,
+    email: 'other@example.com',
+    personalWorkspaceId: null
+  });
+  const created = await createBrowserHandle({
+    browserInstanceId,
+    workspaceId: otherWorkspace.data.workspaceId,
+    userId
+  });
+  assert.equal(created.error, 'NO_SUCH_BROWSER');
+  assert.deepEqual(await rows(), []);
+});
+
+test('useBrowserHandle refuses a handle whose browser has left its workspace', async () => {
+  const { userId, workspaceId, browserInstanceId } = await makeBrowser();
+  const created = await createBrowserHandle({ browserInstanceId, workspaceId, userId, now: NOW });
+  const database = await getDatabase();
+  const other = await database.query(
+    "INSERT INTO workspaces(name,owner_id,personal,public_id) VALUES('Team',$1,false,'Wteam22') RETURNING id",
+    [userId]
+  );
+  await database.query('UPDATE browser_instances SET workspace_id=$1 WHERE id=$2', [
+    other.rows[0].id,
+    browserInstanceId
+  ]);
+  assert.deepEqual(await useBrowserHandle({ handle: created.data.handle, now: NOW }), { data: null });
+});

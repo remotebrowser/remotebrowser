@@ -334,3 +334,17 @@ test('stopDeletedBrowsers succeeds when the VM is already gone', async () => {
   await stopDeletedBrowsers(jobs, { stopMonitor });
   await stopDeletedBrowsers(jobs, { stopMonitor });
 });
+
+test('moveBrowserMonitors makes later status writes use the new workspace', async () => {
+  const written = [];
+  const { registry, spawned } = setup({ setStatus: (status) => written.push(status) });
+  await registry.startBrowserMonitor(monitoredBrowser);
+  await registry.startBrowserMonitor({ ...monitoredBrowser, browserInstanceId: 3, internalBrowserId: 'br-2' });
+  registry.moveBrowserMonitors({ internalBrowserIds: ['br-1', 'br-unknown'], workspaceId: 9 });
+  spawned[0].onStatus({ state: 'ready' });
+  spawned[1].onStatus({ state: 'ready' });
+  assert.deepEqual(written, [
+    { workspaceId: 9, browserInstanceId: 2, state: 'ready' },
+    { workspaceId: 1, browserInstanceId: 3, state: 'ready' }
+  ]);
+});
