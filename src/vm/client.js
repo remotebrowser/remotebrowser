@@ -569,6 +569,9 @@ const createVmClient = ({
     let lastError;
     for (let attempt = 0; attempt < cdpRetry.attempts; attempt += 1) {
       try {
+        if (!(await browserIsRunning(browserId))) {
+          return null;
+        }
         const port = await readPort(vmDir(browserId), 'cdp-port');
         if (!Number.isInteger(port)) {
           throw new Error(`CDP port not found for ${vmName(browserId)}`);
@@ -711,6 +714,9 @@ const createVmClient = ({
   const captureScreen = async (browserId) => {
     if (!isWellFormedBrowserId(browserId)) {
       throw new Error('Invalid browser id');
+    }
+    if (!(await browserIsRunning(browserId))) {
+      return null;
     }
     const vncPort = await readPort(vmDir(browserId), 'vnc-port');
     if (!Number.isInteger(vncPort)) {

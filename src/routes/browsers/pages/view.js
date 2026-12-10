@@ -11,6 +11,8 @@ import { encodeFrame, viewerWidth } from '../../../screencast.js';
 
 export const routes = new Hono();
 
+const LIVE_STATUSES = new Set(['starting', 'running', 'error']);
+
 // NO_SUCH_PAGE means the tab is gone but the browser is still reachable.
 const screenshotImpliesConnected = (screenshotResult) =>
   !screenshotResult.error || screenshotResult.error === 'NO_SUCH_PAGE';
@@ -86,7 +88,7 @@ routes.get('/:browserId/pages/:pageId/view', requireUser, requireWorkspaceRole('
     publicId: c.req.param('browserId'),
     personalWorkspaceRepair: workspace.isPersonal ? { userId: user.id, email: user.email } : null
   });
-  if (instance.error || !instance.data) {
+  if (instance.error || !instance.data || !LIVE_STATUSES.has(instance.data.status)) {
     return c.text('Not found', 404);
   }
   // Same signal the browser's own page (src/routes/browsers/show.js) uses:

@@ -50,6 +50,9 @@ const createSuspender = ({
     }
   };
 
+  const removePorts = (dir) =>
+    Promise.all(['cdp-port', 'vnc-port'].map((file) => rm(path.join(dir, file), { force: true })));
+
   const browserIsSuspended = async (browserId) => {
     if (!isWellFormedBrowserId(browserId)) {
       return false;
@@ -76,6 +79,7 @@ const createSuspender = ({
       await waitForExit(pid, dir);
       return compressSuspendedState(dir, { binary: zstd });
     });
+    await removePorts(dir).catch(() => {});
     // Only nice to have: a browser that is suspended without them still resumes.
     await writeSuspendedPreviews(dir, previews).catch((error) =>
       consola.warn(`Unable to keep the page previews of ${name}: ${error.message}`)
@@ -87,8 +91,9 @@ const createSuspender = ({
     });
   };
 
-  // Starts the suspended VM again from suspended.state, on the ports it had if
-  // they are still free, and sets its clock, which stopped while suspended.
+  // Starts the suspended VM again from suspended.state, on fresh ports, or on
+  // its old ones if an earlier suspend kept them and they are free, and sets
+  // its clock, which stopped while suspended.
   const resumeBrowser = async (browserId) => {
     if (!isWellFormedBrowserId(browserId)) {
       throw new Error('Invalid browser id');
@@ -106,6 +111,7 @@ const createSuspender = ({
       throw new Error(`Unable to resume ${name}: ${error.message}`, { cause: error });
     });
     const ports = { cdp: await readPort(dir, 'cdp-port'), vnc: await readPort(dir, 'vnc-port') };
+    await removePorts(dir).catch(() => {});
     const started = await startVm({
       name,
       dir,

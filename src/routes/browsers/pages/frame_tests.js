@@ -29,7 +29,8 @@ const { routes } = await import('./frame.js');
 const { cache } = await import('../../../screencast.js');
 const { findOrCreateUser } = await import('../../../models/users.js');
 const { ensurePersonalWorkspace } = await import('../../../models/workspaces.js');
-const { launchBrowserInstance, recordProvisionedBrowser } = await import('../../../models/browsers.js');
+const { launchBrowserInstance, recordProvisionedBrowser, updateBrowserInstanceStatus } =
+  await import('../../../models/browsers.js');
 const { closeDatabase } = await import('../../../db/database.js');
 
 test.afterEach(async () => closeDatabase());
@@ -82,7 +83,7 @@ const makeUser = async () => {
 };
 
 // Launches a browser and marks it provisioned with the given internal id.
-const makeBrowser = async (workspaceId, { internalBrowserId }) => {
+const makeBrowser = async (workspaceId, { internalBrowserId, status }) => {
   const launched = await launchBrowserInstance({
     workspaceId,
     userId,
@@ -92,6 +93,9 @@ const makeBrowser = async (workspaceId, { internalBrowserId }) => {
   const browserInstanceId = launched.data.browserInstanceId;
   if (internalBrowserId) {
     await recordProvisionedBrowser({ workspaceId, browserInstanceId, internalBrowserId, userId });
+  }
+  if (status) {
+    await updateBrowserInstanceStatus({ workspaceId, browserInstanceId, toStatus: status });
   }
   return launched.data.publicId;
 };
@@ -225,3 +229,18 @@ test('GET frame scales the w query parameter by the device pixel ratio', async (
   // A missing or invalid ratio keeps the frame at CSS pixels.
   assert.equal(await frameWidth('w=200&dpr=nope'), 200);
 });
+
+for (const status of ['suspended', 'terminated']) {
+  test(`GET /browsers/:browserId/pages/:pageId/frame returns 404 and no frame for a ${status} browser`, async () => {
+    const workspaceId = await makeUser();
+    const browserPublicId = await makeBrowser(workspaceId, { internalBrowserId: BROWSER_ID, status });
+    seedScreencast();
+    const app = setupApp();
+    const cookie = makeSessionCookie();
+    const res = await app.request(`/browsers/${browserPublicId}/pages/page1/frame`, {
+      headers: { cookie: `session=${cookie}` }
+    });
+    assert.equal(res.status, 404);
+    assert.equal(res.headers.get('content-type')?.startsWith('image/'), false);
+  });
+}

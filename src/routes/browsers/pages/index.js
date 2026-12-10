@@ -14,6 +14,8 @@ import { listBrowserPages } from '../../../cdp.js';
 
 export const routes = new Hono();
 
+const LIVE_STATUSES = new Set(['starting', 'running', 'error']);
+
 const renderPages = async (c) => {
   const user = c.get('user');
   const workspace = c.get('workspace');
@@ -23,7 +25,7 @@ const renderPages = async (c) => {
     publicId,
     personalWorkspaceRepair: workspace.isPersonal ? { userId: user.id, email: user.email } : null
   });
-  if (result.error || !result.data) {
+  if (result.error || !result.data || !LIVE_STATUSES.has(result.data.status)) {
     return null;
   }
   // null means 'not ready' or 'CDP unreachable', like the browser page count.

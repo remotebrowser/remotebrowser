@@ -13,6 +13,7 @@ import {
   statSync
 } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { createServer } from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -165,7 +166,7 @@ test('resolveCdpUrl rewrites the websocket URL to the forwarded loopback port', 
     return jsonResponse({ webSocketDebuggerUrl: 'ws://localhost:9222/devtools/browser/abc-123' });
   };
   assert.equal(
-    await client({ dataDir, fetchImpl }).resolveCdpUrl('Qabc12345'),
+    await client({ dataDir, fetchImpl, isAlive: async () => true }).resolveCdpUrl('Qabc12345'),
     'ws://127.0.0.1:34567/devtools/browser/abc-123'
   );
   assert.deepEqual(urls, ['http://127.0.0.1:34567/json/version']);
@@ -183,13 +184,56 @@ test('resolveCdpUrl retries a booting guest and surfaces the last failure', asyn
     return jsonResponse({ webSocketDebuggerUrl: 'ws://localhost:9222/devtools/browser/abc' });
   };
   assert.equal(
-    await client({ dataDir, fetchImpl }).resolveCdpUrl('Qabc12345'),
+    await client({ dataDir, fetchImpl, isAlive: async () => true }).resolveCdpUrl('Qabc12345'),
     'ws://127.0.0.1:34567/devtools/browser/abc'
   );
   assert.equal(attempts, 2);
 
-  const alwaysFails = client({ dataDir, fetchImpl: async () => new Response(null, { status: 500 }) });
+  const alwaysFails = client({
+    dataDir,
+    fetchImpl: async () => new Response(null, { status: 500 }),
+    isAlive: async () => true
+  });
   await assert.rejects(alwaysFails.resolveCdpUrl('Qabc12345'), /HTTP 500/);
+});
+
+test('resolveCdpUrl returns null for a VM that does not run, even when its old port now answers', async () => {
+  const dataDir = tempDataDir();
+  const other = createServer((req, res) => {
+    res.setHeader('content-type', 'application/json');
+    res.end(JSON.stringify({ webSocketDebuggerUrl: 'ws://localhost:9222/devtools/browser/other-vm' }));
+  });
+  await new Promise((resolve) => other.listen(0, '127.0.0.1', resolve));
+  try {
+    const port = other.address().port;
+    fakeVmDir(dataDir, 'Qsuspend1', { port });
+    const vm = client({ dataDir, fetchImpl: fetch, isAlive: async () => false });
+    assert.equal(await vm.resolveCdpUrl('Qsuspend1'), null);
+    const running = client({ dataDir, fetchImpl: fetch, isAlive: async () => true });
+    assert.equal(await running.resolveCdpUrl('Qsuspend1'), `ws://127.0.0.1:${port}/devtools/browser/other-vm`);
+  } finally {
+    await new Promise((resolve) => other.close(resolve));
+  }
+});
+
+test('resolveCdpUrl returns null when the VM stops between attempts', async () => {
+  const dataDir = tempDataDir();
+  fakeVmDir(dataDir, 'Qabc12345');
+  let checks = 0;
+  const isAlive = async () => {
+    checks += 1;
+    return checks === 1;
+  };
+  let attempts = 0;
+  const fetchImpl = async () => {
+    attempts += 1;
+    if (attempts < 2) {
+      throw new Error('connect ECONNREFUSED');
+    }
+    return jsonResponse({ webSocketDebuggerUrl: 'ws://localhost:9222/devtools/browser/other-vm' });
+  };
+  assert.equal(await client({ dataDir, fetchImpl, isAlive }).resolveCdpUrl('Qabc12345'), null);
+  assert.equal(attempts, 1);
 });
 
 test('resolveCdpUrl returns null for a malformed id', async () => {
@@ -215,6 +259,7 @@ test('the default client runs QEMU for the host architecture', () => {
 test('suspendBrowser pauses the VM, saves its state, and quits QEMU', async () => {
   const dataDir = tempDataDir();
   const dir = fakeVmDir(dataDir, 'Qabc12345');
+  writeFileSync(path.join(dir, 'vnc-port'), '34568');
   let saved = '';
   let alive = true;
   const { commands, connectQmp } = fakeQmp({
@@ -246,6 +291,8 @@ test('suspendBrowser pauses the VM, saves its state, and quits QEMU', async () =
   assert.equal(execFileSync('zstd', ['-dc', path.join(dir, 'suspended.state.zst')], { encoding: 'utf8' }), 'state');
   assert.equal(await vm.browserIsSuspended('Qabc12345'), true);
   assert.equal(await vm.browserIsRunning('Qabc12345'), false);
+  assert.equal(existsSync(path.join(dir, 'cdp-port')), false);
+  assert.equal(existsSync(path.join(dir, 'vnc-port')), false);
 });
 
 test('suspendBrowser waits for a long save to finish', async () => {
@@ -279,6 +326,7 @@ test('a failed save leaves the VM running and no state file', async () => {
   assert.deepEqual(names(commands), ['stop', 'migrate', 'query-migrate', 'migrate_cancel', 'cont']);
   assert.equal(existsSync(path.join(dir, 'suspended.state')), false);
   assert.equal(await vm.browserIsSuspended('Qabc12345'), false);
+  assert.equal(readFileSync(path.join(dir, 'cdp-port'), 'utf8'), '34567');
 });
 
 test('a QMP timeout during a save is undone on a new session', async () => {
@@ -424,6 +472,21 @@ test('resumeBrowser starts the same machine from its state, on its old ports, an
   assert.deepEqual(commands.at(-1), { socket: 'qga.sock', agent: true, command: 'guest-set-time', args: undefined });
   // The state now lags the running VM; it must not be resumed from again.
   assert.equal(existsSync(path.join(dir, 'suspended.state')), false);
+});
+
+test('resumeBrowser picks fresh ports when the suspend removed the port files', async () => {
+  const dataDir = tempDataDir();
+  const dir = suspendedVmDir(dataDir, 'Qabc12345');
+  rmSync(path.join(dir, 'cdp-port'));
+  rmSync(path.join(dir, 'vnc-port'));
+  const { starts, start, portOpen } = startStub();
+  const { connectQmp } = fakeQmp({ 'query-status': { status: 'running' } });
+  await client({ start, portOpen, dataDir, connectQmp, freePort: portsFrom([40300, 40301]) }).resumeBrowser(
+    'Qabc12345'
+  );
+  assert.match(valueAfter(starts[0], '-netdev'), /:40300-:9222$/);
+  assert.equal(readFileSync(path.join(dir, 'cdp-port'), 'utf8'), '40300');
+  assert.equal(readFileSync(path.join(dir, 'vnc-port'), 'utf8'), '40301');
 });
 
 test('resumeBrowser moves to fresh ports when the old ones are taken', async () => {
@@ -1095,14 +1158,17 @@ test('captureScreen turns the VNC frame into a JPEG, and browserOs reads the OS 
     ports.push(port);
     return { width: 2, height: 1, data: Buffer.from([255, 0, 0, 0, 0, 0, 255, 0]) };
   };
-  const vm = client({ dataDir, readFrame });
+  const vm = client({ dataDir, readFrame, isAlive: async () => true });
   const jpeg = await vm.captureScreen('Qabc12345');
   assert.deepEqual([...jpeg.subarray(0, 2)], [0xff, 0xd8]);
   assert.deepEqual(ports, [34568]);
   assert.equal(await vm.browserOs('Qabc12345'), 'fedora-44');
   assert.equal(await vm.browserOs('a/../b'), null);
   await assert.rejects(vm.captureScreen('a/../b'), /Invalid browser id/);
-  await assert.rejects(vm.captureScreen('Qmissing1'), /VNC port not found/);
+  fakeVmDir(dataDir, 'Qnovnc123');
+  await assert.rejects(vm.captureScreen('Qnovnc123'), /VNC port not found/);
+  assert.equal(await client({ dataDir, readFrame, isAlive: async () => false }).captureScreen('Qabc12345'), null);
+  assert.deepEqual(ports, [34568]);
 });
 
 test('useKeyboard sends the keys, and only to a running VM', async () => {

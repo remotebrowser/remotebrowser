@@ -6,6 +6,8 @@ import { nextFrame, encodeFrame, viewerWidth } from '../../../screencast.js';
 
 export const routes = new Hono();
 
+const LIVE_STATUSES = new Set(['starting', 'running', 'error']);
+
 // Long poll: a still page sends no frame, so the wait ends with 204.
 routes.get('/:browserId/pages/:pageId/frame', requireUser, requireWorkspaceRole('User'), async (c) => {
   const user = c.get('user');
@@ -15,7 +17,7 @@ routes.get('/:browserId/pages/:pageId/frame', requireUser, requireWorkspaceRole(
     publicId: c.req.param('browserId'),
     personalWorkspaceRepair: workspace.isPersonal ? { userId: user.id, email: user.email } : null
   });
-  if (instance.error || !instance.data) {
+  if (instance.error || !instance.data || !LIVE_STATUSES.has(instance.data.status)) {
     return c.text('Not found', 404);
   }
   if (!instance.data.internalBrowserId) {
