@@ -51,5 +51,8 @@
     "oxlint": "~1.75.0",
     "oxlint-tsgolint": "~7.0.2001",
     "xstate": "6.0.0-beta.7"
+  },
+  "volta": {
+    "node": "24.24.0"
   }
 }
