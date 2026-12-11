@@ -1,6 +1,6 @@
 import { constants as fsConstants, existsSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
-import { copyFile, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { consola } from 'consola/basic';
 import sharp from 'sharp';
@@ -36,7 +36,7 @@ import { parseKeyActions, runKeyActions } from './keyboard.js';
 import { parseMouseActions, runMouseActions } from './mouse.js';
 import { openQmp } from './qmp.js';
 import { readSnapshot, snapshotStatus } from './snapshot.js';
-import { isWellFormedBrowserId, readPid, readPort, vmName } from './state.js';
+import { createMachineDir, isWellFormedBrowserId, readPid, readPort, vmName } from './state.js';
 import { createSuspender } from './suspend.js';
 import { readVncFrame, readVncScreenSize } from './vnc.js';
 
@@ -200,8 +200,7 @@ const createVmClient = ({
   const startFromSnapshot = async ({
     name,
     dir,
-    os,
-    saved,
+    machine,
     proxy,
     screenResolution,
     screenScale,
@@ -210,27 +209,13 @@ const createVmClient = ({
     app,
     onVmStarted
   }) => {
-    const snapshotDir = snapshotDirOf(os);
+    const snapshotDir = snapshotDirOf(machine.os);
     // A reflink where the filesystem has them, else a plain copy.
     await copyFile(
       path.join(snapshotDir, 'overlay.qcow2'),
       path.join(dir, 'overlay.qcow2'),
       fsConstants.COPYFILE_FICLONE
     );
-    // The image build, and its stamp, so a resume can check that it is
-    // still the same. The version keeps the devices it starts with, even
-    // after an app update.
-    const machine = {
-      os,
-      arch: saved.arch,
-      accel: saved.accel,
-      image: saved.image,
-      imageStamp: saved.imageStamp,
-      memory: saved.memory,
-      cpus: saved.cpus,
-      version: saved.version
-    };
-    await writeFile(path.join(dir, 'machine.json'), JSON.stringify(machine));
     const started = await startVm({ name, dir, machine, incoming: path.join(path.resolve(snapshotDir), 'vm.state') });
     try {
       const qmp = await connectQmp(path.join(dir, 'qmp.sock'));
@@ -385,9 +370,17 @@ const createVmClient = ({
         `Unable to launch the browser for ${name}: ${reason}; the server saves a snapshot at startup, or run vm/build-${os}.sh`
       );
     }
-    // Only the app's user may read the overlay, which holds the browser profile.
-    await mkdir(machinesDir, { recursive: true, mode: 0o700 });
-    await mkdir(dir, { mode: 0o700 });
+    const machine = {
+      os,
+      arch: saved.arch,
+      accel: saved.accel,
+      image: saved.image,
+      imageStamp: saved.imageStamp,
+      memory: saved.memory,
+      cpus: saved.cpus,
+      version: saved.version
+    };
+    await createMachineDir(dir, machine);
     consola.info(`QEMU starting browser VM ${name}`, {
       'event.domain': 'qemu',
       'rb.runtime': 'qemu',
@@ -400,8 +393,7 @@ const createVmClient = ({
       const started = await startFromSnapshot({
         name,
         dir,
-        os,
-        saved,
+        machine,
         proxy: upstreamProxy,
         screenResolution: resolution,
         screenScale: scale,

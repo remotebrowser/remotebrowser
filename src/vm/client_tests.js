@@ -12,6 +12,8 @@ import {
   existsSync,
   statSync
 } from 'node:fs';
+import fs from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { createServer } from 'node:http';
 import path from 'node:path';
@@ -903,6 +905,25 @@ test('launchBrowser records the machine, so a resume starts the same one', async
   const machine = JSON.parse(readFileSync(path.join(dataDir, 'machines', browserId, 'machine.json'), 'utf8'));
   assert.deepEqual(Object.keys(machine), ['os', 'arch', 'accel', 'image', 'imageStamp', 'memory', 'cpus', 'version']);
   assert.deepEqual([machine.memory, machine.cpus, machine.version], ['3G', 4, MACHINE_VERSION]);
+});
+
+test('launchBrowser publishes the machine record before copying the overlay', async (t) => {
+  const dataDir = tempDataDir();
+  const { start, portOpen } = startStub();
+  const { vm } = await launcher({ start, portOpen, dataDir });
+  const original = fs.copyFile;
+  const mock = t.mock.method(fs, 'copyFile', (source, target, ...args) => {
+    const record = path.join(path.dirname(target), 'machine.json');
+    assert.equal(JSON.parse(readFileSync(record, 'utf8')).os, 'debian-13');
+    return original(source, target, ...args);
+  });
+  syncBuiltinESMExports();
+  t.after(() => {
+    mock.mock.restore();
+    syncBuiltinESMExports();
+  });
+  await vm.launchBrowser();
+  assert.equal(mock.mock.callCount(), 1);
 });
 
 test('launchBrowser refuses, and logs why, when there is no usable snapshot', async (t) => {

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -77,6 +77,21 @@ test('startFromSnapshot leaves a suspended VM alone', async () => {
   mkdirSync(runDir);
   writeFileSync(path.join(runDir, 'suspended.state'), 'state');
   await assert.rejects(startFromSnapshot({ snapshotDir, runDir }), /is suspended/);
+});
+
+test('startFromSnapshot publishes the machine record before copying the overlay', async (t) => {
+  const dir = tempDir();
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const image = buildIn(dir);
+  const snapshotDir = path.join(dir, 'snapshot');
+  const runDir = path.join(dir, 'run');
+  mkdirSync(snapshotDir);
+  writeFileSync(path.join(snapshotDir, 'vm.state'), 'state');
+  const machine = { arch: 'x86_64', accel: 'kvm', image, memory: '2G', cpus: 2, version: MACHINE_VERSION };
+  writeFileSync(path.join(snapshotDir, 'machine.json'), JSON.stringify(machine));
+
+  await assert.rejects(startFromSnapshot({ snapshotDir, runDir }), { code: 'ENOENT' });
+  assert.deepEqual(JSON.parse(readFileSync(path.join(runDir, 'machine.json'), 'utf8')), machine);
 });
 
 test('suspend and resume need a VM in the right state', async () => {

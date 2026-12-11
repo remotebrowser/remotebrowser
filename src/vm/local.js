@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { copyFile, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { consola } from 'consola/basic';
 import { vmConfig } from './config.js';
@@ -13,7 +13,7 @@ import { machineOs } from './os.js';
 import { openQmp } from './qmp.js';
 import { suspendVm } from './save.js';
 import { readSnapshot, snapshotStatus } from './snapshot.js';
-import { readPid, readPort } from './state.js';
+import { createMachineDir, readPid, readPort } from './state.js';
 import { LOG_ATTRIBUTES, qemu } from './step.js';
 
 // One VM started by hand from the snapshot, to test the image without the
@@ -141,9 +141,8 @@ const startFromSnapshot = async ({ snapshotDir, runDir, cdpPort = 9222, vncPort 
     throw new Error(`RUN_DIR is too long for the VM's sockets: ${runDir}`);
   }
   await rm(dir, { recursive: true, force: true });
-  await mkdir(dir, { recursive: true, mode: 0o700 });
+  await createMachineDir(dir, machine);
   await copyFile(path.join(snapshotDir, 'overlay.qcow2'), path.join(dir, 'overlay.qcow2'));
-  await writeFile(path.join(dir, 'machine.json'), JSON.stringify(machine));
   await writeFile(path.join(dir, 'cdp-port'), String(cdpPort));
   await writeFile(path.join(dir, 'vnc-port'), String(vncPort));
 

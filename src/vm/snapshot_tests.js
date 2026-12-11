@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -8,6 +9,7 @@ process.env.PGLITE_DATA_DIR = 'memory://';
 
 const { MACHINE_VERSION } = await import('./qemu.js');
 const { fileStamp, snapshotStatus } = await import('./snapshot.js');
+const { pruneImages } = await import('./image.js');
 
 // An image build and a snapshot saved from it, as takeSnapshot leaves them.
 const savedSnapshot = async () => {
@@ -88,3 +90,58 @@ test('a snapshot of another OS is not current', async () => {
     'The snapshot has debian-13 x86_64 2G 2; asked for other-os x86_64 2G 2'
   );
 });
+
+for (const stop of ['while writing the record', 'before creating the overlay']) {
+  test(`pruneImages keeps the required builds after a snapshot stops ${stop}`, async (t) => {
+    const { image, wanted, snapshotDir } = await savedSnapshot();
+    const dataDir = path.dirname(path.dirname(snapshotDir));
+    t.after(() => rmSync(dataDir, { recursive: true, force: true }));
+    const builds = path.dirname(path.dirname(image));
+    const stagedImage = path.join(builds, 'staged', 'chromium.qcow2');
+    const unused = path.join(builds, 'unused');
+    mkdirSync(path.dirname(stagedImage));
+    for (const ext of ['qcow2', 'kernel', 'initrd']) {
+      writeFileSync(path.join(path.dirname(stagedImage), `chromium.${ext}`), 'staged');
+    }
+    mkdirSync(unused);
+    writeFileSync(path.join(unused, 'chromium.qcow2'), 'unused');
+    const child = spawnSync(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        `
+      import childProcess from 'node:child_process';
+      import fs from 'node:fs/promises';
+      import { syncBuiltinESMExports } from 'node:module';
+      const spawn = childProcess.spawn;
+      childProcess.spawn = (command, ...args) => {
+        if (command === 'qemu-img') process.kill(process.pid, 'SIGKILL');
+        return spawn(command, ...args);
+      };
+      if (${stop === 'while writing the record'}) {
+        const writeFile = fs.writeFile;
+        fs.writeFile = async (file) => {
+          await writeFile(file, '{');
+          process.kill(process.pid, 'SIGKILL');
+        };
+      }
+      syncBuiltinESMExports();
+      const { takeSnapshot } = await import(${JSON.stringify(new URL('./snapshot.js', import.meta.url).href)});
+      await takeSnapshot(${JSON.stringify({ ...wanted, image: stagedImage })});
+    `
+      ],
+      { timeout: 5000 }
+    );
+    assert.equal(child.signal, 'SIGKILL', child.stderr.toString());
+    const stage = `${snapshotDir}.new.${child.pid}`;
+    if (stop === 'before creating the overlay') {
+      assert.deepEqual(await pruneImages({ dataDir, os: 'debian-13', keep: image }), [unused]);
+      assert.equal(JSON.parse(readFileSync(path.join(stage, 'machine.json'), 'utf8')).image, stagedImage);
+      assert.equal(existsSync(stagedImage), true);
+    } else {
+      assert.equal(existsSync(stage), false);
+      assert.deepEqual(await pruneImages({ dataDir, os: 'debian-13', keep: image }), []);
+    }
+  });
+}

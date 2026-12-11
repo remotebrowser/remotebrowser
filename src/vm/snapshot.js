@@ -1,4 +1,4 @@
-import { copyFile, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, readFile, rename, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { consola } from 'consola/basic';
 import { fetchWebSocketDebuggerUrl } from './cdp.js';
@@ -8,6 +8,7 @@ import { checkImage, fileStamp } from './image.js';
 import { DEFAULT_OS, machineOs } from './os.js';
 import { openQmp, SLOW_QMP_TIMEOUT_MS } from './qmp.js';
 import { saveState } from './save.js';
+import { createMachineDir } from './state.js';
 import { LOG_ATTRIBUTES, step } from './step.js';
 
 // A snapshot is a VM booted once, until the guest is ready but before the
@@ -104,7 +105,7 @@ const takeSnapshot = async ({
   };
 
   await rm(dir, { recursive: true, force: true });
-  await mkdir(dir, { recursive: true, mode: 0o700 });
+  await createMachineDir(dir, machine);
   /** @type {number | undefined} */
   let pid;
   try {
@@ -195,7 +196,6 @@ const takeSnapshot = async ({
     await step('Saving the VM state', saveAndQuit);
     pid = undefined;
 
-    await writeFile(path.join(dir, 'machine.json'), JSON.stringify(machine));
     await rm(path.join(dir, 'qemu.pid'), { force: true });
     await rm(snapshotDir, { recursive: true, force: true });
     await rename(dir, snapshotDir);
