@@ -56,3 +56,12 @@
     display: block;
   }
 }
+
+/* A subtle colour marks the active tab, as an underline looks heavy in the header. */
+.md-header .md-tabs__item--active {
+  border-bottom: none;
+}
+
+.md-header .md-tabs__item--active .md-tabs__link {
+  color: var(--md-accent-fg-color);
+}

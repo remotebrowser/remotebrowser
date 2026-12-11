@@ -1,12 +1,12 @@
 # Antigravity
 
-[Antigravity](https://antigravity.google) can use Remote Browser through a skill, in the terminal and in the desktop app. The skill tells Antigravity to launch a browser with the [CLI](cli.md), drive it with [Playwright](https://playwright.dev) from Node.js or Python, and terminate or suspend it when the task is done.
+[Antigravity](https://antigravity.google) can use Remote Browser through a skill, in the terminal and in the desktop app. The skill tells Antigravity to launch a browser with the [CLI](../cli.md), drive it with [Playwright](https://playwright.dev) from Node.js or Python, and terminate or suspend it when the task is done.
 
 <video src="antigravity.mp4" autoplay loop muted playsinline style="max-width: 100%; height: auto"></video>
 
 ## Set up
 
-Install the [CLI](cli.md):
+Install the [CLI](../cli.md):
 
 ```bash
 curl -fsSL https://remotebrowser.ai/install.sh | bash

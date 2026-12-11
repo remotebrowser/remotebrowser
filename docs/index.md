@@ -55,7 +55,7 @@ Suspend a browser, then resume it right where it left off. Sign-ins, tabs, and s
 
 ## :lucide-plug: Fits any workflow
 
-[Works with](agent-browser.md) any automation tool and personal assistant, such as Playwright, OpenClaw, and Hermes. Drive browsers from the [API](api.md), [SDKs](sdk.md), or [CLI](cli.md).
+Works with any [coding](integrations/coding-assistants/index.md) or [personal assistant](integrations/personal-assistants/index.md), such as Playwright, Claude Code, and Hermes. Drive browsers from the [API](api.md), [SDKs](sdk.md), or [CLI](cli.md).
 
 </div>
 <div markdown>

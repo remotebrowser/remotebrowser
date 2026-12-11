@@ -1,12 +1,12 @@
 # Hermes
 
-[Hermes](https://hermes-agent.nousresearch.com/) can use Remote Browser through a skill. The skill tells Hermes to launch a browser with the [CLI](cli.md), drive it with [Playwright](https://playwright.dev) from Node.js or Python, and terminate or suspend it when the task is done.
+[Hermes](https://hermes-agent.nousresearch.com/) can use Remote Browser through a skill. The skill tells Hermes to launch a browser with the [CLI](../cli.md), drive it with [Playwright](https://playwright.dev) from Node.js or Python, and terminate or suspend it when the task is done.
 
 ![Hermes with Remote Browser](hermes.svg){: style="max-width: 100%; height: auto" }
 
 ## Set up
 
-Install the [CLI](cli.md):
+Install the [CLI](../cli.md):
 
 ```bash
 curl -fsSL https://remotebrowser.ai/install.sh | bash

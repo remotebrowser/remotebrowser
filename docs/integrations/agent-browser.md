@@ -1,12 +1,12 @@
 # Agent Browser
 
-[agent-browser](https://github.com/vercel-labs/agent-browser) is a browser CLI made for AI agents. It can drive a Remote Browser over [CDP](api.md#connect-over-cdp), so you can open pages, read them, click, and type from the shell, with or without an agent.
+[agent-browser](https://github.com/vercel-labs/agent-browser) is a browser CLI made for AI agents. It can drive a Remote Browser over [CDP](../api.md#connect-over-cdp), so you can open pages, read them, click, and type from the shell, with or without an agent.
 
 ![agent-browser with Remote Browser](agent-browser.svg){: style="max-width: 100%; height: auto" }
 
 ## Set up
 
-Install the [CLI](cli.md):
+Install the [CLI](../cli.md):
 
 ```bash
 curl -fsSL https://remotebrowser.ai/install.sh | bash
