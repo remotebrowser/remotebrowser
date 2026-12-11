@@ -291,3 +291,58 @@ test('GET /browsers gives every link in the polled #browser-view a stable id, so
   assert.match(body, new RegExp(`id="browser-link-${fox.data.publicId}"`));
   assertFocusablesKeepIds(body.match(/id="browser-view"[\s\S]*?<div class="browser-table-actions">/)[0]);
 });
+
+const MOVE_LINK = /<a href="\/browsers\/move"/;
+
+test('GET /browsers offers the move only when the personal workspace has a browser to move', async () => {
+  const workspaceId = await makeUser();
+  const app = setupApp();
+  const cookie = makeSessionCookie();
+  const list = async () => (await app.request('/browsers', { headers: { cookie: `session=${cookie}` } })).text();
+  assert.doesNotMatch(await list(), MOVE_LINK);
+
+  const starting = await launchBrowserInstance({ workspaceId, userId, browserName: 'calm-otter' });
+  assert.doesNotMatch(await list(), MOVE_LINK);
+
+  await updateBrowserInstanceStatus({
+    workspaceId,
+    browserInstanceId: starting.data.browserInstanceId,
+    toStatus: 'running'
+  });
+  assert.match(await list(), MOVE_LINK);
+});
+
+test('GET /browsers?moved=2 in the shared workspace says what moved and links to a new API key', async () => {
+  await makeUser();
+  await makeSharedWorkspace({ workspaceId: 9001 });
+  const cookie = makeSessionCookie({ activeWorkspaceId: 9001 });
+  const res = await setupApp().request('/browsers?moved=2', { headers: { cookie: `session=${cookie}` } });
+  assert.equal(res.status, 200);
+  const body = await res.text();
+  assert.match(body, /role="status"[^>]*>[\s\S]*Moved 2 browsers from your personal workspace to Acme Corp\./);
+  assert.match(body, /Your personal API keys and CLI logins no longer reach them\./);
+  assert.match(body, /<a href="\/api-keys\/generate"[^>]*>Create an API key for Acme Corp<\/a>/);
+});
+
+test('GET /browsers?moved=1 says browser, not browsers', async () => {
+  await makeUser();
+  await makeSharedWorkspace({ workspaceId: 9001 });
+  const cookie = makeSessionCookie({ activeWorkspaceId: 9001 });
+  const res = await setupApp().request('/browsers?moved=1', { headers: { cookie: `session=${cookie}` } });
+  assert.match(await res.text(), /Moved 1 browser from your personal workspace/);
+});
+
+test('GET /browsers ignores a moved count that is not a positive number, or in the personal workspace', async () => {
+  await makeUser();
+  await makeSharedWorkspace({ workspaceId: 9001 });
+  const app = setupApp();
+  const shared = makeSessionCookie({ activeWorkspaceId: 9001 });
+  for (const moved of ['0', '-3', 'abc', '2x']) {
+    const res = await app.request(`/browsers?moved=${moved}`, { headers: { cookie: `session=${shared}` } });
+    assert.doesNotMatch(await res.text(), /Moved /, moved);
+  }
+  const personal = await app.request('/browsers?moved=2', {
+    headers: { cookie: `session=${makeSessionCookie()}` }
+  });
+  assert.doesNotMatch(await personal.text(), /Moved /);
+});

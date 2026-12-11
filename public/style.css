@@ -604,6 +604,38 @@ a:is(.btn-primary, .btn-secondary, .btn-danger) {
   border-left: 3px solid var(--danger-text);
 }
 
+.move-form:has(input[name='scope'][value='all']:checked) .move-browser-list {
+  display: none;
+}
+
+.move-warning {
+  margin-top: 1rem;
+  padding: 0.75rem 1rem;
+  background-color: var(--warn-bg);
+  border-left: 3px solid var(--warn-text);
+}
+
+.move-warning p,
+.move-warning ul {
+  margin: 0.25rem 0;
+}
+
+.move-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 1.5rem;
+  padding: 0.75rem 1rem;
+  background-color: var(--fill-soft);
+  border-left: 3px solid var(--success);
+}
+
+.move-notice p {
+  margin: 0;
+}
+
 /* The Suspend, Resume, and Terminate controls on a browser's page; Resume is
    a form, the others are links. The status bar lays them out on one row beside
    the status line, so they carry no margin of their own. */
@@ -703,7 +735,7 @@ a:is(.btn-primary, .btn-secondary, .btn-danger) {
 .page-form .field-checkbox,
 .page-form .field-checkbox-input,
 .page-form .form-actions,
-.page-form button {
+.page-form > button {
   grid-column: 1;
   margin-top: 0.5rem;
 }
@@ -894,6 +926,17 @@ a:is(.btn-primary, .btn-secondary, .btn-danger) {
   .browser-table-actions,
   .key-table-actions {
     max-width: none;
+  }
+}
+
+@media (max-width: 30rem) {
+  .browser-table-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .browser-table-actions > * {
+    text-align: center;
   }
 }
 

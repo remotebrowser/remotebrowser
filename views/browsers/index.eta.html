@@ -4,8 +4,16 @@ include('/partials/breadcrumbs', it) %>
 <%~ include('/partials/screenshot-refresh', it) %>
 <main>
   <article>
-    <%~ include('/partials/browsers-view-toggle', it) %> <% /* Polls itself, so the view stays right after a toggle
-    swaps it. */ %>
+    <% if (it.moved) { %>
+    <div role="status" class="move-notice">
+      <p>
+        Moved <%= it.moved %> <%= it.moved === 1 ? 'browser' : 'browsers' %> from your personal workspace to <%=
+        it.workspace.name %>. Your personal API keys and CLI logins no longer reach them.
+      </p>
+      <a href="/api-keys/generate" class="btn-primary">Create an API key for <%= it.workspace.name %></a>
+    </div>
+    <% } %> <%~ include('/partials/browsers-view-toggle', it) %> <% /* Polls itself, so the view stays right after a
+    toggle swaps it. */ %>
     <div
       id="browser-view"
       hx-get="/browsers<%= it.statusQuery %>"
@@ -17,6 +25,9 @@ include('/partials/breadcrumbs', it) %>
     </div>
     <div class="browser-table-actions">
       <a href="/browsers/launch" class="btn-primary">Launch a browser</a>
+      <% if (it.canMove) { %>
+      <a href="/browsers/move" class="btn-secondary">Move to a shared workspace</a>
+      <% } %>
     </div>
   </article>
 </main>

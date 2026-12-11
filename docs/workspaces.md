@@ -8,6 +8,18 @@ Everyone gets a personal workspace when they first sign in. It is only for you: 
 
 To work with other people, create a shared workspace. Open the **Workspaces** page and click **Create a new workspace**. A random name is filled in for you; you can change it (up to 80 characters). You become its Owner, and it becomes your active workspace.
 
+## Move browsers to a shared workspace
+
+Your personal workspace stays private, so you cannot invite people to it. To work with others on browsers you already have, move them to a shared workspace. On the **Browsers** page of your personal workspace, click **Move to a shared workspace**. Choose a shared workspace where you can launch browsers, then move all your browsers or choose some. The link shows only when there is a browser to move.
+
+After the move, the browsers follow the access rules of the shared workspace, like browsers launched there:
+
+- Your personal API keys, CLI logins, and browser links stop working for them at once, and open connections made with them are closed. Right after the move, switch your project to an API key of the shared workspace: the page you land on has a button to create one.
+- Running browsers keep running. They keep their names and ids, and you stay their creator.
+- A browser that is still starting is not moved. Move it once it is running.
+
+Browsers cannot be moved out of a shared workspace, and your personal API keys and CLI logins stay in your personal workspace.
+
 ## Switch workspaces
 
 You work in one workspace at a time, chosen per sign-in session. Use the workspace name at the start of the breadcrumbs, or the **Workspaces** page, to switch. The browsers you see and launch in the web UI are those of the active workspace.

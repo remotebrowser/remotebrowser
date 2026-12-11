@@ -33,7 +33,7 @@ const ensureCsrfId = (c) => {
 // Tokens are tied to the id, so rotate it when the user changes.
 const rotateCsrfId = (c) => setCsrfId(c, newCsrfId());
 
-const CSRF_TOKEN_TTL_MS = 15 * 60 * 1000;
+export const CSRF_TOKEN_TTL_MS = 15 * 60 * 1000;
 
 const tokenForId = (csrfId) => {
   const expires = Date.now() + CSRF_TOKEN_TTL_MS;

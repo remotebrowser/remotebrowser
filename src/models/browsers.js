@@ -301,6 +301,42 @@ const getBrowserInstanceByPublicId = async ({ workspaceId, publicId, personalWor
   return { data: r.rows[0] ? map(r.rows[0]) : null };
 };
 
+const UNMOVABLE_STATUSES = ['starting', 'terminated'];
+
+const isMovableBrowser = (browser) => !UNMOVABLE_STATUSES.includes(browser.status);
+
+const canMoveBrowsers = (workspace, browsers) => workspace.isPersonal && browsers.some(isMovableBrowser);
+
+const lockWorkspacesForMove = async (tx, workspaceIds) => {
+  const r = await tx.query('SELECT id, personal FROM workspaces WHERE id = ANY($1::bigint[]) FOR UPDATE', [
+    workspaceIds
+  ]);
+  return new Map(r.rows.map((row) => [Number(row.id), row.personal]));
+};
+
+const moveBrowserInstances = async ({ fromWorkspaceId, toWorkspaceId, publicIds = [], all = false }) => {
+  try {
+    return await (
+      await db()
+    ).transaction(async (tx) => {
+      const personal = await lockWorkspacesForMove(tx, [fromWorkspaceId, toWorkspaceId]);
+      if (personal.get(fromWorkspaceId) !== true) return { error: 'NOT_PERSONAL_SOURCE' };
+      if (personal.get(toWorkspaceId) !== false) return { error: 'NOT_SHARED_TARGET' };
+      const r = await tx.query(
+        `UPDATE browser_instances SET workspace_id=$2
+         WHERE workspace_id=$1 AND status <> ALL($5::text[]) AND ($3 OR public_id = ANY($4::text[]))
+         RETURNING id, internal_browser_id`,
+        [fromWorkspaceId, toWorkspaceId, all, publicIds, UNMOVABLE_STATUSES]
+      );
+      const ids = r.rows.map((row) => row.id);
+      await tx.query('DELETE FROM browser_handles WHERE browser_instance_id = ANY($1::bigint[])', [ids]);
+      return { data: r.rows.map((row) => row.internal_browser_id) };
+    });
+  } catch (e) {
+    return { error: e.message };
+  }
+};
+
 export {
   MAX_BROWSER_LAUNCHES_PER_MINUTE,
   STARTING_WINDOW_MS,
@@ -316,5 +352,8 @@ export {
   listBrowserInstancesByWorkspace,
   listProvisionedBrowserInstances,
   getBrowserInstance,
-  getBrowserInstanceByPublicId
+  getBrowserInstanceByPublicId,
+  moveBrowserInstances,
+  isMovableBrowser,
+  canMoveBrowsers
 };

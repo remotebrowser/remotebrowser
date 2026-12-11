@@ -7,13 +7,15 @@ import { createPlaywrightSut } from '@xstate/test/playwright';
 const EMAIL_ONLY_THE_BROWSER_ACCEPTS = 'someone@localhost';
 
 const START = { invited: false, joined: false, role: 'User' };
+const isFreshRoster = (context) => !context.invited && !context.joined;
 
 const workspaceMachine = createMachine({
   id: 'workspace',
   initial: 'personalDashboard',
   context: START,
   states: {
-    personalDashboard: { on: { OPEN_CREATE: { target: 'creating' } } },
+    personalDashboard: { on: { OPEN_CREATE: { target: 'creating' }, OPEN_MOVE: { target: 'moveNeedsWorkspace' } } },
+    moveNeedsWorkspace: { on: { OPEN_CREATE: { target: 'creating' } } },
     creating: {
       on: {
         SUBMIT_BLANK_NAME: { target: 'nameRejected' },
@@ -26,6 +28,7 @@ const workspaceMachine = createMachine({
         OPEN_INVITE: { target: 'inviting' },
         OPEN_RENAME: { target: 'renaming' },
         OPEN_DELETE: { target: 'deleting' },
+        OPEN_MOVE: ({ context }) => (isFreshRoster(context) ? { target: 'moving' } : undefined),
         COLLABORATOR_JOINS: ({ context }) =>
           context.invited ? { target: 'roster', context: { ...context, invited: false, joined: true } } : undefined,
         PROMOTE: ({ context }) =>
@@ -67,6 +70,16 @@ const workspaceMachine = createMachine({
       }
     },
     rosterAsAdmin: { on: { LEAVE: { target: 'workspaceGone' } } },
+    moving: {
+      on: {
+        SUBMIT_NO_TARGET: { target: 'moveRejected' },
+        SUBMIT_MOVE: { target: 'browsersMoved' },
+        CANCEL: { target: 'moveCancelled' }
+      }
+    },
+    moveRejected: { on: { SUBMIT_MOVE: { target: 'browsersMoved' }, CANCEL: { target: 'moveCancelled' } } },
+    browsersMoved: {},
+    moveCancelled: {},
     deleting: {
       on: {
         SUBMIT_WRONG_NAME: { target: 'deleteRejected' },
@@ -114,6 +127,7 @@ const pageSut = (page, testInfo) => {
   // Kept out of the model's context, where it would double every roster state.
   let currentName = workspaceName;
   let collaboratorContext = null;
+  let seeded = false;
 
   const collaboratorPage = async () => {
     if (!collaboratorContext) {
@@ -138,8 +152,34 @@ const pageSut = (page, testInfo) => {
     },
     events: {
       OPEN_CREATE: async (page) => {
+        if (page.url().endsWith('/browsers/move')) {
+          await page.getByRole('link', { name: 'Create a workspace' }).click();
+          return;
+        }
         await page.goto('/workspaces');
         await page.getByRole('link', { name: 'Create a new workspace' }).click();
+      },
+      OPEN_MOVE: async (page) => {
+        await page.goto('/workspaces');
+        const personal = rowOf(page, 'Personal').getByRole('button', { name: 'Switch' });
+        if (await personal.count()) await personal.click();
+        if (!seeded) {
+          expect((await page.request.post('/dev/browsers?count=3')).ok()).toBe(true);
+          seeded = true;
+        }
+        await page.goto('/browsers');
+        await page.getByRole('link', { name: 'Move to a shared workspace' }).click();
+      },
+      SUBMIT_NO_TARGET: async (page) => {
+        await page.getByLabel('Shared workspace').selectOption('');
+        await page.getByRole('button', { name: /^Move \d+ browsers?/ }).click();
+      },
+      SUBMIT_MOVE: async (page) => {
+        await page.getByLabel('Shared workspace').selectOption({ label: workspaceName });
+        await page.getByText('Choose browsers').click();
+        await page.locator('input[name="browsers"]').nth(0).check();
+        await page.locator('input[name="browsers"]').nth(1).check();
+        await page.getByRole('button', { name: /^Move \d+ browsers?/ }).click();
       },
       SUBMIT_BLANK_NAME: async (page) => {
         await page.getByLabel('Workspace name').fill('   ');
@@ -225,6 +265,46 @@ const pageSut = (page, testInfo) => {
       personalDashboard: async (page) => {
         await expect(page).toHaveURL('/');
         await expect(page.getByLabel('Breadcrumb').getByRole('link', { name: 'Personal workspace' })).toBeVisible();
+      },
+      moveNeedsWorkspace: async (page) => {
+        await expect(page).toHaveURL('/browsers/move');
+        await expect(page.getByLabel('Shared workspace')).toHaveCount(0);
+        await expect(page.getByRole('link', { name: 'Create a workspace' })).toBeVisible();
+      },
+      moving: async (page) => {
+        await expect(page).toHaveURL('/browsers/move');
+        await expect(page.getByRole('alert')).toHaveCount(0);
+        await expect(page.getByLabel('Shared workspace').locator('option:checked')).toHaveText(workspaceName);
+        await expect(page.locator('input[name="browsers"]')).toHaveCount(3);
+        await expect(page.locator('input[name="browsers"]').first()).toBeHidden();
+        await expect(page.getByText('This cannot be undone')).toBeVisible();
+        const move = await page.getByRole('button', { name: `Move 3 browsers to ${workspaceName}` }).boundingBox();
+        const cancel = await page.getByRole('link', { name: 'Cancel' }).boundingBox();
+        expect(Math.abs(move.y - cancel.y)).toBeLessThanOrEqual(1);
+      },
+      moveRejected: async (page) => {
+        await expect(page.getByRole('alert')).toHaveText('Choose a shared workspace to move the browsers to.');
+      },
+      browsersMoved: async (page) => {
+        await expect(page).toHaveURL('/browsers?moved=2');
+        await expect(page.getByRole('status')).toContainText(
+          `Moved 2 browsers from your personal workspace to ${workspaceName}.`
+        );
+        await expect(page.getByRole('link', { name: `Create an API key for ${workspaceName}` })).toBeVisible();
+        await expect(page.getByLabel('Breadcrumb').getByRole('link', { name: workspaceName })).toBeVisible();
+        await expect(page.getByRole('link', { name: 'Move to a shared workspace' })).toHaveCount(0);
+      },
+      moveCancelled: async (page) => {
+        await expect(page).toHaveURL('/browsers');
+        await expect(page.getByLabel('Breadcrumb').getByRole('link', { name: 'Personal workspace' })).toBeVisible();
+        await expect(page.getByRole('link', { name: 'Move to a shared workspace' })).toBeVisible();
+        const size = page.viewportSize();
+        await page.setViewportSize({ width: 375, height: 812 });
+        const launch = await page.getByRole('link', { name: 'Launch a browser' }).boundingBox();
+        const move = await page.getByRole('link', { name: 'Move to a shared workspace' }).boundingBox();
+        expect(move.y).toBeGreaterThan(launch.y + launch.height - 1);
+        expect(move.width).toBe(launch.width);
+        await page.setViewportSize(size);
       },
       creating: async (page) => {
         await expect(page).toHaveURL('/workspaces/create');

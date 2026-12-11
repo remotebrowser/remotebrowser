@@ -84,6 +84,13 @@ const requireSharedWorkspace = async (c, next) => {
   await next();
 };
 
+const requirePersonalWorkspace = async (c, next) => {
+  if (!c.get('workspace').isPersonal) {
+    return c.redirect('/browsers', 303);
+  }
+  await next();
+};
+
 // Forms embed their rendered workspace, so a switch can't reroute the write.
 const requireSubmittedWorkspace = async (c, next) => {
   const body = await c.req.parseBody();
@@ -161,6 +168,7 @@ export {
   loadWorkspaceSwitcherItems,
   requireWorkspaceRole,
   requireSharedWorkspace,
+  requirePersonalWorkspace,
   requireSubmittedWorkspace,
   buildBreadcrumbs,
   buildBrowsersBreadcrumbs,
