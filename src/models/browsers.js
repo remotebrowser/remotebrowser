@@ -283,6 +283,64 @@ const listBrowserInstancesByWorkspace = async ({ workspaceId, personalWorkspaceR
   return { data: r.rows.map(map) };
 };
 
+const UNMOVABLE_STATUSES = ['starting', 'terminated'];
+
+const listBrowserInstancesPage = async ({
+  workspaceId,
+  statusFilter,
+  beforeId,
+  afterId,
+  limit,
+  personalWorkspaceRepair
+}) => {
+  await ensureWorkspaceForRepair(workspaceId, personalWorkspaceRepair);
+  const params = [workspaceId];
+  let where = 'workspace_id=$1';
+  if (statusFilter === 'active') {
+    where += " AND status <> 'terminated'";
+  } else if (statusFilter !== 'all') {
+    params.push(statusFilter);
+    where += ` AND status=$${params.length}`;
+  }
+  const cursor = afterId ?? beforeId;
+  const pageWhere = cursor ? `${where} AND id ${afterId ? '>' : '<'} $${params.length + 1}` : where;
+  const pageParams = cursor ? [...params, cursor] : params;
+  const canMove = personalWorkspaceRepair
+    ? `EXISTS (SELECT 1 FROM browser_instances WHERE workspace_id=$1 AND status <> ALL($${pageParams.length + 2}::text[]))`
+    : 'false';
+  const otherSide = cursor
+    ? `EXISTS (SELECT 1 FROM browser_instances WHERE ${where} AND id ${afterId ? '<=' : '>='} $${pageParams.length})`
+    : 'false';
+  const order = afterId ? 'ASC' : 'DESC';
+  const { rows } = await (
+    await db()
+  ).query(
+    `WITH page AS (
+      SELECT id, public_id, browser_name, status, internal_browser_id
+      FROM browser_instances WHERE ${pageWhere} ORDER BY id ${order} LIMIT $${pageParams.length + 1}
+    )
+    SELECT page.*, page.id::text AS cursor_id, meta.* FROM
+      (SELECT ${canMove} AS can_move, ${otherSide} AS other_side) meta
+      LEFT JOIN page ON true ORDER BY page.id ${order}`,
+    [...pageParams, limit + 1, ...(personalWorkspaceRepair ? [UNMOVABLE_STATUSES] : [])]
+  );
+  const more = rows.length > limit;
+  const page = rows[0].id === null ? [] : rows.slice(0, limit);
+  if (afterId) page.reverse();
+  return {
+    instances: page.map((row) => ({
+      cursorId: row.cursor_id,
+      publicId: row.public_id,
+      browserName: row.browser_name,
+      status: row.status,
+      internalBrowserId: row.internal_browser_id
+    })),
+    canMove: rows[0].can_move,
+    hasNewer: afterId ? more : rows[0].other_side,
+    hasOlder: afterId ? rows[0].other_side : more
+  };
+};
+
 const getBrowserInstance = async ({ workspaceId, browserInstanceId, personalWorkspaceRepair }) => {
   await ensureWorkspaceForRepair(workspaceId, personalWorkspaceRepair);
   const r = await (
@@ -300,8 +358,6 @@ const getBrowserInstanceByPublicId = async ({ workspaceId, publicId, personalWor
   ).query('SELECT * FROM browser_instances WHERE workspace_id=$1 AND public_id=$2', [workspaceId, publicId]);
   return { data: r.rows[0] ? map(r.rows[0]) : null };
 };
-
-const UNMOVABLE_STATUSES = ['starting', 'terminated'];
 
 const isMovableBrowser = (browser) => !UNMOVABLE_STATUSES.includes(browser.status);
 
@@ -350,6 +406,7 @@ export {
   deleteBrowserInstance,
   deleteOldBrowserLaunches,
   listBrowserInstancesByWorkspace,
+  listBrowserInstancesPage,
   listProvisionedBrowserInstances,
   getBrowserInstance,
   getBrowserInstanceByPublicId,
