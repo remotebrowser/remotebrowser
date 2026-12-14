@@ -8,7 +8,9 @@ import {
   loadWorkspaceSwitcherItems
 } from '../../middleware/workspace.js';
 import { listBrowserInstancesPage } from '../../models/browsers.js';
-import { STATUS_FILTERS, readStatusFilter, statusFilterQuery } from './status-filter.js';
+import { renderErrorPage } from '../../error-page.js';
+import { readFilters, filterControls } from '../../filters.js';
+import { STATUS_FILTERS, readStatusFilter, statusFilterQuery, filterChipLinks } from './status-filter.js';
 
 export const routes = new Hono();
 
@@ -19,9 +21,10 @@ const readCursor = (c, name) => {
   return value && /^[1-9][0-9]{0,18}$/.test(value) && BigInt(value) <= 9223372036854775807n ? value : null;
 };
 
-const gridQuery = (statusFilter, cursor) => {
+const gridQuery = (statusFilter, filters, cursor) => {
   const query = new URLSearchParams({
     ...(statusFilter === 'active' ? {} : { status: statusFilter }),
+    ...filters,
     ...cursor
   }).toString();
   return query ? `?${query}` : '';
@@ -36,6 +39,7 @@ const summarizeBrowserInstance = (instance) => ({
   publicId: instance.publicId,
   browserName: instance.browserName,
   status: instance.status,
+  tags: instance.tags,
   hasThumbnail:
     THUMBNAIL_STATUSES.has(instance.status) && (instance.status === 'starting' || Boolean(instance.internalBrowserId))
 });
@@ -44,6 +48,9 @@ const renderGrid = async (c) => {
   const user = c.get('user');
   const workspace = c.get('workspace');
   const statusFilter = readStatusFilter(c);
+  const read = readFilters(c.req.queries());
+  if (read.error) return renderErrorPage(c, 400, { message: read.error.message });
+  const filters = read.data;
   const after = readCursor(c, 'after');
   const before = after ? null : readCursor(c, 'before');
   let cursor = after ? { after } : before ? { before } : {};
@@ -51,6 +58,7 @@ const renderGrid = async (c) => {
     listBrowserInstancesPage({
       workspaceId: workspace.id,
       statusFilter,
+      filters,
       afterId: after,
       beforeId: before,
       limit: GRID_PAGE_SIZE,
@@ -63,6 +71,9 @@ const renderGrid = async (c) => {
   } else if (cursor.after && !page.hasNewer && (page.instances.length === GRID_PAGE_SIZE || !page.hasOlder)) {
     cursor = {};
   }
+  if (c.req.header('HX-Trigger') === 'browser-filters') {
+    c.header('HX-Replace-Url', `/browsers/grid${gridQuery(statusFilter, filters)}`);
+  }
   const first = page.instances[0];
   const last = page.instances[page.instances.length - 1];
   return eta.render('browsers/grid', {
@@ -74,9 +85,13 @@ const renderGrid = async (c) => {
     statusFilter,
     statusFilters: STATUS_FILTERS,
     statusQuery: statusFilterQuery(statusFilter),
-    pageQuery: gridQuery(statusFilter, cursor),
-    newerQuery: page.hasNewer ? gridQuery(statusFilter, { after: first.cursorId }) : null,
-    olderQuery: page.hasOlder ? gridQuery(statusFilter, { before: last.cursorId }) : null,
+    filterControls: filterControls(filters),
+    filterChips: filterChipLinks('/browsers/grid', statusFilter, filters),
+    gridFilterQuery: gridQuery(statusFilter, filters),
+    listQuery: gridQuery(statusFilter, filters),
+    pageQuery: gridQuery(statusFilter, filters, cursor),
+    newerQuery: page.hasNewer ? gridQuery(statusFilter, filters, { after: first.cursorId }) : null,
+    olderQuery: page.hasOlder ? gridQuery(statusFilter, filters, { before: last.cursorId }) : null,
     view: 'grid',
     canMove: page.canMove,
     browsers: page.instances.map(summarizeBrowserInstance),
@@ -87,4 +102,7 @@ const renderGrid = async (c) => {
   });
 };
 
-routes.get('/grid', requireUser, requireWorkspaceRole('User'), async (c) => c.html(await renderGrid(c)));
+routes.get('/grid', requireUser, requireWorkspaceRole('User'), async (c) => {
+  const html = await renderGrid(c);
+  return typeof html === 'string' ? c.html(html) : html;
+});

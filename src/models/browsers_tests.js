@@ -17,6 +17,7 @@ const {
   getBrowserInstance,
   getBrowserInstanceByPublicId,
   setBrowserInstanceConfig,
+  setBrowserInstanceTags,
   deleteOldBrowserLaunches,
   listStuckStartingBrowserInstances,
   moveBrowserInstances,
@@ -619,4 +620,26 @@ describe('moveBrowserInstances', () => {
     assert.equal(moved.data.length, 2000);
     assert.equal((await publicIdsIn(personalId)).length, 0);
   });
+});
+
+test('setBrowserInstanceTags changes only the browser in the given workspace', async () => {
+  const { workspaceId, ownerId } = await makeWorkspace();
+  const other = await createWorkspace({ name: 'Other', ownerId });
+  const mine = await launchBrowserInstance({ workspaceId, userId: ownerId, browserName: 'mine', tags: ['keep'] });
+  const stored = await setBrowserInstanceTags({
+    workspaceId: other.data.workspaceId,
+    browserInstanceId: mine.data.browserInstanceId,
+    tags: ['hijack']
+  });
+  assert.equal(stored, false);
+  const read = async () =>
+    (await getBrowserInstance({ workspaceId, browserInstanceId: mine.data.browserInstanceId })).data;
+  assert.deepEqual((await read()).tags, ['keep']);
+  const own = await setBrowserInstanceTags({
+    workspaceId,
+    browserInstanceId: mine.data.browserInstanceId,
+    tags: ['new']
+  });
+  assert.equal(own, true);
+  assert.deepEqual((await read()).tags, ['new']);
 });

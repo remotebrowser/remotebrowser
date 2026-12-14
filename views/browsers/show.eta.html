@@ -122,6 +122,28 @@ include('/partials/screen-refresh', it) %> <%~ include('/partials/code-copy', it
         </div>
         <% } %>
       </div>
+      <section class="browser-panel browser-tags">
+        <h2>Tags</h2>
+        <% if (it.canTerminate) { %>
+        <form method="post" action="/browsers/<%= it.browser.publicId %>/tags" class="page-form">
+          <%~ include('/partials/csrf', it) %> <%~ include('/partials/active-workspace', it) %>
+          <label for="tags">Tags, separated by commas</label>
+          <input
+            type="text"
+            id="tags"
+            name="tags"
+            value="<%= it.tagsText %>"
+            maxlength="400"
+            placeholder="env:qa, demo"
+            spellcheck="false"
+            autocomplete="off"
+          />
+          <button type="submit" class="btn-secondary">Save tags</button>
+        </form>
+        <% } else { %>
+        <p><%= it.browser.tags.length ? it.browser.tags.join(', ') : 'No tags.' %></p>
+        <% } %>
+      </section>
       <details class="browser-panel browser-config">
         <summary>Configuration</summary>
         <dl>

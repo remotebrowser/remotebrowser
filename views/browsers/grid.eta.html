@@ -13,8 +13,9 @@ include('/partials/breadcrumbs', it) %>
       hx-select="#browser-view"
       hx-swap="outerHTML"
     >
-      <% if (it.browsers.length === 0) { %> <% if (it.statusFilter && it.statusFilter !== 'active' && it.statusFilter
-      !== 'all') { %>
+      <% if (it.browsers.length === 0) { %> <% if (it.filterChips.length) { %>
+      <p>No browsers match the filters.</p>
+      <% } else if (it.statusFilter && it.statusFilter !== 'active' && it.statusFilter !== 'all') { %>
       <p>No <%= it.statusFilter %> browsers.</p>
       <% } else { %>
       <p>No browsers yet.</p>
@@ -52,6 +53,8 @@ include('/partials/breadcrumbs', it) %>
           <div class="browser-preview-placeholder"></div>
           <% } %> <% if (browser.status !== 'running' && browser.status !== 'suspended') { %>
           <span class="browser-grid-status"><%= browser.status %></span>
+          <% } %> <% if (browser.tags?.length) { const tags = browser.tags.join(', ') %>
+          <span class="browser-grid-tags" title="<%= tags %>"><%= tags %></span>
           <% } %>
         </a>
         <% }) %>

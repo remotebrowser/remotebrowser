@@ -44,6 +44,7 @@ To choose how the browser is set up, send a JSON body. Every setting is optional
 | ------------------- | ---------------------------------------------------------------------------------- | -------------------------------- |
 | `name`              | Text, 1 to 80 characters                                                           | A random name, like `calm-otter` |
 | `description`       | Text, up to 140 characters                                                         | Empty                            |
+| `tags`              | A list of up to 10 [tags](#tag-a-browser)                                          | `[]`                             |
 | `os`                | `debian-13`, `ubuntu-26.04`, `fedora-44` (see [VM](vm.md))                         | `debian-13`                      |
 | `browser`           | `chromium`, `chrome` (Google Chrome)                                               | `chromium`                       |
 | `screen_resolution` | `full-hd` (1920×1080), `wuxga` (1920×1200), `qhd` (2560×1440), `4k` (3840×2160)    | `full-hd`                        |
@@ -109,11 +110,12 @@ _Example_: `curl -H "Authorization: Bearer $API_KEY" http://localhost:3000/api/v
   "status": "running",
   "description": "For QA testing",
   "os": "debian-13",
-  "creation_timestamp": 1793750400000
+  "creation_timestamp": 1793750400000,
+  "tags": ["env:qa", "demo"]
 }
 ```
 
-The status is one of `starting`, `running`, `suspended`, `error`, or `terminated`. The description is the one given at launch, or an empty string. The OS is the full name of the one it was launched on, such as `debian-13` or `ubuntu-26.04`, even when the launch used a short name. The creation timestamp is the launch time, in milliseconds since the Unix epoch. It is `null` for a browser launched before the server kept it.
+The status is one of `starting`, `running`, `suspended`, `error`, or `terminated`. The description is the one given at launch, or an empty string. The OS is the full name of the one it was launched on, such as `debian-13` or `ubuntu-26.04`, even when the launch used a short name. The creation timestamp is the launch time, in milliseconds since the Unix epoch. It is `null` for a browser launched before the server kept it. The tags are the list set at launch or by the tag call, or `[]`.
 
 ## Suspend a browser
 
@@ -161,6 +163,28 @@ Changing the proxy ends the browser's open connections, so none of them keep the
 
 Only a running browser can be configured; any other gets HTTP 409, with its `browser_id` and current `status`. The same people may configure a browser as may terminate it. A setting that is unknown, or a proxy URL that is not valid, gets HTTP 400.
 
+## Tag a browser
+
+A tag is 1 to 32 characters: ASCII letters, digits, and `-`, `_`, `.`, `:`. It starts with a letter or digit. A browser has up to 10 tags. The server changes capital letters to small ones and removes repeats. A tag with a space, or any other character, gets HTTP 400, and nothing changes.
+
+Set tags at launch with the `tags` setting, or replace them later with `PUT /api/v1/browsers/{browser_id}/tags`. The call sets the full list, so sending the same list twice gives the same result. Send `[]` to remove all tags.
+
+_Example_:
+
+```bash
+curl -X PUT -H "Authorization: Bearer $API_KEY" -H "Content-Type: application/json" \
+  -d '{ "tags": ["env:qa", "demo"] }' \
+  http://localhost:3000/api/v1/browsers/B5xqk2m/tags
+```
+
+returns:
+
+```json
+{ "browser_id": "B5xqk2m", "tags": ["env:qa", "demo"] }
+```
+
+The same people may tag a browser as may terminate it. A browser keeps its tags when it is suspended or terminated, and the call works in every status. A body with a key other than `tags`, or a tag that is not valid, gets HTTP 400.
+
 ## List all browsers
 
 `GET /api/v1/browsers` returns the IDs of the starting and running browsers in the key's workspace.
@@ -170,6 +194,8 @@ _Example_: `curl -H "Authorization: Bearer $API_KEY" http://localhost:3000/api/v
 ```json
 ["B5xqk2m", "Babc234"]
 ```
+
+Add `?tag=env:qa` to list only the browsers that have that [tag](#tag-a-browser). Capital letters in the tag are changed to small ones. An empty value, such as `?tag=`, means no filter. A tag that is not valid, or `tag` used twice, gets HTTP 400. Other query keys are ignored.
 
 ## Connect over CDP
 

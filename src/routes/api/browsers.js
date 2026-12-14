@@ -2,6 +2,8 @@ import { Hono } from 'hono';
 import { consola } from 'consola/basic';
 import { handleCdpUrlFor } from '../../origin.js';
 import { requireApiKey } from '../../middleware/apikey.js';
+import { readTags } from '../../tags.js';
+import { readFilters } from '../../filters.js';
 import {
   DEFAULT_HANDLE_TTL_SECONDS,
   MAX_HANDLE_TTL_SECONDS,
@@ -20,6 +22,7 @@ import {
   launch,
   loadBrowser as loadBrowserById,
   terminate,
+  setTags,
   suspend,
   resume,
   configure
@@ -83,7 +86,12 @@ routes.post('/', async (c) => {
 });
 
 routes.get('/', async (c) => {
-  const listed = await listBrowserInstancesByWorkspace({ workspaceId: c.get('workspace').id });
+  const filters = readFilters(c.req.queries());
+  if (filters.error) return sendError(c, filters.error);
+  const listed = await listBrowserInstancesByWorkspace({
+    workspaceId: c.get('workspace').id,
+    filters: filters.data
+  });
   if (listed.error) {
     consola.error('API could not list the browsers', { 'event.domain': 'api', 'error.type': String(listed.error) });
     return c.json({ error: 'Unable to list the browsers. Please try again.' }, 503);
@@ -148,11 +156,21 @@ const readInputBody = async (c, name) => {
     return { response: c.json({ error: 'The request body must be a JSON object.' }, 400) };
   }
   const unknown = Object.keys(body).find((key) => key !== name);
-  if (unknown) {
+  if (unknown !== undefined) {
     return { response: c.json({ error: `Unknown field: ${unknown}.` }, 400) };
   }
   return { value: body[name] };
 };
+
+routes.put('/:browserId/tags', async (c) => {
+  const { value, response } = await readInputBody(c, 'tags');
+  if (response) return response;
+  const tags = readTags(value);
+  if (tags.error) return sendError(c, tags.error);
+  const stored = await setTags({ ...actor(c), tags: tags.data });
+  if (stored.error) return sendError(c, stored.error);
+  return c.json(stored.data);
+});
 
 // Input goes only to a running browser. Returns its row, or the response.
 const loadInputBrowser = async (c, refusal) => {

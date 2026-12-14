@@ -1,29 +1,78 @@
 <% /* hx-select-oob refreshes this toolbar too, so the selected filter, pressed view, and their URLs follow along. */ %>
-<% const currentPath = it.view === 'grid' ? '/browsers/grid' : '/browsers' %>
+<% const path = it.view === 'grid' ? '/browsers/grid' : '/browsers' %>
 <div id="browser-toolbar" class="browser-toolbar">
-  <label class="status-filter">
-    Status
-    <select
-      name="status"
-      hx-get="<%= currentPath %>"
+  <form
+    id="browser-filters"
+    class="browser-filters"
+    action="<%= path %>"
+    method="get"
+    hx-get="<%= path %>"
+    hx-trigger="input changed delay:300ms, submit"
+    hx-target="#browser-view"
+    hx-select="#browser-view"
+    hx-select-oob="#filter-chips, #browser-view-toggle"
+    hx-swap="outerHTML"
+    hx-sync="this:replace"
+  >
+    <label class="status-filter">
+      Status
+      <select name="status">
+        <% it.statusFilters.forEach(function(filter) { %> <% const label = filter.charAt(0).toUpperCase() +
+        filter.slice(1) %> <% if (filter === it.statusFilter) { %>
+        <option value="<%= filter %>" selected><%= label %></option>
+        <% } else { %>
+        <option value="<%= filter %>"><%= label %></option>
+        <% } %> <% }) %>
+      </select>
+    </label>
+    <div class="filter-controls">
+      <% it.filterControls.forEach(function(control) { %>
+      <label class="filter-control" for="filter-<%= control.key %>">
+        <%= control.label %> <% if (control.options) { %>
+        <select id="filter-<%= control.key %>" name="<%= control.key %>">
+          <option value="">Any</option>
+          <% control.options.forEach(function(option) { %> <% if (option.value === control.value) { %>
+          <option value="<%= option.value %>" selected><%= option.label %></option>
+          <% } else { %>
+          <option value="<%= option.value %>"><%= option.label %></option>
+          <% } %> <% }) %>
+        </select>
+        <% } else { %>
+        <input
+          id="filter-<%= control.key %>"
+          type="search"
+          name="<%= control.key %>"
+          value="<%= control.value %>"
+          maxlength="64"
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <% } %>
+      </label>
+      <% }) %>
+    </div>
+  </form>
+  <div id="filter-chips" class="filter-chips">
+    <% for (const chip of it.filterChips ?? []) { %>
+    <a
+      class="filter-chip"
+      href="<%= chip.href %>"
+      hx-get="<%= chip.href %>"
       hx-target="#browser-view"
       hx-select="#browser-view"
       hx-select-oob="#browser-toolbar"
       hx-swap="outerHTML"
       hx-push-url="true"
+      aria-label="Remove the <%= chip.label %> filter <%= chip.text %>"
     >
-      <% it.statusFilters.forEach(function(filter) { %> <% const label = filter.charAt(0).toUpperCase() +
-      filter.slice(1) %> <% if (filter === it.statusFilter) { %>
-      <option value="<%= filter %>" selected><%= label %></option>
-      <% } else { %>
-      <option value="<%= filter %>"><%= label %></option>
-      <% } %> <% }) %>
-    </select>
-  </label>
-  <div class="view-toggle" role="group" aria-label="Browser view">
+      <%= chip.label %>: <%= chip.text %> <span aria-hidden="true">&times;</span>
+    </a>
+    <% } %>
+  </div>
+  <div id="browser-view-toggle" class="view-toggle" role="group" aria-label="Browser view">
     <button
       type="button"
-      hx-get="/browsers<%= it.statusQuery %>"
+      hx-get="/browsers<%= it.listQuery ?? it.statusQuery %>"
       hx-target="#browser-view"
       hx-select="#browser-view"
       hx-select-oob="#browser-toolbar"
@@ -44,7 +93,7 @@
     </button>
     <button
       type="button"
-      hx-get="/browsers/grid<%= it.statusQuery %>"
+      hx-get="/browsers/grid<%= it.gridFilterQuery ?? it.statusQuery %>"
       hx-target="#browser-view"
       hx-select="#browser-view"
       hx-select-oob="#browser-toolbar"

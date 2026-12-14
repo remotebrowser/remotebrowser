@@ -61,7 +61,8 @@ test('migrate creates the application tables once', async () => {
         '015_drop_browser_handle.sql',
         '016_browser_handles.sql',
         '017_mcp_login.sql',
-        '018_browser_instances_workspace_idx.sql'
+        '018_browser_instances_workspace_idx.sql',
+        '019_browser_instances_tags.sql'
       ]
     );
   });

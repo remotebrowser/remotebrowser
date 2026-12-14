@@ -1,16 +1,18 @@
 import { Hono } from 'hono';
 import { consola } from 'consola/basic';
 import { eta } from '../../render.js';
-import { renderErrorPage, BROWSER_NOT_FOUND } from '../../error-page.js';
-import { createCsrfToken } from '../../auth/csrf.js';
+import { renderErrorPage, BROWSER_NOT_FOUND, browserForbidden } from '../../error-page.js';
+import { createCsrfToken, verifyCsrfToken } from '../../auth/csrf.js';
 import { requireUser } from '../../middleware/auth.js';
 import {
   requireWorkspaceRole,
+  requireSubmittedWorkspace,
   buildBrowsersBreadcrumbs,
   loadWorkspaceSwitcherItems,
   canTerminateBrowser
 } from '../../middleware/workspace.js';
-import { getBrowserInstanceByPublicId } from '../../models/browsers.js';
+import { getBrowserInstanceByPublicId, setBrowserInstanceTags } from '../../models/browsers.js';
+import { readTagField } from '../../tags.js';
 import { absoluteOrigin } from '../../origin.js';
 import { listBrowserPages } from '../../cdp.js';
 import { listSuspendedPreviews } from '../../vms.js';
@@ -143,7 +145,7 @@ const statusBarData = (c, browser) => {
 };
 
 // `error` reports a failed action on this page, such as a resume.
-const renderBrowser = async (c, { error = null } = {}) => {
+const renderBrowser = async (c, { error = null, tagsText = null } = {}) => {
   const user = c.get('user');
   const workspace = c.get('workspace');
   const browser = await findBrowser(c);
@@ -162,6 +164,7 @@ const renderBrowser = async (c, { error = null } = {}) => {
     workspaces: await loadWorkspaceSwitcherItems(c),
     breadcrumbs: buildBrowsersBreadcrumbs(workspace, browser.browserName),
     error,
+    tagsText: tagsText ?? browser.tags.join(', '),
     // Gates the code sample and the preview column; the URL itself never
     // reaches the view.
     isConnectable,
@@ -231,6 +234,34 @@ routes.get('/:browserId/status', requireUser, requireWorkspaceRole('User'), asyn
     c.header('HX-Trigger', 'browser-status-changed');
   }
   return c.html(html);
+});
+
+routes.post('/:browserId/tags', requireUser, requireWorkspaceRole('User'), requireSubmittedWorkspace, async (c) => {
+  const body = await c.req.parseBody();
+  const browser = await findBrowser(c);
+  if (!browser) {
+    return renderErrorPage(c, 404, BROWSER_NOT_FOUND);
+  }
+  if (!canTerminateBrowser(browser, c.get('workspace'), c.get('user'))) {
+    return renderErrorPage(c, 403, browserForbidden(browser));
+  }
+  const tagsText = typeof body.tags === 'string' ? body.tags : '';
+  if (!verifyCsrfToken(c, body.csrf)) {
+    return c.html(await renderBrowser(c, { error: 'Your session expired. Please try again.', tagsText }), 403);
+  }
+  const tags = readTagField(tagsText);
+  if (tags.error) {
+    return c.html(await renderBrowser(c, { error: tags.error.message, tagsText }), 400);
+  }
+  const stored = await setBrowserInstanceTags({
+    workspaceId: c.get('workspace').id,
+    browserInstanceId: browser.browserInstanceId,
+    tags: tags.data
+  });
+  if (!stored) {
+    return renderErrorPage(c, 404, BROWSER_NOT_FOUND);
+  }
+  return c.redirect(`/browsers/${browser.publicId}`, 303);
 });
 
 export { renderBrowser, configRows, PLAYGROUND_TEMPLATES };

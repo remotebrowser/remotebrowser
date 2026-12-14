@@ -1431,6 +1431,79 @@ a:is(.btn-primary, .btn-secondary, .btn-danger) {
   margin: 0 0 0.5rem;
 }
 
+.browser-filters {
+  display: contents;
+}
+
+.filter-controls {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  order: 1;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.filter-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--text-muted);
+}
+
+.filter-control input[type='search'] {
+  box-sizing: border-box;
+  width: 12rem;
+  max-width: 100%;
+  min-height: calc(16px + 0.75rem + 2px);
+  padding: 0.375rem 0.875rem;
+  font-family: inherit;
+  font-size: 100%;
+  color: var(--text);
+  background-color: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+}
+
+.filter-control select {
+  min-height: calc(16px + 0.75rem + 2px);
+  padding: 0.375rem 0.875rem;
+  font-family: inherit;
+  font-size: 100%;
+  color: var(--text);
+  background-color: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+}
+
+.filter-chips {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  order: 2;
+  gap: 0.5rem;
+}
+
+.filter-chips:empty {
+  display: none;
+}
+
+.filter-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.125rem 0.75rem;
+  color: var(--text);
+  text-decoration: none;
+  background-color: var(--fill-soft);
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+}
+
+.filter-chip:hover {
+  background-color: var(--surface);
+}
+
 .status-filter {
   display: inline-flex;
   align-items: center;
@@ -1553,10 +1626,17 @@ a:is(.btn-primary, .btn-secondary, .btn-danger) {
   text-overflow: ellipsis;
 }
 
-.browser-grid-status {
+.browser-grid-status,
+.browser-grid-tags {
   display: block;
   font-size: 0.85rem;
   color: var(--text-muted);
+}
+
+.browser-grid-tags {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .browser-grid-pages {
@@ -1571,6 +1651,19 @@ pre {
   background-color: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
+}
+
+.browser-tags {
+  margin-top: 1.5rem;
+}
+
+.browser-tags h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+.browser-tags p {
+  margin: 0;
 }
 
 .browser-config {

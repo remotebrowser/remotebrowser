@@ -6,6 +6,7 @@ import { Hono } from 'hono';
 process.env.PGLITE_DATA_DIR = 'memory://';
 
 const { routes } = await import('./browsers.js');
+const { readSettings } = await import('./actions.js');
 const { createApiKey } = await import('../../models/apikeys.js');
 const { findOrCreateUser } = await import('../../models/users.js');
 const { ensurePersonalWorkspace, createWorkspace, createCollaborator } = await import('../../models/workspaces.js');
@@ -41,8 +42,8 @@ const makeUser = async (email = 'user@example.com') => {
 const makeKey = async ({ workspaceId, userId }) =>
   (await createApiKey({ workspaceId, userId, name: 'test', expiration: '1d' })).data.apiKey;
 
-const call = (app, path, { apiKey, method = 'GET' } = {}) =>
-  app.request(path, { method, headers: apiKey ? { authorization: `Bearer ${apiKey}` } : {} });
+const call = (app, path, { apiKey, method = 'GET', body } = {}) =>
+  app.request(path, { method, headers: apiKey ? { authorization: `Bearer ${apiKey}` } : {}, body });
 
 const makeBrowser = async ({
   workspaceId,
@@ -50,14 +51,16 @@ const makeBrowser = async ({
   status = 'running',
   internalBrowserId = 'Qabc12345',
   description = '',
-  os = undefined
+  os = undefined,
+  tags
 }) => {
   const launched = await launchBrowserInstance({
     workspaceId,
     userId,
     browserName: 'calm-otter',
     browserDescription: description,
-    os
+    os,
+    tags
   });
   const { browserInstanceId, publicId } = launched.data;
   await recordProvisionedBrowser({ workspaceId, browserInstanceId, internalBrowserId, userId });
@@ -95,6 +98,7 @@ test('every endpoint answers 401 with a Bearer challenge without an API key', as
     ['POST', '/api/v1/browsers'],
     ['GET', '/api/v1/browsers'],
     ['GET', '/api/v1/browsers/Bxxxxxx'],
+    ['PUT', '/api/v1/browsers/Bxxxxxx/tags'],
     ['DELETE', '/api/v1/browsers/Bxxxxxx'],
     ['GET', '/api/v1/browsers/Bxxxxxx/cdp'],
     ['POST', '/api/v1/browsers/Bxxxxxx/handles'],
@@ -129,7 +133,136 @@ test('POST /api/v1/browsers launches a browser in the key’s workspace', async 
   const stored = await getBrowserInstanceByPublicId({ workspaceId, publicId: body.browser_id });
   assert.equal(stored.data.creatorUserId, userId);
   assert.equal(stored.data.status, 'starting');
+  assert.deepEqual(stored.data.tags, []);
   assert.equal(launches.length, 1);
+});
+
+test('launch settings normalize tags and reject invalid tags', () => {
+  const read = (tags) => readSettings({ tags }, { launch: true });
+  const longest = 'x'.repeat(32);
+  assert.deepEqual(read(['Z', 'Env:QA', 'env:qa', 'a-_.', longest]).data, {
+    tags: ['z', 'env:qa', 'a-_.', longest]
+  });
+  assert.deepEqual(read([]).data, { tags: [] });
+  const limit = Array.from({ length: 10 }, (_, i) => String(i));
+  assert.deepEqual(read(limit).data, { tags: limit });
+  for (const tags of [
+    null,
+    'qa',
+    {},
+    [null],
+    [42],
+    [''],
+    [':qa'],
+    ['qa '],
+    ['qa\n'],
+    ['qa!'],
+    ['K'],
+    ['a'.repeat(33)],
+    [...limit, 'extra']
+  ]) {
+    assert.equal(read(tags).error?.status, 400, JSON.stringify(tags));
+  }
+});
+
+test('POST stores valid tags at launch and makes no launch for invalid tags', async () => {
+  const user = await makeUser();
+  const apiKey = await makeKey(user);
+  fakeVms({ launchBrowser: () => new Promise(() => {}) });
+  const app = setupApp();
+  const path = '/api/v1/browsers';
+  const launch = (tags) => call(app, path, { apiKey, method: 'POST', body: JSON.stringify({ tags }) });
+  assert.equal((await launch([' qa'])).status, 400);
+  assert.deepEqual((await listBrowserInstancesByWorkspace({ workspaceId: user.workspaceId })).data, []);
+  const res = await launch(['Env:QA', 'env:qa', 'demo']);
+  assert.equal(res.status, 200);
+  const { browser_id } = await res.json();
+  const details = await call(app, `${path}/${browser_id}`, { apiKey });
+  assert.deepEqual((await details.json()).tags, ['env:qa', 'demo']);
+});
+
+test('PUT tags checks workspace and role, validates the body, and replaces the full array', async () => {
+  const owner = await makeUser('owner@example.com');
+  const member = await makeUser();
+  const workspaceId = 3333;
+  await createWorkspace({ name: 'Acme', ownerId: owner.userId, workspaceId });
+  await createCollaborator({
+    workspaceId,
+    userId: member.userId,
+    email: 'user@example.com',
+    role: 'User',
+    workspaceName: 'Acme'
+  });
+  await createCollaborator({
+    workspaceId,
+    userId: owner.userId,
+    email: 'owner@example.com',
+    role: 'Admin',
+    workspaceName: 'Acme'
+  });
+  const ownerKey = await makeKey({ workspaceId, userId: owner.userId });
+  const memberKey = await makeKey({ workspaceId, userId: member.userId });
+  const personalKey = await makeKey(member);
+  const browserId = await makeBrowser({ workspaceId, userId: owner.userId, tags: ['original'] });
+  const memberBrowserId = await makeBrowser({ workspaceId, userId: member.userId });
+  const app = setupApp();
+  const path = '/api/v1/browsers';
+  const put = (id, apiKey, body) => call(app, `${path}/${id}/tags`, { method: 'PUT', apiKey, body });
+  const read = async (id) => (await (await call(app, `${path}/${id}`, { apiKey: ownerKey })).json()).tags;
+  const payload = JSON.stringify({ tags: ['Env:QA', 'env:qa'] });
+  assert.equal((await put(browserId, memberKey, payload)).status, 403);
+  assert.equal((await put(browserId, personalKey, payload)).status, 404);
+  assert.equal((await put('Bzzzzzz', ownerKey, payload)).status, 404);
+  for (const bad of ['', 'null', '{', '{}', '{"tags":null}', '{"tags":["x y"]}', '{"tags":[],"extra":1}']) {
+    assert.equal((await put(browserId, ownerKey, bad)).status, 400, bad);
+  }
+  assert.deepEqual(await read(browserId), ['original']);
+  assert.equal((await put(memberBrowserId, memberKey, payload)).status, 200);
+  for (let i = 0; i < 2; i++) {
+    const res = await put(memberBrowserId, ownerKey, '{"tags":["review"]}');
+    assert.equal(res.status, 200);
+    assert.deepEqual(await res.json(), { browser_id: memberBrowserId, tags: ['review'] });
+  }
+  assert.deepEqual(await read(memberBrowserId), ['review']);
+  assert.equal((await put(memberBrowserId, ownerKey, '{"tags":[]}')).status, 200);
+  assert.deepEqual(await read(memberBrowserId), []);
+});
+
+test('GET list filters by one exact tag within the workspace and keeps the status rule', async () => {
+  const user = await makeUser();
+  const other = await makeUser('other@example.com');
+  const apiKey = await makeKey(user);
+  const match = await makeBrowser({ ...user, tags: ['env:qa', 'demo'] });
+  const extra = await makeBrowser({ ...user, tags: ['env:qa-extra'] });
+  await makeBrowser({ ...user, status: 'suspended', tags: ['env:qa'] });
+  await makeBrowser({ ...other, tags: ['env:qa'] });
+  const app = setupApp();
+  const list = async (tag) => {
+    const res = await call(app, `/api/v1/browsers?${new URLSearchParams({ tag })}`, { apiKey });
+    assert.equal(res.status, 200);
+    return res.json();
+  };
+  assert.deepEqual(await list('env:qa'), [match]);
+  assert.deepEqual(await list('ENV:QA'), [match]);
+  assert.deepEqual(await list(''), [extra, match]);
+});
+
+test('GET list answers 400 for a bad value or a filter used twice, and ignores unknown keys', async () => {
+  const user = await makeUser();
+  const apiKey = await makeKey(user);
+  const known = await makeBrowser({ ...user, tags: ['env:qa'] });
+  const app = setupApp();
+  for (const query of ['tag=two%20words', 'tag=a%00b', 'tag=a&tag=b', 'tag=&tag=env:qa']) {
+    const res = await call(app, `/api/v1/browsers?${query}`, { apiKey });
+    assert.equal(res.status, 400, query);
+    assert.ok((await res.json()).error);
+  }
+  assert.deepEqual(await (await call(app, '/api/v1/browsers?tag=', { apiKey })).json(), [known]);
+  for (const query of ['color=red', 'os=debian-13', 'tag=env:qa&color=red&page=2']) {
+    const res = await call(app, `/api/v1/browsers?${query}`, { apiKey });
+    assert.equal(res.status, 200, query);
+    assert.deepEqual(await res.json(), [known]);
+  }
 });
 
 test('GET /api/v1/browsers lists only the starting and running browsers of the key’s workspace', async () => {
@@ -154,7 +287,13 @@ test('GET /api/v1/browsers/:id returns the browser’s id, status, description, 
   const res = await call(setupApp(), `/api/v1/browsers/${publicId}`, { apiKey });
   assert.equal(res.status, 200);
   const { creation_timestamp: created, ...body } = await res.json();
-  assert.deepEqual(body, { browser_id: publicId, status: 'running', description: 'For QA testing', os: 'debian-13' });
+  assert.deepEqual(body, {
+    browser_id: publicId,
+    status: 'running',
+    description: 'For QA testing',
+    os: 'debian-13',
+    tags: []
+  });
   assert.ok(Number.isSafeInteger(created) && created >= before && created <= Date.now(), String(created));
 
   // No description, e.g. one launched through the API, is an empty string.
@@ -167,7 +306,7 @@ test('GET /api/v1/browsers/:id returns the browser’s id, status, description, 
   });
   const res2 = await call(setupApp(), `/api/v1/browsers/${suspended}`, { apiKey });
   const { creation_timestamp: _, ...body2 } = await res2.json();
-  assert.deepEqual(body2, { browser_id: suspended, status: 'suspended', description: '', os: 'fedora-44' });
+  assert.deepEqual(body2, { browser_id: suspended, status: 'suspended', description: '', os: 'fedora-44', tags: [] });
 });
 
 test('GET and DELETE answer 404 for a browser in another workspace, or none at all', async () => {

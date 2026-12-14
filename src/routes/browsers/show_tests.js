@@ -66,11 +66,12 @@ setVmClient({
 after(() => new Promise((resolve) => cdpStub.close(resolve)));
 
 const { createSessionCookie } = await import('../../auth/session.js');
+const { sign } = await import('../../auth/signing.js');
 const { routes, PLAYGROUND_TEMPLATES } = await import('./show.js');
 const { checkLlm, stopChecker } = await import('../../llm/harness.js');
 const { findOrCreateUser, revokeSessions } = await import('../../models/users.js');
 const { createWorkspace, createCollaborator, ensurePersonalWorkspace } = await import('../../models/workspaces.js');
-const { launchBrowserInstance, recordProvisionedBrowser, updateBrowserInstanceStatus } =
+const { launchBrowserInstance, recordProvisionedBrowser, updateBrowserInstanceStatus, getBrowserInstanceByPublicId } =
   await import('../../models/browsers.js');
 const { closeDatabase } = await import('../../db/database.js');
 const { authorizeSessionBrowser } = await import('../../cdp.js');
@@ -739,5 +740,145 @@ test('the CDP relay lets a session reach the browsers of its active workspace on
     assert.deepEqual(await authorizeSessionBrowser({ cookie: bad, publicId: browserPublicId }), {
       error: 'UNAUTHORIZED'
     });
+  }
+});
+
+const csrfId = 'a'.repeat(32);
+const csrfToken = () => {
+  const expires = Date.now() + 15 * 60 * 1000;
+  return `${expires}.${sign(`csrf.${csrfId}.${expires}`)}`;
+};
+
+const postTags = (app, publicId, workspaceId, fields = {}, { csrf = csrfToken(), workspace = workspaceId } = {}) =>
+  app.request(`/browsers/${publicId}/tags`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/x-www-form-urlencoded',
+      'cookie': `session=${makeSessionCookie({ activeWorkspaceId: workspaceId })}; csrf_id=${csrfId}`
+    },
+    body: new URLSearchParams({ workspace, csrf, ...fields }).toString()
+  });
+
+const storedTags = async (workspaceId, publicId) =>
+  (await getBrowserInstanceByPublicId({ workspaceId, publicId })).data.tags;
+
+test('the tag form replaces the tags of the creator, and works again with the same text', async () => {
+  const workspaceId = await makeUser();
+  const publicId = await makeBrowser(workspaceId);
+  const app = setupApp();
+  for (let i = 0; i < 2; i++) {
+    const res = await postTags(app, publicId, workspaceId, { tags: ' Env:QA, demo ,env:qa' });
+    assert.equal(res.status, 303);
+    assert.equal(res.headers.get('location'), `/browsers/${publicId}`);
+    assert.deepEqual(await storedTags(workspaceId, publicId), ['env:qa', 'demo']);
+  }
+  const page = await (
+    await app.request(`/browsers/${publicId}`, { headers: { cookie: `session=${makeSessionCookie()}` } })
+  ).text();
+  assert.match(page, /name="tags"\s+value="env:qa, demo"/);
+  assert.equal((await postTags(app, publicId, workspaceId, { tags: '' })).status, 303);
+  assert.deepEqual(await storedTags(workspaceId, publicId), []);
+});
+
+test('the tag form rejects bad tags, shows the typed text, and changes nothing', async () => {
+  const workspaceId = await makeUser();
+  const publicId = await makeBrowser(workspaceId);
+  const app = setupApp();
+  await postTags(app, publicId, workspaceId, { tags: 'keep' });
+  for (const tags of ['two words', 'ok,bad!', 'x'.repeat(33), 'a,b,c,d,e,f,g,h,i,j,k', '<b>']) {
+    const res = await postTags(app, publicId, workspaceId, { tags });
+    assert.equal(res.status, 400, tags);
+    const body = await res.text();
+    assert.match(body, /role="alert" class="danger">/);
+    assert.doesNotMatch(body, /<b>/);
+    assert.deepEqual(await storedTags(workspaceId, publicId), ['keep']);
+  }
+});
+
+test('the tag form refuses a bad CSRF token or a stale workspace and changes nothing', async () => {
+  const workspaceId = await makeUser();
+  const publicId = await makeBrowser(workspaceId);
+  const app = setupApp();
+  assert.equal((await postTags(app, publicId, workspaceId, { tags: 'x' }, { csrf: 'bogus' })).status, 403);
+  assert.equal((await postTags(app, publicId, workspaceId, { tags: 'x' }, { workspace: 9999 })).status, 409);
+  assert.deepEqual(await storedTags(workspaceId, publicId), []);
+});
+
+test('only the creator, an Admin, or the Owner may use the tag form; others see the tags as text', async () => {
+  await makeUser();
+  const owner = await findOrCreateUser({ email: 'owner@example.com' });
+  const creator = await findOrCreateUser({ email: 'creator@example.com' });
+  const workspaceId = 4444;
+  await createWorkspace({ name: 'Acme Corp', ownerId: owner.data.id, workspaceId });
+  await createCollaborator({
+    workspaceId,
+    userId,
+    email: 'user@example.com',
+    role: 'User',
+    workspaceName: 'Acme Corp'
+  });
+  const launched = await launchBrowserInstance({
+    workspaceId,
+    userId: creator.data.id,
+    browserName: 'calm-otter',
+    tags: ['team:qa']
+  });
+  const publicId = launched.data.publicId;
+  const app = setupApp();
+  assert.equal((await postTags(app, publicId, workspaceId, { tags: 'hijack' })).status, 403);
+  assert.deepEqual(await storedTags(workspaceId, publicId), ['team:qa']);
+  const page = await (
+    await app.request(`/browsers/${publicId}`, {
+      headers: { cookie: `session=${makeSessionCookie({ activeWorkspaceId: workspaceId })}` }
+    })
+  ).text();
+  assert.doesNotMatch(page, /action="\/browsers\/[^"]+\/tags"/);
+  assert.match(page, /<p>team:qa<\/p>/);
+  const adminWorkspaceId = 5555;
+  await createWorkspace({ name: 'Beta Corp', ownerId: owner.data.id, workspaceId: adminWorkspaceId });
+  await createCollaborator({
+    workspaceId: adminWorkspaceId,
+    userId,
+    email: 'user@example.com',
+    role: 'Admin',
+    workspaceName: 'Beta Corp'
+  });
+  const adminLaunch = await launchBrowserInstance({
+    workspaceId: adminWorkspaceId,
+    userId: creator.data.id,
+    browserName: 'calm-otter',
+    tags: ['team:qa']
+  });
+  const adminPublicId = adminLaunch.data.publicId;
+  assert.equal((await postTags(app, adminPublicId, adminWorkspaceId, { tags: 'by-admin' })).status, 303);
+  assert.deepEqual(await storedTags(adminWorkspaceId, adminPublicId), ['by-admin']);
+});
+
+test('the tag form answers 404 for a browser in another workspace', async () => {
+  const workspaceId = await makeUser();
+  const other = await findOrCreateUser({ email: 'other@example.com' });
+  const otherWorkspace = await ensurePersonalWorkspace({
+    userId: other.data.id,
+    email: 'other@example.com',
+    personalWorkspaceId: null
+  });
+  const launched = await launchBrowserInstance({
+    workspaceId: otherWorkspace.data.workspaceId,
+    userId: other.data.id,
+    browserName: 'calm-otter',
+    tags: ['theirs']
+  });
+  const res = await postTags(setupApp(), launched.data.publicId, workspaceId, { tags: 'mine' });
+  assert.equal(res.status, 404);
+  assert.deepEqual(await storedTags(otherWorkspace.data.workspaceId, launched.data.publicId), ['theirs']);
+});
+
+test('suspended, terminated, and starting browsers keep their tags, and can be tagged', async () => {
+  const workspaceId = await makeUser();
+  const app = setupApp();
+  for (const status of ['suspended', 'terminated', 'starting']) {
+    const publicId = await makeBrowser(workspaceId, { status });
+    assert.equal((await postTags(app, publicId, workspaceId, { tags: `was-${status}` })).status, 303);
+    assert.deepEqual(await storedTags(workspaceId, publicId), [`was-${status}`]);
   }
 });

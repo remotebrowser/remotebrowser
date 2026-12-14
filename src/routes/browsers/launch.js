@@ -37,6 +37,7 @@ import {
 } from '../../vm/index.js';
 import { navigateBrowserToUrl } from '../../cdp.js';
 import { formString } from '../../form.js';
+import { readTagField } from '../../tags.js';
 
 // Chosen randomly at launch, all privacy-respecting, to fill the first page.
 const INITIAL_URLS = ['https://duck.com', 'https://startpage.com', 'https://search.brave.com'];
@@ -132,6 +133,7 @@ const renderBrowserLaunch = async (c, data = {}) => {
     suggestedName: generateBrowserName(),
     error: null,
     description: '',
+    tags: '',
     enableWebgl: true,
     notReady: false,
     oses: oses.map((os) => ({ value: os, label: OSES[os].label })),
@@ -167,6 +169,7 @@ const renderBrowserLaunchError = (c, body, error, data = {}) =>
     ...data,
     suggestedName: formString(body.name).trim(),
     description: formString(body.description).trim(),
+    tags: formString(body.tags),
     enableWebgl: Boolean(body.enableWebgl),
     ...(formString(body.os) && { os: formString(body.os) }),
     ...(formString(body.browserApp) && { browserApp: formString(body.browserApp) }),
@@ -286,6 +289,11 @@ const handleLaunch = async (c) => {
     return c.html(renderBrowserLaunchError(c, body, 'The description must be 140 characters or fewer.'), 400);
   }
 
+  const tags = readTagField(formString(body.tags));
+  if (tags.error) {
+    return c.html(renderBrowserLaunchError(c, body, tags.error.message), 400);
+  }
+
   if (!(await browsersReady())) {
     return c.html(renderBrowserLaunchError(c, body, NOT_READY_ERROR, { notReady: true }), 503);
   }
@@ -349,6 +357,7 @@ const handleLaunch = async (c) => {
     browserDescription: description,
     config: launchConfig({ proxy, screenResolution, screenScale, webgl, app }),
     os,
+    tags: tags.data,
     maxStarting: maxBrowserStarts(),
     personalWorkspaceRepair: workspace.isPersonal ? { userId: user.id, email: user.email } : null
   });

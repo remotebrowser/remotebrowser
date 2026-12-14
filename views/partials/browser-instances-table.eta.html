@@ -1,5 +1,6 @@
-<% if (it.browsers.length === 0) { %> <% if (it.statusFilter && it.statusFilter !== 'active' && it.statusFilter !==
-'all') { %>
+<% if (it.browsers.length === 0) { %> <% if (it.filterChips?.length) { %>
+<p>No browsers match the filters.</p>
+<% } else if (it.statusFilter && it.statusFilter !== 'active' && it.statusFilter !== 'all') { %>
 <p>No <%= it.statusFilter %> browsers.</p>
 <% } else { %>
 <p>No browsers yet.</p>

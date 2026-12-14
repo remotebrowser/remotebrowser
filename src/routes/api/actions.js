@@ -1,9 +1,11 @@
 import { consola } from 'consola/basic';
+import { readTags } from '../../tags.js';
 import { canTerminateBrowser } from '../../middleware/workspace.js';
 import {
   getBrowserInstanceByPublicId,
   launchBrowserInstance,
-  setBrowserInstanceConfig
+  setBrowserInstanceConfig,
+  setBrowserInstanceTags
 } from '../../models/browsers.js';
 import {
   generateBrowserName,
@@ -54,15 +56,21 @@ const LAUNCH_SETTINGS = new Set([
   'webgl',
   'fonts',
   'screen_resolution',
-  'screen_scale'
+  'screen_scale',
+  'tags'
 ]);
 
 /** @param {Record<string, unknown>} body */
 const readSettings = (body, { launch = false } = {}) => {
   const unknown = Object.keys(body).find((key) => !(launch ? LAUNCH_SETTINGS : SETTINGS).has(key));
-  if (unknown) return fail(400, `Unknown setting: ${unknown}.`);
+  if (unknown !== undefined) return fail(400, `Unknown setting: ${unknown}.`);
   /** @type {Record<string, any>} */
   const settings = {};
+  if ('tags' in body) {
+    const tags = readTags(body.tags);
+    if (tags.error) return tags;
+    settings.tags = tags.data;
+  }
   if ('name' in body) {
     const name = typeof body.name === 'string' ? body.name.trim() : '';
     if (!name || name.length > 80) return fail(400, 'The name must be a string of 1 to 80 characters.');
@@ -143,6 +151,7 @@ const launch = async ({ user, workspace, settings }) => {
     browserDescription: settings.description ?? '',
     config: launchConfig({ ...settings, webgl, app }),
     os,
+    tags: settings.tags,
     maxStarting: maxBrowserStarts()
   });
   const refusal = launchRefusal(launched);
@@ -194,6 +203,23 @@ const terminate = async ({ user, workspace, browserId }) => {
   return { data: browser.data };
 };
 
+const setTags = async ({ user, workspace, browserId, tags }) => {
+  try {
+    const browser = await loadManagedBrowser({ user, workspace, browserId, action: 'change the tags on' });
+    if (browser.error) return browser;
+    const stored = await setBrowserInstanceTags({
+      workspaceId: workspace.id,
+      browserInstanceId: browser.data.browserInstanceId,
+      tags
+    });
+    if (!stored) return fail(404, NOT_FOUND);
+    return { data: { browser_id: browser.data.publicId, tags } };
+  } catch (error) {
+    logFailure('API could not store browser tags', error);
+    return fail(503, 'Unable to store the tags. Please try again.');
+  }
+};
+
 const suspend = async ({ user, workspace, browserId }) => {
   const browser = await loadManagedBrowser({ user, workspace, browserId, action: 'suspend or resume' });
   if (browser.error) return browser;
@@ -242,4 +268,4 @@ const configure = async ({ user, workspace, browserId, settings }) => {
   return { data: { browser: browser.data, config, changed: 'proxy' in settings } };
 };
 
-export { NOT_FOUND, readSettings, launch, loadBrowser, terminate, suspend, resume, configure };
+export { NOT_FOUND, readSettings, launch, loadBrowser, terminate, setTags, suspend, resume, configure };
