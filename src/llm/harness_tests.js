@@ -263,9 +263,10 @@ test('never calls the model for an empty or overlong instruction, and passes on 
 
 test('checks in a worker, and starts a fresh one after a check runs out of time', async (t) => {
   t.after(stopChecker);
-  assert.deepEqual(await checkCode('console.log(await page.title());'), { data: 'console.log(await page.title());' });
+  await stopChecker();
   // Too short to even load TypeScript.
   assert.deepEqual(await checkCode('console.log(1);', { timeout: 1 }), { error: 'The check took too long' });
+  assert.deepEqual(await checkCode('console.log(await page.title());'), { data: 'console.log(await page.title());' });
   assert.deepEqual(await checkCode('console.log(2);'), { data: 'console.log(2);' });
 });
 
