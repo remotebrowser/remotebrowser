@@ -9,6 +9,7 @@ import { BROWSER_APPS, DEFAULT_BROWSER_APP, DEFAULT_OS, OSES } from '../../vm/in
 import { SCREEN_RESOLUTIONS, SCREEN_SCALES } from '../browsers/launch.js';
 import { LISTED_STATUSES, configResponse, describeBrowser } from '../api/views.js';
 import { readSettings, launch, loadBrowser, terminate, suspend, resume, configure } from '../api/actions.js';
+import { callPageTool } from './page.js';
 
 export const routes = new Hono();
 
@@ -71,6 +72,11 @@ const PROXY = z
   .describe('A proxy URL that starts with http://, socks4://, or socks5://, or null to connect directly.');
 
 const CHANGES = { readOnlyHint: false, destructiveHint: false };
+
+const PAGE_READS = { readOnlyHint: true, openWorldHint: true };
+const PAGE_CHANGES = { readOnlyHint: false, destructiveHint: false, openWorldHint: true };
+
+const NOT_RUNNING_HINTS = { starting: 'Try again when it runs.', suspended: 'Resume it first.' };
 
 const LAUNCH_WAIT_MS = 60000;
 const LAUNCH_POLL_MS = 1000;
@@ -246,6 +252,48 @@ const buildServer = ({ user, workspace, logAttributes }) => {
       logAction('MCP browser terminated', terminated.data);
       return result({ browser_id, status: 'terminated' });
     }
+  );
+
+  const pageTool = async ({ browserId, name, args }) => {
+    const found = await loadBrowser({ workspace, browserId });
+    if (found.error) return actionFailure(found.error);
+    const { status } = found.data;
+    if (status !== 'running') {
+      return failure([`Browser ${browserId} is ${status}.`, NOT_RUNNING_HINTS[status]].filter(Boolean).join(' '));
+    }
+    const called = await callPageTool({ vmId: found.data.internalBrowserId, name, args });
+    if (called.error) {
+      logError('MCP could not reach a browser page', called.error);
+      return failure(`Unable to reach browser ${browserId}. Please try again.`);
+    }
+    logAction(`MCP ${name} called`, found.data);
+    return { content: called.data.content, ...(called.data.isError ? { isError: true } : {}) };
+  };
+
+  server.registerTool(
+    'browser_navigate',
+    {
+      description: 'Open a URL in the current tab of a running browser. To read the page, call browser_snapshot next.',
+      inputSchema: z.object({ browser_id: BROWSER_ID, url: z.string().describe('The URL to open.') }),
+      annotations: PAGE_CHANGES
+    },
+    ({ browser_id, url }) => pageTool({ browserId: browser_id, name: 'browser_navigate', args: { url } })
+  );
+
+  server.registerTool(
+    'browser_snapshot',
+    {
+      description:
+        'Read the current page of a running browser as an accessibility tree: its text, links, and form ' +
+        'fields. Each element has a ref, such as e12, that names it until the page changes.',
+      inputSchema: z.object({
+        browser_id: BROWSER_ID,
+        target: z.string().optional().describe('A ref from an earlier snapshot, to read only that element.'),
+        depth: z.number().int().positive().optional().describe('How many levels of the tree to read.')
+      }),
+      annotations: PAGE_READS
+    },
+    ({ browser_id, ...args }) => pageTool({ browserId: browser_id, name: 'browser_snapshot', args })
   );
 
   return server;

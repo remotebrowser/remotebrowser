@@ -21,8 +21,11 @@ const {
 } = await import('../../models/browsers.js');
 const { closeDatabase, getDatabase } = await import('../../db/database.js');
 const { setVmClient, createVmClient } = await import('../../vm/index.js');
+const { setPageConnector, connectPlaywright, closePageSessions } = await import('./page.js');
 
 test.afterEach(async () => {
+  await closePageSessions();
+  setPageConnector(connectPlaywright);
   setVmClient(createVmClient());
   await closeDatabase();
 });
@@ -49,6 +52,26 @@ const fakeVms = (overrides = {}) => {
   });
   return calls;
 };
+
+const fakePage = () => {
+  const connections = [];
+  setPageConnector(async ({ cdpUrl, onDisconnect }) => {
+    const connection = { cdpUrl, calls: [], closed: false, drop: onDisconnect };
+    connections.push(connection);
+    return {
+      call: async (name, args) => {
+        connection.calls.push({ name, args });
+        return { content: [{ type: 'text', text: `${name} ran` }] };
+      },
+      close: async () => {
+        connection.closed = true;
+      }
+    };
+  });
+  return connections;
+};
+
+const CDP_URL = 'ws://127.0.0.1:9222/devtools/browser/abc';
 
 const statusOf = async (workspaceId, publicId) =>
   (await getBrowserInstanceByPublicId({ workspaceId, publicId })).data?.status;
@@ -253,11 +276,14 @@ test('tools/list offers the browser tools, with hints that say which ones change
     suspend_browser: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
     resume_browser: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
     configure_browser: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
-    terminate_browser: { readOnlyHint: false, destructiveHint: true, idempotentHint: true }
+    terminate_browser: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+    browser_navigate: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
+    browser_snapshot: { readOnlyHint: true, openWorldHint: true }
   });
   for (const tool of tools) {
     assert.ok(tool.description, tool.name);
-    assert.ok(tool.outputSchema, tool.name);
+    // A page tool answers with Playwright's text, which has no fixed shape.
+    if (!tool.name.startsWith('browser_')) assert.ok(tool.outputSchema, tool.name);
   }
   const getBrowser = tools.find((tool) => tool.name === 'get_browser');
   assert.deepEqual(getBrowser.inputSchema.required, ['browser_id']);
@@ -500,4 +526,116 @@ test('the write tools report a browser of another workspace as not found', async
     assert.equal(result.isError, true, name);
     assert.equal(result.content[0].text, 'Browser not found.', name);
   }
+});
+
+test('browser_navigate opens the URL in the browser, over its CDP URL', async () => {
+  const user = await makeUser();
+  const browserId = await makeBrowser(user);
+  const token = await makeMcpToken(user);
+  fakeVms({ resolveCdpUrl: async () => CDP_URL });
+  const connections = fakePage();
+  const result = await callTool(setupApp(), token, 'browser_navigate', {
+    browser_id: browserId,
+    url: 'https://example.com/'
+  });
+  assert.notEqual(result.isError, true);
+  assert.equal(result.content[0].text, 'browser_navigate ran');
+  assert.equal(connections.length, 1);
+  assert.equal(connections[0].cdpUrl, CDP_URL);
+  assert.deepEqual(connections[0].calls, [{ name: 'browser_navigate', args: { url: 'https://example.com/' } }]);
+});
+
+test('page tools keep one connection per browser, as element refs live only as long as it', async () => {
+  const user = await makeUser();
+  const browserId = await makeBrowser(user);
+  const token = await makeMcpToken(user);
+  fakeVms({ resolveCdpUrl: async () => CDP_URL });
+  const connections = fakePage();
+  const app = setupApp();
+  await callTool(app, token, 'browser_navigate', { browser_id: browserId, url: 'https://example.com/' });
+  await callTool(app, token, 'browser_snapshot', { browser_id: browserId });
+  assert.equal(connections.length, 1);
+  assert.deepEqual(
+    connections[0].calls.map((call) => call.name),
+    ['browser_navigate', 'browser_snapshot']
+  );
+});
+
+test('page tools connect again after the connection drops', async () => {
+  const user = await makeUser();
+  const browserId = await makeBrowser(user);
+  const token = await makeMcpToken(user);
+  fakeVms({ resolveCdpUrl: async () => CDP_URL });
+  const connections = fakePage();
+  const app = setupApp();
+  await callTool(app, token, 'browser_snapshot', { browser_id: browserId });
+  connections[0].drop();
+  await callTool(app, token, 'browser_snapshot', { browser_id: browserId });
+  assert.equal(connections.length, 2);
+});
+
+test('browser_snapshot never passes a file name, so nothing is written on the server', async () => {
+  const user = await makeUser();
+  const browserId = await makeBrowser(user);
+  const token = await makeMcpToken(user);
+  fakeVms({ resolveCdpUrl: async () => CDP_URL });
+  const connections = fakePage();
+  await callTool(setupApp(), token, 'browser_snapshot', {
+    browser_id: browserId,
+    filename: '/etc/cron.d/job',
+    depth: 3
+  });
+  assert.deepEqual(connections[0].calls, [{ name: 'browser_snapshot', args: { depth: 3 } }]);
+});
+
+test('page tools say what to do when the browser is not running', async () => {
+  const user = await makeUser();
+  const browserId = await makeBrowser({ ...user, status: 'suspended' });
+  const token = await makeMcpToken(user);
+  fakeVms({ resolveCdpUrl: async () => CDP_URL });
+  const connections = fakePage();
+  const result = await callTool(setupApp(), token, 'browser_snapshot', { browser_id: browserId });
+  assert.equal(result.isError, true);
+  assert.equal(result.content[0].text, `Browser ${browserId} is suspended. Resume it first.`);
+  assert.equal(connections.length, 0);
+});
+
+test('page tools report a browser of another workspace as not found', async () => {
+  const user = await makeUser();
+  const other = await makeUser('other@example.com');
+  const theirs = await makeBrowser(other);
+  const token = await makeMcpToken(user);
+  fakeVms({ resolveCdpUrl: async () => CDP_URL });
+  const connections = fakePage();
+  for (const [name, args] of [
+    ['browser_navigate', { url: 'https://example.com/' }],
+    ['browser_snapshot', {}]
+  ]) {
+    const result = await callTool(setupApp(), token, name, { browser_id: theirs, ...args });
+    assert.equal(result.isError, true, name);
+    assert.equal(result.content[0].text, 'Browser not found.', name);
+  }
+  assert.equal(connections.length, 0);
+});
+
+test('page tools report a browser they cannot reach', async () => {
+  const user = await makeUser();
+  const browserId = await makeBrowser(user);
+  const token = await makeMcpToken(user);
+  fakeVms({ resolveCdpUrl: async () => null });
+  fakePage();
+  const result = await callTool(setupApp(), token, 'browser_snapshot', { browser_id: browserId });
+  assert.equal(result.isError, true);
+  assert.equal(result.content[0].text, `Unable to reach browser ${browserId}. Please try again.`);
+});
+
+test('page tools let any member of a shared workspace use its browsers, as the web app does', async () => {
+  const { owner, member } = await makeTeam();
+  const ownersBrowser = await makeBrowser(owner);
+  const token = await makeMcpToken(member);
+  fakeVms({ resolveCdpUrl: async () => CDP_URL });
+  const connections = fakePage();
+  const result = await callTool(setupApp(), token, 'browser_snapshot', { browser_id: ownersBrowser });
+  assert.notEqual(result.isError, true);
+  assert.equal(connections.length, 1);
 });
