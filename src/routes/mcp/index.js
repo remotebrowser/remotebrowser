@@ -42,7 +42,8 @@ const BROWSER_FIELDS = z.object({
   status: z.enum(['starting', 'running', 'suspended', 'error', 'terminated']),
   description: z.string(),
   os: z.string(),
-  creation_timestamp: z.number().nullable()
+  creation_timestamp: z.number().nullable(),
+  tags: z.array(z.string())
 });
 
 const result = (data) => ({ structuredContent: data, content: [{ type: 'text', text: JSON.stringify(data) }] });

@@ -19,6 +19,17 @@ include('/partials/breadcrumbs', it) %>
         maxlength="140"
         placeholder="Optional, but helps you tell browsers apart"
       />
+      <label for="tags">Tags</label>
+      <input
+        type="text"
+        id="tags"
+        name="tags"
+        value="<%= it.tags %>"
+        maxlength="400"
+        placeholder="Optional, separated by commas, such as env:qa, demo"
+        spellcheck="false"
+        autocomplete="off"
+      />
       <div class="field-break"></div>
       <div class="field-checkbox-input">
         <label class="checkbox-label">

@@ -1,6 +1,7 @@
 <% layout('/layout', { title: 'Remote Browser - Browsers' }) %> <%~ include('/partials/topnav', it) %> <%~
 include('/partials/breadcrumbs', it) %>
 <script src="/htmx.min.js"></script>
+<script src="/filters.js" defer></script>
 <%~ include('/partials/screenshot-refresh', it) %>
 <main>
   <article>
@@ -16,7 +17,7 @@ include('/partials/breadcrumbs', it) %>
     toggle swaps it. */ %>
     <div
       id="browser-view"
-      hx-get="/browsers<%= it.statusQuery %>"
+      hx-get="/browsers<%= it.listQuery ?? it.statusQuery %>"
       hx-trigger="every 3s"
       hx-select="#browser-view"
       hx-swap="outerHTML"

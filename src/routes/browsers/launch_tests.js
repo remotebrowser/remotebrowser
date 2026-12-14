@@ -446,6 +446,99 @@ test('POST /browsers/launch rejects a blank name and preserves the description',
   assert.match(body, /id="description"\s+name="description"\s+value="For QA"/);
 });
 
+const postLaunch = (workspaceId, fields) => {
+  const csrfId = 'a'.repeat(32);
+  return setupApp().request('/browsers/launch', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/x-www-form-urlencoded',
+      'cookie': `session=${makeSessionCookie()}; csrf_id=${csrfId}`
+    },
+    body: new URLSearchParams({
+      name: 'calm-otter',
+      workspace: workspaceId,
+      csrf: makeCsrfToken(csrfId),
+      ...fields
+    }).toString()
+  });
+};
+
+test('POST /browsers/launch stores the tags from the form, lowercased and without repeats', async () => {
+  const workspaceId = await makeUser();
+  const res = await postLaunch(workspaceId, { tags: ' Env:QA, demo ,env:qa,, ' });
+  assert.equal(res.status, 303);
+  const publicId = res.headers.get('location').split('/').pop();
+  const stored = await getBrowserInstanceByPublicId({ workspaceId, publicId });
+  assert.deepEqual(stored.data.tags, ['env:qa', 'demo']);
+});
+
+test('POST /browsers/launch without a tags field launches a browser with no tags', async () => {
+  const workspaceId = await makeUser();
+  const res = await postLaunch(workspaceId, {});
+  assert.equal(res.status, 303);
+  const publicId = res.headers.get('location').split('/').pop();
+  const stored = await getBrowserInstanceByPublicId({ workspaceId, publicId });
+  assert.deepEqual(stored.data.tags, []);
+});
+
+test('POST /browsers/launch answers 400 for a tags field that is a file or is sent twice, and launches nothing', async () => {
+  const workspaceId = await makeUser();
+  const csrfId = 'a'.repeat(32);
+  const headers = { cookie: `session=${makeSessionCookie()}; csrf_id=${csrfId}` };
+  const base = { name: 'calm-otter', workspace: String(workspaceId), csrf: makeCsrfToken(csrfId) };
+  const multipart = new FormData();
+  for (const [key, value] of Object.entries(base)) multipart.append(key, value);
+  multipart.append('tags', new Blob(['qa'], { type: 'text/plain' }), 'tags.txt');
+  const file = await setupApp().request('/browsers/launch', { method: 'POST', headers, body: multipart });
+  assert.equal(file.status, 400);
+  const twice = await setupApp().request('/browsers/launch', {
+    method: 'POST',
+    headers: { ...headers, 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams([...Object.entries(base), ['tags', 'two words'], ['tags', 'ok']]).toString()
+  });
+  assert.equal(twice.status, 400);
+  assert.match(await twice.text(), /Send the tags as one text field/);
+  const instances = await listBrowserInstancesByWorkspace({ workspaceId });
+  assert.deepEqual(instances.data, []);
+});
+
+test('POST /browsers/launch keeps the last value of a repeated field other than tags, as on main', async () => {
+  const workspaceId = await makeUser();
+  const csrfId = 'a'.repeat(32);
+  const body = new URLSearchParams([
+    ['name', 'first'],
+    ['name', 'legacy-name'],
+    ['workspace', String(workspaceId)],
+    ['csrf', makeCsrfToken(csrfId)],
+    ['csrf', makeCsrfToken(csrfId)]
+  ]).toString();
+  const res = await setupApp().request('/browsers/launch', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/x-www-form-urlencoded',
+      'cookie': `session=${makeSessionCookie()}; csrf_id=${csrfId}`
+    },
+    body
+  });
+  assert.equal(res.status, 303);
+  const publicId = res.headers.get('location').split('/').pop();
+  const stored = await getBrowserInstanceByPublicId({ workspaceId, publicId });
+  assert.equal(stored.data.browserName, 'legacy-name');
+});
+
+test('POST /browsers/launch rejects bad tags, keeps the text, and launches nothing', async () => {
+  const workspaceId = await makeUser();
+  const app = setupApp();
+  const eleven = Array.from({ length: 11 }, (_, i) => `t${i}`).join(',');
+  for (const tags of ['two words', 'ok,bad!', 'x'.repeat(33), eleven, '-lead']) {
+    const res = await postLaunch(workspaceId, { tags });
+    assert.equal(res.status, 400, tags);
+    assert.match(await res.text(), /id="tags"\s+name="tags"\s+value="/);
+  }
+  const instances = await listBrowserInstancesByWorkspace({ workspaceId });
+  assert.deepEqual(instances.data, []);
+});
+
 test('POST /browsers/launch writes a browser instance and redirects to its browser page', async () => {
   const workspaceId = await makeUser();
   const app = setupApp();
@@ -580,23 +673,6 @@ test('POST /browsers/launch answers 429 with Retry-After while the server starts
   assert.equal(launches.length, 0);
   assert.equal((await listBrowserInstancesByWorkspace({ workspaceId })).data.length, before);
 });
-
-const postLaunch = (workspaceId, fields) => {
-  const csrfId = 'a'.repeat(32);
-  return setupApp().request('/browsers/launch', {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/x-www-form-urlencoded',
-      'cookie': `session=${makeSessionCookie()}; csrf_id=${csrfId}`
-    },
-    body: new URLSearchParams({
-      name: 'calm-otter',
-      workspace: workspaceId,
-      csrf: makeCsrfToken(csrfId),
-      ...fields
-    }).toString()
-  });
-};
 
 test('GET /browsers/launch renders an enabled form when a VM can be launched', async () => {
   fakeVms();

@@ -1,4 +1,5 @@
 import { consola } from 'consola/basic';
+import { readTags } from '../../tags.js';
 import { canTerminateBrowser } from '../../middleware/workspace.js';
 import {
   getBrowserInstanceByPublicId,
@@ -54,7 +55,8 @@ const LAUNCH_SETTINGS = new Set([
   'webgl',
   'fonts',
   'screen_resolution',
-  'screen_scale'
+  'screen_scale',
+  'tags'
 ]);
 
 /** @param {Record<string, unknown>} body */
@@ -63,6 +65,11 @@ const readSettings = (body, { launch = false } = {}) => {
   if (unknown) return fail(400, `Unknown setting: ${unknown}.`);
   /** @type {Record<string, any>} */
   const settings = {};
+  if ('tags' in body) {
+    const tags = readTags(body.tags);
+    if (tags.error) return tags;
+    settings.tags = tags.data;
+  }
   if ('name' in body) {
     const name = typeof body.name === 'string' ? body.name.trim() : '';
     if (!name || name.length > 80) return fail(400, 'The name must be a string of 1 to 80 characters.');
@@ -143,6 +150,7 @@ const launch = async ({ user, workspace, settings }) => {
     browserDescription: settings.description ?? '',
     config: launchConfig({ ...settings, webgl, app }),
     os,
+    tags: settings.tags,
     maxStarting: maxBrowserStarts()
   });
   const refusal = launchRefusal(launched);

@@ -39,6 +39,7 @@ routes.get('/playground-worker.js', (c) => {
   c.set('contentSecurityPolicy', playgroundWorkerPolicy(c));
   return serveFile('playground-worker.js', 'text/javascript')(c);
 });
+routes.get('/filters.js', serveFile('filters.js', 'text/javascript'));
 routes.get('/htmx.min.js', serveFile('htmx.min.js', 'text/javascript'));
 routes.get('/terms', serveFile('terms.html', 'text/html'));
 routes.get('/privacy-policy', serveFile('privacy-policy.html', 'text/html'));

@@ -3,6 +3,7 @@ import { generateShortId } from '../id.js';
 import { workspaceExists, repairPersonalWorkspace } from './workspaces.js';
 import { isWellFormedBrowserId } from '../vms.js';
 import { DEFAULT_OS } from '../vm/os.js';
+import { filterSql } from '../filters.js';
 
 const db = () => getDatabase();
 
@@ -17,6 +18,7 @@ const map = (r) => ({
   status: r.status,
   internalBrowserId: r.internal_browser_id,
   creatorUserId: r.user_id,
+  tags: r.tags,
   // The guest OS it was launched on, e.g. 'debian-13' (src/vm/os.js).
   os: r.os,
   // Milliseconds since the epoch; null for a browser from before it was kept.
@@ -86,6 +88,7 @@ const launchBrowserInstance = async ({
   personalWorkspaceRepair,
   config = null,
   os = DEFAULT_OS,
+  tags = [],
   generateId = generatePublicId,
   launchesPerMinute = MAX_BROWSER_LAUNCHES_PER_MINUTE,
   maxStarting = Infinity,
@@ -104,7 +107,7 @@ const launchBrowserInstance = async ({
           (await checkLaunchRate(tx, { workspaceId, launchesPerMinute, now }));
         if (refused) return refused;
         const r = await tx.query(
-          `INSERT INTO browser_instances(workspace_id,browser_name,browser_description,status,user_id,internal_browser_id,config,public_id,os,creation_timestamp) VALUES($1,$2,$3,'starting',$4,'',$6::jsonb,$5,$7,$8) RETURNING id, public_id`,
+          `INSERT INTO browser_instances(workspace_id,browser_name,browser_description,status,user_id,internal_browser_id,config,public_id,os,creation_timestamp,tags) VALUES($1,$2,$3,'starting',$4,'',$6::jsonb,$5,$7,$8,$9::text[]) RETURNING id, public_id`,
           [
             workspaceId,
             browserName,
@@ -113,7 +116,8 @@ const launchBrowserInstance = async ({
             generateId(),
             config ? JSON.stringify(config) : null,
             os,
-            now
+            now,
+            tags
           ]
         );
         await tx.query('INSERT INTO browser_launches(workspace_id,user_id,launched_timestamp) VALUES($1,$2,$3)', [
@@ -275,11 +279,19 @@ const listProvisionedBrowserInstances = async () => {
   };
 };
 
-const listBrowserInstancesByWorkspace = async ({ workspaceId, personalWorkspaceRepair }) => {
+const workspaceScope = (filters) =>
+  Object.keys(filters).length === 0 ? 'workspace_id=$1' : 'workspace_id BETWEEN $1 AND $1';
+
+const listBrowserInstancesByWorkspace = async ({ workspaceId, personalWorkspaceRepair, filters = {} }) => {
   await ensureWorkspaceForRepair(workspaceId, personalWorkspaceRepair);
+  const params = [workspaceId];
+  const filterClause = filterSql(filters, params);
   const r = await (
     await db()
-  ).query('SELECT * FROM browser_instances WHERE workspace_id=$1 ORDER BY id DESC', [workspaceId]);
+  ).query(
+    `SELECT * FROM browser_instances WHERE ${workspaceScope(filters)}${filterClause} ORDER BY workspace_id, id DESC`,
+    params
+  );
   return { data: r.rows.map(map) };
 };
 
@@ -288,6 +300,7 @@ const UNMOVABLE_STATUSES = ['starting', 'terminated'];
 const listBrowserInstancesPage = async ({
   workspaceId,
   statusFilter,
+  filters = {},
   beforeId,
   afterId,
   limit,
@@ -295,13 +308,14 @@ const listBrowserInstancesPage = async ({
 }) => {
   await ensureWorkspaceForRepair(workspaceId, personalWorkspaceRepair);
   const params = [workspaceId];
-  let where = 'workspace_id=$1';
+  let where = workspaceScope(filters);
   if (statusFilter === 'active') {
     where += " AND status <> 'terminated'";
   } else if (statusFilter !== 'all') {
     params.push(statusFilter);
     where += ` AND status=$${params.length}`;
   }
+  where += filterSql(filters, params);
   const cursor = afterId ?? beforeId;
   const pageWhere = cursor ? `${where} AND id ${afterId ? '>' : '<'} $${params.length + 1}` : where;
   const pageParams = cursor ? [...params, cursor] : params;
@@ -312,12 +326,13 @@ const listBrowserInstancesPage = async ({
     ? `EXISTS (SELECT 1 FROM browser_instances WHERE ${where} AND id ${afterId ? '<=' : '>='} $${pageParams.length})`
     : 'false';
   const order = afterId ? 'ASC' : 'DESC';
+  const orderBy = afterId ? 'workspace_id DESC, id ASC' : 'workspace_id, id DESC';
   const { rows } = await (
     await db()
   ).query(
     `WITH page AS (
-      SELECT id, public_id, browser_name, status, internal_browser_id
-      FROM browser_instances WHERE ${pageWhere} ORDER BY id ${order} LIMIT $${pageParams.length + 1}
+      SELECT id, public_id, browser_name, status, internal_browser_id, tags
+      FROM browser_instances WHERE ${pageWhere} ORDER BY ${orderBy} LIMIT $${pageParams.length + 1}
     )
     SELECT page.*, page.id::text AS cursor_id, meta.* FROM
       (SELECT ${canMove} AS can_move, ${otherSide} AS other_side) meta
@@ -333,6 +348,7 @@ const listBrowserInstancesPage = async ({
       publicId: row.public_id,
       browserName: row.browser_name,
       status: row.status,
+      tags: row.tags,
       internalBrowserId: row.internal_browser_id
     })),
     canMove: rows[0].can_move,

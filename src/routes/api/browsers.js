@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { consola } from 'consola/basic';
 import { handleCdpUrlFor } from '../../origin.js';
 import { requireApiKey } from '../../middleware/apikey.js';
+import { readFilters } from '../../filters.js';
 import {
   DEFAULT_HANDLE_TTL_SECONDS,
   MAX_HANDLE_TTL_SECONDS,
@@ -83,7 +84,12 @@ routes.post('/', async (c) => {
 });
 
 routes.get('/', async (c) => {
-  const listed = await listBrowserInstancesByWorkspace({ workspaceId: c.get('workspace').id });
+  const filters = readFilters(c.req.queries());
+  if (filters.error) return sendError(c, filters.error);
+  const listed = await listBrowserInstancesByWorkspace({
+    workspaceId: c.get('workspace').id,
+    filters: filters.data
+  });
   if (listed.error) {
     consola.error('API could not list the browsers', { 'event.domain': 'api', 'error.type': String(listed.error) });
     return c.json({ error: 'Unable to list the browsers. Please try again.' }, 503);

@@ -1,5 +1,6 @@
-<% if (it.browsers.length === 0) { %> <% if (it.statusFilter && it.statusFilter !== 'active' && it.statusFilter !==
-'all') { %>
+<% if (it.browsers.length === 0) { %> <% if (it.filtersActive) { %>
+<p>No browsers match the filters.</p>
+<% } else if (it.statusFilter && it.statusFilter !== 'active' && it.statusFilter !== 'all') { %>
 <p>No <%= it.statusFilter %> browsers.</p>
 <% } else { %>
 <p>No browsers yet.</p>
@@ -18,6 +19,9 @@
         <a href="/browsers/<%= browser.publicId %>" id="browser-link-<%= browser.publicId %>"
           ><%= browser.browserName %></a
         >
+        <% if (browser.tags?.length) { const tags = browser.tags.join(', ') %>
+        <span class="browser-grid-tags" title="<%= tags %>">(<%= tags %>)</span>
+        <% } %>
       </td>
       <td><span class="browser-status" data-status="<%= browser.status %>"><%= browser.status %></span></td>
     </tr>
