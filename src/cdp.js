@@ -51,6 +51,10 @@ const SEND_BUFFER_HIGH_WATER_MARK = 1024 * 1024;
 // A dialing or idle CDP connection that stalls this long is treated as dead.
 const CDP_TIMEOUT = 10000;
 
+const GOING_AWAY_CLOSE_CODE = 1001;
+const GOING_AWAY_REASON = 'Server restarting';
+const GOING_AWAY_HANDSHAKE_TIMEOUT = 1000;
+
 // Reserved codes that may not go in a close frame; forward those drops as codeless closes instead.
 const UNSENDABLE_CLOSE_CODES = new Set([1005, 1006]);
 
@@ -183,7 +187,7 @@ const forward = (from, to) => {
   from.on('error', () => {});
 };
 
-/** Relays a CDP websocket to a browser in a local VM; `server` is typed narrowly because @hono/node-server's serve() returns a union covering an HTTP/2 server too. @param {{server: {on: (event: 'upgrade', listener: (req: import('node:http').IncomingMessage, socket: import('node:stream').Duplex, head: Buffer) => void) => unknown}, cdpUrlFor?: (params: {browserId: string}) => string | null | Promise<string | null>, browserExists?: (params: {browserId: string}) => Promise<{data?: boolean, error?: string}>}} params @returns {{close: () => Promise<void>}} */
+/** Relays a CDP websocket to a browser in a local VM; `server` is typed narrowly because @hono/node-server's serve() returns a union covering an HTTP/2 server too. @param {{server: {on: (event: 'upgrade', listener: (req: import('node:http').IncomingMessage, socket: import('node:stream').Duplex, head: Buffer) => void) => unknown}, cdpUrlFor?: (params: {browserId: string}) => string | null | Promise<string | null>, browserExists?: (params: {browserId: string}) => Promise<{data?: boolean, error?: string}>}} params @returns {{close: () => Promise<void>, goAway: () => Promise<void>}} */
 const mountCdpRelay = ({
   server,
   cdpUrlFor = browserCdpUrl,
@@ -565,6 +569,21 @@ const mountCdpRelay = ({
   });
 
   return {
+    goAway: async () => {
+      const closing = [...sessions].map(({ client }) => {
+        const closed = new Promise((resolve) => client.once('close', resolve));
+        client.close(GOING_AWAY_CLOSE_CODE, GOING_AWAY_REASON);
+        return closed;
+      });
+      let timer;
+      await Promise.race([
+        Promise.all(closing),
+        new Promise((resolve) => {
+          timer = setTimeout(resolve, GOING_AWAY_HANDSHAKE_TIMEOUT);
+        })
+      ]);
+      clearTimeout(timer);
+    },
     close: async () => {
       clearInterval(checkTimer);
       stopListening();
@@ -810,6 +829,7 @@ export {
   authorizeHandleBrowser,
   UNREACHABLE_CLOSE_CODE,
   REVOKED_CLOSE_CODE,
+  GOING_AWAY_CLOSE_CODE,
   mountCdpRelay,
   RELAY_SOCKET_OPTIONS,
   CDP_MAX_PAYLOAD,
