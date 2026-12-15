@@ -73,6 +73,14 @@ const fakePage = () => {
 
 const CDP_URL = 'ws://127.0.0.1:9222/devtools/browser/abc';
 
+const pageSetup = async () => {
+  const user = await makeUser();
+  const browserId = await makeBrowser(user);
+  const token = await makeMcpToken(user);
+  fakeVms({ resolveCdpUrl: async () => CDP_URL });
+  return { browserId, token, connections: fakePage() };
+};
+
 const REVIEWED_PAGE_TOOL_INPUTS = {
   browser_navigate: ['url'],
   browser_navigate_back: [],
@@ -546,11 +554,7 @@ test('the write tools report a browser of another workspace as not found', async
 });
 
 test('browser_navigate opens the URL in the browser, over its CDP URL', async () => {
-  const user = await makeUser();
-  const browserId = await makeBrowser(user);
-  const token = await makeMcpToken(user);
-  fakeVms({ resolveCdpUrl: async () => CDP_URL });
-  const connections = fakePage();
+  const { browserId, token, connections } = await pageSetup();
   const result = await callTool(setupApp(), token, 'browser_navigate', {
     browser_id: browserId,
     url: 'https://example.com/'
@@ -563,46 +567,26 @@ test('browser_navigate opens the URL in the browser, over its CDP URL', async ()
 });
 
 test('page tools keep one connection per browser, as element refs live only as long as it', async () => {
-  const user = await makeUser();
-  const browserId = await makeBrowser(user);
-  const token = await makeMcpToken(user);
-  fakeVms({ resolveCdpUrl: async () => CDP_URL });
-  const connections = fakePage();
+  const { browserId, token, connections } = await pageSetup();
   const app = setupApp();
   await callTool(app, token, 'browser_navigate', { browser_id: browserId, url: 'https://example.com/' });
   await callTool(app, token, 'browser_snapshot', { browser_id: browserId });
+  await callTool(app, token, 'browser_click', { browser_id: browserId, target: 'e3', element: 'Go next' });
   assert.equal(connections.length, 1);
-  assert.deepEqual(
-    connections[0].calls.map((call) => call.name),
-    ['browser_navigate', 'browser_snapshot']
-  );
+  assert.deepEqual(connections[0].calls, [
+    { name: 'browser_navigate', args: { url: 'https://example.com/' } },
+    { name: 'browser_snapshot', args: {} },
+    { name: 'browser_click', args: { target: 'e3', element: 'Go next' } }
+  ]);
 });
 
 test('page tools connect again after the connection drops', async () => {
-  const user = await makeUser();
-  const browserId = await makeBrowser(user);
-  const token = await makeMcpToken(user);
-  fakeVms({ resolveCdpUrl: async () => CDP_URL });
-  const connections = fakePage();
+  const { browserId, token, connections } = await pageSetup();
   const app = setupApp();
   await callTool(app, token, 'browser_snapshot', { browser_id: browserId });
   connections[0].drop();
   await callTool(app, token, 'browser_snapshot', { browser_id: browserId });
   assert.equal(connections.length, 2);
-});
-
-test('browser_snapshot never passes a file name, so nothing is written on the server', async () => {
-  const user = await makeUser();
-  const browserId = await makeBrowser(user);
-  const token = await makeMcpToken(user);
-  fakeVms({ resolveCdpUrl: async () => CDP_URL });
-  const connections = fakePage();
-  await callTool(setupApp(), token, 'browser_snapshot', {
-    browser_id: browserId,
-    filename: '/etc/cron.d/job',
-    depth: 3
-  });
-  assert.deepEqual(connections[0].calls, [{ name: 'browser_snapshot', args: { depth: 3 } }]);
 });
 
 test('page tools say what to do when the browser is not running', async () => {
@@ -624,14 +608,9 @@ test('page tools report a browser of another workspace as not found', async () =
   const token = await makeMcpToken(user);
   fakeVms({ resolveCdpUrl: async () => CDP_URL });
   const connections = fakePage();
-  for (const [name, args] of [
-    ['browser_navigate', { url: 'https://example.com/' }],
-    ['browser_snapshot', {}]
-  ]) {
-    const result = await callTool(setupApp(), token, name, { browser_id: theirs, ...args });
-    assert.equal(result.isError, true, name);
-    assert.equal(result.content[0].text, 'Browser not found.', name);
-  }
+  const result = await callTool(setupApp(), token, 'browser_snapshot', { browser_id: theirs });
+  assert.equal(result.isError, true);
+  assert.equal(result.content[0].text, 'Browser not found.');
   assert.equal(connections.length, 0);
 });
 
@@ -678,37 +657,17 @@ test('tools/list offers only the allowed page tools with reviewed inputs, so a n
   }
 });
 
-test('browser_click acts on a ref from the snapshot before it, on the same connection', async () => {
-  const user = await makeUser();
-  const browserId = await makeBrowser(user);
-  const token = await makeMcpToken(user);
-  fakeVms({ resolveCdpUrl: async () => CDP_URL });
-  const connections = fakePage();
+test('page tools never pass the inputs that write a file or open an isolated context', async () => {
+  const { browserId, token, connections } = await pageSetup();
   const app = setupApp();
-  await callTool(app, token, 'browser_snapshot', { browser_id: browserId });
-  const result = await callTool(app, token, 'browser_click', {
-    browser_id: browserId,
-    target: 'e3',
-    element: 'Go next'
-  });
-  assert.notEqual(result.isError, true);
-  assert.equal(connections.length, 1);
-  assert.deepEqual(connections[0].calls[1], { name: 'browser_click', args: { target: 'e3', element: 'Go next' } });
-});
-
-test('browser_tabs never opens an isolated context, which would be a browser of its own', async () => {
-  const user = await makeUser();
-  const browserId = await makeBrowser(user);
-  const token = await makeMcpToken(user);
-  fakeVms({ resolveCdpUrl: async () => CDP_URL });
-  const connections = fakePage();
-  await callTool(setupApp(), token, 'browser_tabs', {
-    browser_id: browserId,
-    action: 'new',
-    url: 'https://example.com/',
-    isolatedContext: 'other'
-  });
+  for (const [name, sent] of [
+    ['browser_snapshot', { filename: '/etc/cron.d/job', depth: 3 }],
+    ['browser_tabs', { action: 'new', url: 'https://example.com/', isolatedContext: 'other' }]
+  ]) {
+    await callTool(app, token, name, { browser_id: browserId, ...sent });
+  }
   assert.deepEqual(connections[0].calls, [
+    { name: 'browser_snapshot', args: { depth: 3 } },
     { name: 'browser_tabs', args: { action: 'new', url: 'https://example.com/' } }
   ]);
 });

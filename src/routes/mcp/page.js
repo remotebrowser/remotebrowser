@@ -136,7 +136,6 @@ const sessionFor = (vmId) => {
 };
 
 /**
- * Calls a Playwright MCP tool on a browser's current page.
  * @param {{vmId: string, name: string, args: object}} params
  * @returns {Promise<{data?: {content: any[], isError?: boolean}, error?: string}>}
  */
