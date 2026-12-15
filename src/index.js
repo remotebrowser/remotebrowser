@@ -104,7 +104,7 @@ const shutdown = async (signal) => {
     stopScreencasts(),
     stopHarness(),
     browserMonitors.stopAllBrowserMonitors(),
-    // Waits for the pass under way; the rest of screencast.rec waits for the next start.
+    // Waits for the segment being encoded; the rest wait on disk for the next start.
     vms.stopRecorder().catch(() => {}),
     // Before telemetry flushes, so its last events go out too.
     vms

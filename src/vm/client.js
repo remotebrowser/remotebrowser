@@ -87,7 +87,11 @@ const createVmClient = ({
   const { binary } = ARCHES[arch];
   const { machines: machinesDir } = vmLayout(dataDir);
   const cdpLog = createCdpLogForwarder({ machinesDir });
-  const recorder = createRecorder({ machinesDir, runImpl: runCommand });
+  const recorder = createRecorder({
+    machinesDir,
+    runImpl: runCommand,
+    isRunning: (browserId) => browserIsRunning(browserId)
+  });
   const snapshotDirOf = (os) => osLayout(dataDir, os).snapshot;
   const vmDir = (browserId) => path.join(machinesDir, browserId);
   let accelPromise = accel ? Promise.resolve(accel) : null;

@@ -13,13 +13,14 @@ You need:
 - [Docker](https://www.docker.com), to build the VM image.
 - About 10 GB of free disk space, for building the VM image.
 - [Zstandard](https://facebook.github.io/zstd/), to compress the suspended virtual machines.
+- [FFmpeg](https://ffmpeg.org) with [libx264](https://www.videolan.org/developers/x264.html), to record the browser tabs as video.
 - A C compiler.
 
 On Debian or Ubuntu, install them with:
 
 ```bash
-sudo apt-get install qemu-system-x86 qemu-system-modules-opengl qemu-utils zstd build-essential    # on Arm: qemu-system-arm
-sudo usermod -aG kvm "$USER"                                                                    # then log out and log back in
+sudo apt-get install qemu-system-x86 qemu-system-modules-opengl qemu-utils zstd ffmpeg build-essential    # on Arm: qemu-system-arm
+sudo usermod -aG kvm "$USER"                                                                           # then log out and log back in
 ```
 
 On Fedora, install them with:
@@ -50,7 +51,7 @@ Check that your host can run the browser VMs:
 vm/doctor.sh
 ```
 
-It checks QEMU, KVM, Zstandard, QEMU's D-Bus display, and `vm/send-fd`. If QEMU or KVM is missing, it stops with an error. The others only give a warning. Fix any problems before you continue.
+It checks QEMU, KVM, Zstandard, FFmpeg, QEMU's D-Bus display, and `vm/send-fd`. If QEMU or KVM is missing, it stops with an error. The others only give a warning. Fix any problems before you continue.
 
 Start Remote Browser:
 
@@ -77,6 +78,7 @@ You need:
 - [Docker](https://www.docker.com), to build the VM image. [Docker Desktop](https://www.docker.com/products/docker-desktop/) works, and so does another Docker engine.
 - About 10 GB of free disk space, for building the VM image.
 - [Zstandard](https://facebook.github.io/zstd/), to compress the suspended virtual machines.
+- [FFmpeg](https://ffmpeg.org) with [libx264](https://www.videolan.org/developers/x264.html), to record the browser tabs as video.
 - A C compiler (`xcode-select --install`).
 
 Install them with your package manager. The QEMU binary must be signed with the `com.apple.security.hypervisor` entitlement, because macOS lets only such a binary use Hypervisor.framework. Without it, the VMs run only under slow emulation.
@@ -102,7 +104,7 @@ Check that your host can run the browser VMs:
 vm/doctor.sh
 ```
 
-It checks QEMU, Hypervisor.framework, the signature of QEMU, Zstandard, QEMU's D-Bus display, and `vm/send-fd`. If QEMU or Hypervisor.framework is missing, or QEMU is not signed for it, it stops with an error. The others only give a warning. Fix any problems before you continue.
+It checks QEMU, Hypervisor.framework, the signature of QEMU, Zstandard, FFmpeg, QEMU's D-Bus display, and `vm/send-fd`. If QEMU or Hypervisor.framework is missing, or QEMU is not signed for it, it stops with an error. The others only give a warning. Fix any problems before you continue.
 
 Start Remote Browser:
 
