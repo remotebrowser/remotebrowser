@@ -42,7 +42,49 @@ const openClient = async (server) => {
     clientInfo: { name: 'remotebrowser', version: '1.0.0' }
   });
   transport.onmessage({ jsonrpc: '2.0', method: 'notifications/initialized' });
-  return (name, args) => request('tools/call', { name, arguments: args });
+  return request;
+};
+
+const ALLOWED_TOOLS = new Set([
+  'browser_navigate',
+  'browser_navigate_back',
+  'browser_snapshot',
+  'browser_find',
+  'browser_click',
+  'browser_hover',
+  'browser_drag',
+  'browser_type',
+  'browser_fill_form',
+  'browser_select_option',
+  'browser_press_key',
+  'browser_wait_for',
+  'browser_tabs',
+  'browser_handle_dialog'
+]);
+
+// filename writes a file on this server. isolatedContext opens a context outside
+// the browser's own, with none of its sign-ins.
+const HIDDEN_INPUTS = ['filename', 'isolatedContext'];
+
+/**
+ * @returns {Promise<Array<{name: string, description: string, inputSchema: any, annotations: any}>>}
+ */
+const listPageTools = async () => {
+  const server = await createConnection(PLAYWRIGHT_CONFIG);
+  try {
+    const request = await openClient(server);
+    const { tools } = await request('tools/list', {});
+    return tools
+      .filter((tool) => ALLOWED_TOOLS.has(tool.name))
+      .map(({ name, description, inputSchema, annotations }) => {
+        const schema = { ...inputSchema, properties: { ...inputSchema.properties } };
+        for (const input of HIDDEN_INPUTS) delete schema.properties[input];
+        const seeThePage = annotations?.readOnlyHint ? '' : ' To see the page after it, call browser_snapshot.';
+        return { name, description: description.replace(/\.?$/, '.') + seeThePage, annotations, inputSchema: schema };
+      });
+  } finally {
+    await server.close();
+  }
 };
 
 /** @param {{cdpUrl: string, onDisconnect: () => void}} params */
@@ -51,9 +93,9 @@ const connectPlaywright = async ({ cdpUrl, onDisconnect }) => {
   browser.once('disconnected', onDisconnect);
   try {
     const server = await createConnection(PLAYWRIGHT_CONFIG, async () => browser.contexts()[0]);
-    const call = await openClient(server);
+    const request = await openClient(server);
     return {
-      call,
+      call: (name, args) => request('tools/call', { name, arguments: args }),
       // Over CDP this only disconnects: the browser and its pages stay.
       close: async () => {
         await server.close();
@@ -113,4 +155,4 @@ const closePageSessions = async () => {
   await Promise.allSettled(open.map((session) => session.then((opened) => opened.close())));
 };
 
-export { callPageTool, closePageSessions, connectPlaywright, setPageConnector };
+export { callPageTool, closePageSessions, connectPlaywright, listPageTools, setPageConnector };

@@ -73,6 +73,23 @@ const fakePage = () => {
 
 const CDP_URL = 'ws://127.0.0.1:9222/devtools/browser/abc';
 
+const REVIEWED_PAGE_TOOL_INPUTS = {
+  browser_navigate: ['url'],
+  browser_navigate_back: [],
+  browser_snapshot: ['boxes', 'depth', 'target'],
+  browser_find: ['maxResults', 'regex', 'text'],
+  browser_click: ['button', 'doubleClick', 'element', 'modifiers', 'target'],
+  browser_hover: ['element', 'target'],
+  browser_drag: ['endElement', 'endTarget', 'startElement', 'startTarget'],
+  browser_type: ['element', 'slowly', 'submit', 'target', 'text'],
+  browser_fill_form: ['fields'],
+  browser_select_option: ['element', 'target', 'values'],
+  browser_press_key: ['key'],
+  browser_wait_for: ['text', 'textGone', 'time'],
+  browser_tabs: ['action', 'index', 'url'],
+  browser_handle_dialog: ['accept', 'promptText']
+};
+
 const statusOf = async (workspaceId, publicId) =>
   (await getBrowserInstanceByPublicId({ workspaceId, publicId })).data?.status;
 
@@ -268,7 +285,9 @@ test('tools/list offers the browser tools, with hints that say which ones change
   const user = await makeUser();
   const token = await makeMcpToken(user);
   const { tools } = await rpc(setupApp(), token, 'tools/list');
-  const hints = Object.fromEntries(tools.map((tool) => [tool.name, tool.annotations]));
+  const hints = Object.fromEntries(
+    tools.filter((tool) => !REVIEWED_PAGE_TOOL_INPUTS[tool.name]).map((tool) => [tool.name, tool.annotations])
+  );
   assert.deepEqual(hints, {
     list_browsers: { readOnlyHint: true },
     get_browser: { readOnlyHint: true },
@@ -276,9 +295,7 @@ test('tools/list offers the browser tools, with hints that say which ones change
     suspend_browser: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
     resume_browser: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
     configure_browser: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
-    terminate_browser: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
-    browser_navigate: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
-    browser_snapshot: { readOnlyHint: true, openWorldHint: true }
+    terminate_browser: { readOnlyHint: false, destructiveHint: true, idempotentHint: true }
   });
   for (const tool of tools) {
     assert.ok(tool.description, tool.name);
@@ -638,4 +655,60 @@ test('page tools let any member of a shared workspace use its browsers, as the w
   const result = await callTool(setupApp(), token, 'browser_snapshot', { browser_id: ownersBrowser });
   assert.notEqual(result.isError, true);
   assert.equal(connections.length, 1);
+});
+
+test('tools/list offers only the allowed page tools with reviewed inputs, so a new Playwright input fails until it is reviewed', async () => {
+  const user = await makeUser();
+  const token = await makeMcpToken(user);
+  const { tools } = await rpc(setupApp(), token, 'tools/list');
+  const pageTools = tools.filter((tool) => tool.name.startsWith('browser_'));
+  const fields = Object.fromEntries(
+    pageTools.map((tool) => [
+      tool.name,
+      Object.keys(tool.inputSchema.properties)
+        .filter((name) => name !== 'browser_id')
+        .sort()
+    ])
+  );
+  assert.deepEqual(fields, REVIEWED_PAGE_TOOL_INPUTS);
+  for (const tool of pageTools) {
+    assert.ok(tool.inputSchema.required.includes('browser_id'), tool.name);
+    assert.ok(tool.description, tool.name);
+    assert.equal(tool.annotations.openWorldHint, true, tool.name);
+  }
+});
+
+test('browser_click acts on a ref from the snapshot before it, on the same connection', async () => {
+  const user = await makeUser();
+  const browserId = await makeBrowser(user);
+  const token = await makeMcpToken(user);
+  fakeVms({ resolveCdpUrl: async () => CDP_URL });
+  const connections = fakePage();
+  const app = setupApp();
+  await callTool(app, token, 'browser_snapshot', { browser_id: browserId });
+  const result = await callTool(app, token, 'browser_click', {
+    browser_id: browserId,
+    target: 'e3',
+    element: 'Go next'
+  });
+  assert.notEqual(result.isError, true);
+  assert.equal(connections.length, 1);
+  assert.deepEqual(connections[0].calls[1], { name: 'browser_click', args: { target: 'e3', element: 'Go next' } });
+});
+
+test('browser_tabs never opens an isolated context, which would be a browser of its own', async () => {
+  const user = await makeUser();
+  const browserId = await makeBrowser(user);
+  const token = await makeMcpToken(user);
+  fakeVms({ resolveCdpUrl: async () => CDP_URL });
+  const connections = fakePage();
+  await callTool(setupApp(), token, 'browser_tabs', {
+    browser_id: browserId,
+    action: 'new',
+    url: 'https://example.com/',
+    isolatedContext: 'other'
+  });
+  assert.deepEqual(connections[0].calls, [
+    { name: 'browser_tabs', args: { action: 'new', url: 'https://example.com/' } }
+  ]);
 });
