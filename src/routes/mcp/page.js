@@ -45,26 +45,25 @@ const openClient = async (server) => {
   return request;
 };
 
-const ALLOWED_TOOLS = new Set([
-  'browser_navigate',
-  'browser_navigate_back',
-  'browser_snapshot',
-  'browser_find',
-  'browser_click',
-  'browser_hover',
-  'browser_drag',
-  'browser_type',
-  'browser_fill_form',
-  'browser_select_option',
-  'browser_press_key',
-  'browser_wait_for',
-  'browser_tabs',
-  'browser_handle_dialog'
-]);
-
-// filename writes a file on this server. isolatedContext opens a context outside
-// the browser's own, with none of its sign-ins.
-const HIDDEN_INPUTS = ['filename', 'isolatedContext'];
+// Only these tools and inputs are offered. Others are dropped, as some write a
+// file on this server (filename) or open a context outside the browser's own
+// (isolatedContext).
+const PAGE_TOOL_INPUTS = Object.freeze({
+  browser_navigate: ['url'],
+  browser_navigate_back: [],
+  browser_snapshot: ['boxes', 'depth', 'target'],
+  browser_find: ['maxResults', 'regex', 'text'],
+  browser_click: ['button', 'doubleClick', 'element', 'modifiers', 'target'],
+  browser_hover: ['element', 'target'],
+  browser_drag: ['endElement', 'endTarget', 'startElement', 'startTarget'],
+  browser_type: ['element', 'slowly', 'submit', 'target', 'text'],
+  browser_fill_form: ['fields'],
+  browser_select_option: ['element', 'target', 'values'],
+  browser_press_key: ['key'],
+  browser_wait_for: ['text', 'textGone', 'time'],
+  browser_tabs: ['action', 'index', 'url'],
+  browser_handle_dialog: ['accept', 'promptText']
+});
 
 /**
  * @returns {Promise<Array<{name: string, description: string, inputSchema: any, annotations: any}>>}
@@ -75,10 +74,16 @@ const listPageTools = async () => {
     const request = await openClient(server);
     const { tools } = await request('tools/list', {});
     return tools
-      .filter((tool) => ALLOWED_TOOLS.has(tool.name))
+      .filter((tool) => tool.name in PAGE_TOOL_INPUTS)
       .map(({ name, description, inputSchema, annotations }) => {
-        const schema = { ...inputSchema, properties: { ...inputSchema.properties } };
-        for (const input of HIDDEN_INPUTS) delete schema.properties[input];
+        const inputs = PAGE_TOOL_INPUTS[name];
+        const schema = {
+          ...inputSchema,
+          properties: Object.fromEntries(
+            Object.entries(inputSchema.properties).filter(([input]) => inputs.includes(input))
+          ),
+          required: inputSchema.required?.filter((input) => inputs.includes(input))
+        };
         const seeThePage = annotations?.readOnlyHint ? '' : ' To see the page after it, call browser_snapshot.';
         return { name, description: description.replace(/\.?$/, '.') + seeThePage, annotations, inputSchema: schema };
       });
@@ -154,4 +159,4 @@ const closePageSessions = async () => {
   await Promise.allSettled(open.map((session) => session.then((opened) => opened.close())));
 };
 
-export { callPageTool, closePageSessions, connectPlaywright, listPageTools, setPageConnector };
+export { PAGE_TOOL_INPUTS, callPageTool, closePageSessions, connectPlaywright, listPageTools, setPageConnector };

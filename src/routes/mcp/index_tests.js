@@ -21,7 +21,7 @@ const {
 } = await import('../../models/browsers.js');
 const { closeDatabase, getDatabase } = await import('../../db/database.js');
 const { setVmClient, createVmClient } = await import('../../vm/index.js');
-const { setPageConnector, connectPlaywright, closePageSessions } = await import('./page.js');
+const { PAGE_TOOL_INPUTS, setPageConnector, connectPlaywright, closePageSessions } = await import('./page.js');
 
 test.afterEach(async () => {
   await closePageSessions();
@@ -79,23 +79,6 @@ const pageSetup = async () => {
   const token = await makeMcpToken(user);
   fakeVms({ resolveCdpUrl: async () => CDP_URL });
   return { browserId, token, connections: fakePage() };
-};
-
-const REVIEWED_PAGE_TOOL_INPUTS = {
-  browser_navigate: ['url'],
-  browser_navigate_back: [],
-  browser_snapshot: ['boxes', 'depth', 'target'],
-  browser_find: ['maxResults', 'regex', 'text'],
-  browser_click: ['button', 'doubleClick', 'element', 'modifiers', 'target'],
-  browser_hover: ['element', 'target'],
-  browser_drag: ['endElement', 'endTarget', 'startElement', 'startTarget'],
-  browser_type: ['element', 'slowly', 'submit', 'target', 'text'],
-  browser_fill_form: ['fields'],
-  browser_select_option: ['element', 'target', 'values'],
-  browser_press_key: ['key'],
-  browser_wait_for: ['text', 'textGone', 'time'],
-  browser_tabs: ['action', 'index', 'url'],
-  browser_handle_dialog: ['accept', 'promptText']
 };
 
 const statusOf = async (workspaceId, publicId) =>
@@ -294,7 +277,7 @@ test('tools/list offers the browser tools, with hints that say which ones change
   const token = await makeMcpToken(user);
   const { tools } = await rpc(setupApp(), token, 'tools/list');
   const hints = Object.fromEntries(
-    tools.filter((tool) => !REVIEWED_PAGE_TOOL_INPUTS[tool.name]).map((tool) => [tool.name, tool.annotations])
+    tools.filter((tool) => !PAGE_TOOL_INPUTS[tool.name]).map((tool) => [tool.name, tool.annotations])
   );
   assert.deepEqual(hints, {
     list_browsers: { readOnlyHint: true },
@@ -636,7 +619,7 @@ test('page tools let any member of a shared workspace use its browsers, as the w
   assert.equal(connections.length, 1);
 });
 
-test('tools/list offers only the allowed page tools with reviewed inputs, so a new Playwright input fails until it is reviewed', async () => {
+test('tools/list offers exactly the allowed page tools and inputs, and no others', async () => {
   const user = await makeUser();
   const token = await makeMcpToken(user);
   const { tools } = await rpc(setupApp(), token, 'tools/list');
@@ -649,7 +632,7 @@ test('tools/list offers only the allowed page tools with reviewed inputs, so a n
         .sort()
     ])
   );
-  assert.deepEqual(fields, REVIEWED_PAGE_TOOL_INPUTS);
+  assert.deepEqual(fields, PAGE_TOOL_INPUTS);
   for (const tool of pageTools) {
     assert.ok(tool.inputSchema.required.includes('browser_id'), tool.name);
     assert.ok(tool.description, tool.name);
