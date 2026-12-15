@@ -157,6 +157,15 @@ test('stopBrowser cleans up a VM whose QEMU already exited', async () => {
   assert.equal(existsSync(dir), false);
 });
 
+test('stopBrowser removes the videos of its tabs too', async () => {
+  const dataDir = tempDataDir();
+  const dir = fakeVmDir(dataDir, 'Qabc12345');
+  mkdirSync(path.join(dir, 'recording', 'TAB1'), { recursive: true });
+  writeFileSync(path.join(dir, 'recording', 'TAB1', '1796724000000.ts'), 'video');
+  await client({ dataDir, isAlive: async () => false }).stopBrowser('Qabc12345');
+  assert.equal(existsSync(dir), false);
+});
+
 test('resolveCdpUrl rewrites the websocket URL to the forwarded loopback port', async () => {
   const dataDir = tempDataDir();
   fakeVmDir(dataDir, 'Qabc12345', { port: 34567 });
