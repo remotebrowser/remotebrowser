@@ -184,6 +184,8 @@ test('buildQemuArgs gives QEMU a control socket and a guest agent channel in the
   assert.ok(args.includes('virtserialport,chardev=qga,name=org.qemu.guest_agent.0'));
   assert.ok(args.includes('file,id=cdp,path=/s/cdp.log,append=on'));
   assert.ok(args.includes('virtserialport,chardev=cdp,name=org.remotebrowser.cdp.0'));
+  assert.ok(args.includes('file,id=screencast,path=/s/screencast.rec,append=on'));
+  assert.ok(args.includes('virtserialport,chardev=screencast,name=org.remotebrowser.screencast.0'));
   assert.ok(!args.includes('-incoming'));
 });
 
@@ -202,6 +204,9 @@ test('buildQemuArgs keeps the devices of the version a VM started with, so an ol
     incoming: '/s/suspended.state'
   };
   const cdpPort = 'virtserialport,chardev=cdp,name=org.remotebrowser.cdp.0';
+  const screencastPort = 'virtserialport,chardev=screencast,name=org.remotebrowser.screencast.0';
+  assert.ok(buildQemuArgs({ ...machine, version: 8 }).includes(screencastPort));
+  assert.ok(!buildQemuArgs({ ...machine, version: 7 }).includes(screencastPort));
   assert.ok(buildQemuArgs({ ...machine, version: 7 }).includes(cdpPort));
   assert.ok(!buildQemuArgs({ ...machine, version: 6 }).includes(cdpPort));
   // A VM from before machine.json had a version.

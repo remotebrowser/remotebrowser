@@ -10,5 +10,7 @@ DynamicUser=yes
 ExecStart=/usr/local/bin/cdp-trace
 StandardOutput=file:/dev/virtio-ports/org.remotebrowser.cdp.0
 StandardError=journal
+# The port for screencast.rec. systemd opens it, as the dynamic user may not.
+OpenFile=/dev/virtio-ports/org.remotebrowser.screencast.0:screencast:graceful
 Restart=always
 RestartSec=2

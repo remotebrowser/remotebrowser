@@ -3,6 +3,7 @@ import { consola } from 'consola/basic';
 import { handleCdpUrlFor } from '../../origin.js';
 import { requireApiKey } from '../../middleware/apikey.js';
 import { readFilters } from '../../filters.js';
+import { canTerminateBrowser } from '../../middleware/workspace.js';
 import {
   DEFAULT_HANDLE_TTL_SECONDS,
   MAX_HANDLE_TTL_SECONDS,
@@ -12,7 +13,7 @@ import {
   createBrowserHandle
 } from '../../models/browser-handles.js';
 import { listBrowserInstancesByWorkspace } from '../../models/browsers.js';
-import { useBrowserKeyboard, useBrowserMouse, readBrowserMouse } from '../../vms.js';
+import { useBrowserKeyboard, useBrowserMouse, readBrowserMouse, setBrowserRecording } from '../../vms.js';
 import { parseKeyActions, parseMouseActions } from '../../vm/index.js';
 import { LISTED_STATUSES, describeBrowser, configResponse } from './views.js';
 import {
@@ -243,6 +244,50 @@ routes.get('/:browserId/mouse', async (c) => {
   const { x, y, visible } = read.data;
   return c.json({ browser_id: browser.publicId, x, y, visible });
 });
+
+// Videos can show passwords, so recording needs the same rights as configuring the browser.
+const loadRecordedBrowser = async (c) => {
+  const browser = await loadBrowser(c);
+  if (browser.error) return { response: sendError(c, browser.error) };
+  if (!canTerminateBrowser(browser.data, c.get('workspace'), c.get('user'))) {
+    return {
+      response: c.json(
+        { error: 'Only the creator of this browser, or an Admin, may record it or see its videos.' },
+        403
+      )
+    };
+  }
+  return { browser: browser.data };
+};
+
+const recordingRoute = (on) => async (c) => {
+  const { browser, response } = await loadRecordedBrowser(c);
+  if (response) return response;
+  if (browser.status !== 'running') {
+    return c.json(
+      {
+        error: `Only a running browser can ${on ? 'start' : 'stop'} recording.`,
+        browser_id: browser.publicId,
+        status: browser.status
+      },
+      409
+    );
+  }
+  const set = await setBrowserRecording(browser.internalBrowserId, on);
+  if (set.error) {
+    consola.error(`API could not ${on ? 'start' : 'stop'} the recording of a browser`, {
+      'event.domain': 'api',
+      'error.type': String(set.error),
+      'browser.public_id': browser.publicId
+    });
+    return c.json({ error: `Unable to ${on ? 'start' : 'stop'} the recording. Please try again.` }, 502);
+  }
+  logAction(c, on ? 'API browser recording started' : 'API browser recording stopped', browser);
+  return c.json({ browser_id: browser.publicId, recording: on });
+};
+
+routes.post('/:browserId/recording/start', recordingRoute(true));
+routes.post('/:browserId/recording/stop', recordingRoute(false));
 
 // A handle is for a tool that takes only a bare websocket URL, with no header
 // for the API key. It stops working when it expires or runs out of uses.
