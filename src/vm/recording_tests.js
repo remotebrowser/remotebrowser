@@ -10,8 +10,10 @@ import {
   encodeArgs,
   parseScreencast,
   parseScreencastHeader,
+  punchArgs,
   writeGuestRecording
 } from './recording.js';
+import { run } from './host.js';
 
 const ID = 'br-1';
 const TAB = '59A16104BA948F25216FA9A2A38B4945';
@@ -451,6 +453,30 @@ test('the read part of screencast.rec is freed with a hole', async (t) => {
     calls.find((argv) => argv[0] === 'fallocate'),
     ['fallocate', '--punch-hole', '--offset', '0', '--length', String(Buffer.byteLength(text)), screencast]
   );
+});
+
+test('on macOS, the read part is freed with F_PUNCHHOLE, in whole blocks', async (t) => {
+  const { screencast, calls, make } = await setup(t, { platform: 'darwin' });
+  await writeFile(screencast, frame(TAB, T0, 0, 'x'.repeat(5000)));
+  await make().forward(ID);
+  const argv = calls.find((call) => call[0] === 'perl');
+  assert.deepEqual(argv.slice(-2), [screencast, '4096']);
+  assert.equal(punchArgs('darwin', screencast, 4095), null);
+  assert.equal(punchArgs('freebsd', screencast, 8192), null);
+});
+
+test('the macOS punch frees the disk and keeps the size', { skip: process.platform !== 'darwin' }, async (t) => {
+  const root = await mkdtemp(path.join(tmpdir(), 'punch-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const file = path.join(root, 'screencast.rec');
+  await writeFile(file, Buffer.alloc(4 << 20, 1));
+  const before = await stat(file);
+  const { code, stderr } = await run(punchArgs('darwin', file, 3 << 20));
+  assert.equal(code, 0, stderr);
+  const after = await stat(file);
+  assert.equal(after.size, before.size);
+  assert.ok(after.blocks < before.blocks);
+  assert.equal((await readFile(file)).at(-1), 1);
 });
 
 test('a cut last line of cdp.log waits for the next pass', async (t) => {
