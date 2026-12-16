@@ -7,9 +7,6 @@ process.env.PGLITE_DATA_DIR = 'memory://';
 const { renderErrorPage, handleNotFound, handleError } = await import('./error-page.js');
 const { createSessionCookie } = await import('./auth/session.js');
 const { findOrCreateUser } = await import('./models/users.js');
-const { closeDatabase } = await import('./db/database.js');
-
-test.afterEach(async () => closeDatabase());
 
 const HTML = { accept: 'text/html,application/xhtml+xml' };
 

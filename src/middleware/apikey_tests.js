@@ -10,9 +10,6 @@ const { generateApiKey } = await import('../apikey.js');
 const { findOrCreateUser } = await import('../models/users.js');
 const { ensurePersonalWorkspace, createWorkspace, createCollaborator, deleteCollaborator } =
   await import('../models/workspaces.js');
-const { closeDatabase } = await import('../db/database.js');
-
-test.afterEach(async () => closeDatabase());
 
 const makeUser = async (email = 'user@example.com') => {
   const created = await findOrCreateUser({ email });

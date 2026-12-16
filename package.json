@@ -12,7 +12,7 @@
     "postinstall": "vm/build-send-fd.sh",
     "start": "node src/index",
     "db:console": "node src/db/console.js",
-    "test": "node --test --test-concurrency=4 \"src/**/*_tests.js\"",
+    "test": "node --import ./src/test-setup.js --test --test-concurrency=4 \"src/**/*_tests.js\"",
     "test:e2e": "playwright test",
     "vm:build": "vm/build-image.sh",
     "format": "oxfmt \"src/**/*.js\" \"views/**/*.eta.html\" \"public/**/*.css\" \"*.{json,md}\"",

@@ -7,9 +7,6 @@ process.env.PGLITE_DATA_DIR = 'memory://';
 const { sign } = await import('../auth/signing.js');
 const { latestSignInCode } = await import('../auth/magic.js');
 const { routes } = await import('./sent.js');
-const { closeDatabase } = await import('../db/database.js');
-
-test.afterEach(async () => closeDatabase());
 
 const setupApp = () => {
   const app = new Hono();

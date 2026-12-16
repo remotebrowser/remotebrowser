@@ -13,9 +13,6 @@ const { findOrCreateUser } = await import('../../models/users.js');
 const { createWorkspace, createCollaborator, ensurePersonalWorkspace } = await import('../../models/workspaces.js');
 const { listApiKeysByUser, createApiKey } = await import('../../models/apikeys.js');
 const { isWellFormedApiKey } = await import('../../apikey.js');
-const { closeDatabase } = await import('../../db/database.js');
-
-test.afterEach(async () => closeDatabase());
 
 const setupApp = () => {
   const app = new Hono();

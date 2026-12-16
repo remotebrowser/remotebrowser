@@ -21,9 +21,6 @@ const { createSessionCookie, readSessionCookie } = await import('../../auth/sess
 const { client } = await import('../../middleware/client.js');
 const { findOrCreateUser } = await import('../../models/users.js');
 const { getCollaborator } = await import('../../models/workspaces.js');
-const { closeDatabase } = await import('../../db/database.js');
-
-test.afterEach(async () => closeDatabase());
 
 const setupApp = () => {
   const app = new Hono();

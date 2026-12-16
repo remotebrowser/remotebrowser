@@ -12,7 +12,6 @@ const { authenticateMcpToken } = await import('../../middleware/apikey.js');
 const { listCliSessionsByUser } = await import('../../models/cli.js');
 const { findOrCreateUser } = await import('../../models/users.js');
 const { ensurePersonalWorkspace } = await import('../../models/workspaces.js');
-const { closeDatabase } = await import('../../db/database.js');
 const { fetcher } = await import('./client.js');
 
 const CLIENT_ID = 'https://client.example/oauth/metadata.json';
@@ -42,7 +41,6 @@ test.beforeEach(() => {
 
 test.afterEach(async () => {
   mock.restoreAll();
-  await closeDatabase();
 });
 
 const setupApp = () => {

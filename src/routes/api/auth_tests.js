@@ -10,9 +10,7 @@ const { decideDeviceAuthorization, findCliSessionByToken } = await import('../..
 const { normalizeUserCode } = await import('../../cli.js');
 const { findOrCreateUser } = await import('../../models/users.js');
 const { ensurePersonalWorkspace } = await import('../../models/workspaces.js');
-const { getDatabase, closeDatabase } = await import('../../db/database.js');
-
-test.afterEach(async () => closeDatabase());
+const { getDatabase } = await import('../../db/database.js');
 
 const setupApp = () => {
   const app = new Hono();

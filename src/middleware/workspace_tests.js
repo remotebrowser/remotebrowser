@@ -20,9 +20,6 @@ const {
 const { createSessionCookie, readSessionCookie } = await import('../auth/session.js');
 const { findOrCreateUser } = await import('../models/users.js');
 const { createWorkspace, createCollaborator } = await import('../models/workspaces.js');
-const { closeDatabase } = await import('../db/database.js');
-
-test.afterEach(async () => closeDatabase());
 
 const PERSONAL_WORKSPACE_ID = 1001;
 

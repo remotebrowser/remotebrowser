@@ -86,9 +86,6 @@ const { findOrCreateUser } = await import('../../../models/users.js');
 const { ensurePersonalWorkspace } = await import('../../../models/workspaces.js');
 const { launchBrowserInstance, recordProvisionedBrowser, updateBrowserInstanceStatus, getBrowserInstanceByPublicId } =
   await import('../../../models/browsers.js');
-const { closeDatabase } = await import('../../../db/database.js');
-
-test.afterEach(async () => closeDatabase());
 
 // Stands in for what secureHeaders sets before the route runs in production.
 const TEST_SCRIPT_NONCE = 'test-nonce-value';

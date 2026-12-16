@@ -9,9 +9,6 @@ const { deleteExpiredSigninCodes } = await import('./users.js');
 const { generateShortId } = await import('../id.js');
 const { createNonce } = await import('../auth/nonce.js');
 const { createWorkspace } = await import('./workspaces.js');
-const { closeDatabase } = await import('../db/database.js');
-
-test.afterEach(async () => closeDatabase());
 
 test('getUser returns null for an unknown id', async () => {
   const result = await getUser({ id: 404 });

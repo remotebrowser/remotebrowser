@@ -7,9 +7,6 @@ process.env.PGLITE_DATA_DIR = 'memory://';
 const { createSessionCookie } = await import('../auth/session.js');
 const { routes } = await import('./signin.js');
 const { findOrCreateUser } = await import('../models/users.js');
-const { closeDatabase } = await import('../db/database.js');
-
-test.afterEach(async () => closeDatabase());
 
 const setupApp = () => {
   const app = new Hono();

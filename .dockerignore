@@ -85,5 +85,7 @@ pyproject.toml
 uv.lock
 zensical.toml
 **/*_tests.js
+src/db/test-database.js
+src/test-setup.js
 
 vm/send-fd

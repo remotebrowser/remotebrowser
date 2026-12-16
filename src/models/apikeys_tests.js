@@ -21,9 +21,7 @@ const { isWellFormedApiKey, hashApiKey } = await import('../apikey.js');
 const { findOrCreateUser } = await import('./users.js');
 const { createWorkspace, deleteWorkspace } = await import('./workspaces.js');
 const { generateShortId } = await import('../id.js');
-const { getDatabase, closeDatabase } = await import('../db/database.js');
-
-test.afterEach(async () => closeDatabase());
+const { getDatabase } = await import('../db/database.js');
 
 const makeWorkspace = async (email = 'owner1@example.com') => {
   const owner = await findOrCreateUser({ email });

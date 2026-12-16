@@ -9,9 +9,6 @@ const { routes, formatRelativeTime } = await import('./index.js');
 const { findOrCreateUser } = await import('../../models/users.js');
 const { ensurePersonalWorkspace, createWorkspace, createCollaborator } = await import('../../models/workspaces.js');
 const { createApiKey, recordApiKeyUse } = await import('../../models/apikeys.js');
-const { closeDatabase } = await import('../../db/database.js');
-
-test.afterEach(async () => closeDatabase());
 
 const setupApp = () => {
   const app = new Hono();

@@ -15,9 +15,6 @@ const { onRecheckApiSessions } = await import('../api/sessions.js');
 const { createOauthRequest, decideOauthRequest, redeemOauthCode } = await import('../../models/oauth.js');
 const { findOrCreateUser } = await import('../../models/users.js');
 const { ensurePersonalWorkspace } = await import('../../models/workspaces.js');
-const { closeDatabase } = await import('../../db/database.js');
-
-test.afterEach(async () => closeDatabase());
 
 const setupApp = () => {
   const app = new Hono();

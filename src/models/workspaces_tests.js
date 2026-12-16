@@ -28,10 +28,8 @@ const { findOrCreateUser } = await import('./users.js');
 const { generateShortId } = await import('../id.js');
 const { createApiKey } = await import('./apikeys.js');
 const { authenticateApiKey } = await import('../middleware/apikey.js');
-const { getDatabase, closeDatabase } = await import('../db/database.js');
+const { getDatabase } = await import('../db/database.js');
 const { startScheduler, drainScheduler, STOP_BROWSERS_QUEUE } = await import('../scheduler.js');
-
-test.afterEach(async () => closeDatabase());
 
 // Workspaces, collaborators and invitations all FK back to users, so every
 // test needs its owners created first.

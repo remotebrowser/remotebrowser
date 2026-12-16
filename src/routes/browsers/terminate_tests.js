@@ -18,10 +18,7 @@ const {
   transitionBrowserInstanceStatus
 } = await import('../../models/browsers.js');
 const { browserMonitors } = await import('../../browser.js');
-const { closeDatabase } = await import('../../db/database.js');
 const { setVmClient, createVmClient } = await import('../../vm/index.js');
-
-test.afterEach(async () => closeDatabase());
 
 // Stands in for what secureHeaders sets before the route runs in production.
 const TEST_SCRIPT_NONCE = 'test-nonce-value';

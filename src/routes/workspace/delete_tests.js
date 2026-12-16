@@ -11,12 +11,10 @@ const { onRecheckApiSessions } = await import('../api/sessions.js');
 const { findOrCreateUser } = await import('../../models/users.js');
 const { createWorkspace, createCollaborator, ensurePersonalWorkspace, getCollaborator, workspaceExists } =
   await import('../../models/workspaces.js');
-const { closeDatabase } = await import('../../db/database.js');
 const { drainScheduler } = await import('../../scheduler.js');
 
 test.afterEach(async () => {
   await drainScheduler();
-  await closeDatabase();
 });
 
 const setupApp = () => {

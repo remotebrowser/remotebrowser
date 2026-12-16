@@ -8,9 +8,6 @@ const { sign } = await import('../auth/signing.js');
 const { createSessionCookie } = await import('../auth/session.js');
 const { routes } = await import('./signout.js');
 const { findOrCreateUser, getUser } = await import('../models/users.js');
-const { closeDatabase } = await import('../db/database.js');
-
-test.afterEach(async () => closeDatabase());
 
 const setupApp = () => {
   const app = new Hono();
