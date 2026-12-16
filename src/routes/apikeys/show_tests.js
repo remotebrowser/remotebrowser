@@ -13,9 +13,6 @@ const { ensurePersonalWorkspace, createWorkspace, createCollaborator } = await i
 const { createApiKey, listApiKeysByUser, recordApiKeyUse } = await import('../../models/apikeys.js');
 const { authenticateApiKey } = await import('../../middleware/apikey.js');
 const { onRecheckApiSessions } = await import('../api/sessions.js');
-const { resetDatabase } = await import('../../db/test-database.js');
-
-test.afterEach(async () => resetDatabase());
 
 // Mounted after generate, as in src/routes/index.js, to prove the order holds.
 const setupApp = () => {

@@ -1,6 +1,5 @@
-import { after } from 'node:test';
 import { config } from '../config.js';
-import { getDatabase, closeDatabase } from './database.js';
+import { getDatabase } from './database.js';
 
 const resetDatabase = async ({ databaseUrl, pgliteDataDir } = config) => {
   if (databaseUrl || pgliteDataDir !== 'memory://') {
@@ -15,7 +14,5 @@ const resetDatabase = async ({ databaseUrl, pgliteDataDir } = config) => {
   await database.exec('DROP SCHEMA IF EXISTS pgboss CASCADE');
   await database.exec(`TRUNCATE ${rows[0].tables} RESTART IDENTITY CASCADE`);
 };
-
-after(closeDatabase);
 
 export { resetDatabase };

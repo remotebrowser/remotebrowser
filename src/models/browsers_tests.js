@@ -27,9 +27,6 @@ const { createWorkspace, deleteWorkspace, getCollaborator, ensurePersonalWorkspa
 const { createBrowserHandle } = await import('./browser-handles.js');
 const { generateShortId } = await import('../id.js');
 const { getDatabase } = await import('../db/database.js');
-const { resetDatabase } = await import('../db/test-database.js');
-
-test.afterEach(async () => resetDatabase());
 
 // browser_instances FKs to both a workspace and its owning user.
 const makeWorkspace = async () => {

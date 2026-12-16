@@ -10,8 +10,6 @@ const { findOrCreateUser } = await import('../../models/users.js');
 const { createWorkspace, createCollaborator } = await import('../../models/workspaces.js');
 const { resetDatabase } = await import('../../db/test-database.js');
 
-test.afterEach(async () => resetDatabase());
-
 const setupApp = () => {
   const app = new Hono();
   app.route('/workspace', routes);

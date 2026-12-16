@@ -12,9 +12,6 @@ const { routes } = await import('./continue.js');
 const { getUser, getUserByPublicId, findOrCreateUser, recordSigninCode } = await import('../models/users.js');
 const { getCollaborator, ensurePersonalWorkspace, createInvitation, listInvitationsByEmail, createWorkspace } =
   await import('../models/workspaces.js');
-const { resetDatabase } = await import('../db/test-database.js');
-
-test.afterEach(async () => resetDatabase());
 
 const setupApp = () => {
   const app = new Hono();

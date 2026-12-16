@@ -29,6 +29,8 @@ const openDatabase = async () => {
 
 const getDatabase = () => (databasePromise ??= openDatabase());
 
+const isDatabaseOpen = () => databasePromise !== undefined;
+
 const closeDatabase = async () => {
   if (!databasePromise) return;
   const database = await databasePromise;
@@ -36,4 +38,4 @@ const closeDatabase = async () => {
   await database.close();
 };
 
-export { getDatabase, closeDatabase };
+export { getDatabase, isDatabaseOpen, closeDatabase };

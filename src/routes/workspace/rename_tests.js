@@ -11,12 +11,10 @@ const { routes: deleteRoutes } = await import('./delete.js');
 const { findOrCreateUser } = await import('../../models/users.js');
 const { createWorkspace, createCollaborator, ensurePersonalWorkspace, getCollaborator, workspaceExists } =
   await import('../../models/workspaces.js');
-const { resetDatabase } = await import('../../db/test-database.js');
 const { drainScheduler } = await import('../../scheduler.js');
 
 test.afterEach(async () => {
   await drainScheduler();
-  await resetDatabase();
 });
 
 const setupApp = () => {

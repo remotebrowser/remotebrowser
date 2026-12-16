@@ -46,9 +46,7 @@ const { findOrCreateUser } = await import('../../models/users.js');
 const { ensurePersonalWorkspace } = await import('../../models/workspaces.js');
 const { launchBrowserInstance, recordProvisionedBrowser, updateBrowserInstanceStatus } =
   await import('../../models/browsers.js');
-const { resetDatabase } = await import('../../db/test-database.js');
 
-test.afterEach(async () => resetDatabase());
 test.after(stopChecker);
 
 const setupApp = () => {

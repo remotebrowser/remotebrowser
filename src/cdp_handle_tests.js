@@ -10,9 +10,6 @@ const { ensurePersonalWorkspace, createWorkspace, createCollaborator, deleteColl
 const { launchBrowserInstance, recordProvisionedBrowser } = await import('./models/browsers.js');
 const { createBrowserHandle } = await import('./models/browser-handles.js');
 const { getDatabase } = await import('./db/database.js');
-const { resetDatabase } = await import('./db/test-database.js');
-
-test.afterEach(async () => resetDatabase());
 
 const makeUser = async (email) => {
   const user = await findOrCreateUser({ email });

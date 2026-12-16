@@ -11,9 +11,6 @@ const { normalizeUserCode } = await import('../../cli.js');
 const { findOrCreateUser } = await import('../../models/users.js');
 const { ensurePersonalWorkspace } = await import('../../models/workspaces.js');
 const { getDatabase } = await import('../../db/database.js');
-const { resetDatabase } = await import('../../db/test-database.js');
-
-test.afterEach(async () => resetDatabase());
 
 const setupApp = () => {
   const app = new Hono();

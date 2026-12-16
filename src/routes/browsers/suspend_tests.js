@@ -21,9 +21,6 @@ const {
   updateBrowserInstanceStatus,
   transitionBrowserInstanceStatus
 } = await import('../../models/browsers.js');
-const { resetDatabase } = await import('../../db/test-database.js');
-
-test.afterEach(async () => resetDatabase());
 
 const setupApp = () => {
   const app = new Hono();
