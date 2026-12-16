@@ -21,9 +21,10 @@ const {
 const { isWellFormedCliToken, hashSecret } = await import('../cli.js');
 const { findOrCreateUser } = await import('./users.js');
 const { ensurePersonalWorkspace } = await import('./workspaces.js');
-const { getDatabase, closeDatabase } = await import('../db/database.js');
+const { getDatabase } = await import('../db/database.js');
+const { resetDatabase } = await import('../db/test-database.js');
 
-test.afterEach(async () => closeDatabase());
+test.afterEach(async () => resetDatabase());
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const T0 = 1_700_000_000_000;

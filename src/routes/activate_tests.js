@@ -11,9 +11,9 @@ const { createDeviceAuthorization, pollDeviceAuthorization } = await import('../
 const { formatUserCode } = await import('../cli.js');
 const { findOrCreateUser } = await import('../models/users.js');
 const { ensurePersonalWorkspace, createWorkspace, createCollaborator } = await import('../models/workspaces.js');
-const { closeDatabase } = await import('../db/database.js');
+const { resetDatabase } = await import('../db/test-database.js');
 
-test.afterEach(async () => closeDatabase());
+test.afterEach(async () => resetDatabase());
 
 const setupApp = () => {
   const app = new Hono();

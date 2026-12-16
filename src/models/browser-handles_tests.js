@@ -16,9 +16,10 @@ const { isWellFormedBrowserHandle, hashBrowserHandle } = await import('../handle
 const { findOrCreateUser } = await import('./users.js');
 const { ensurePersonalWorkspace } = await import('./workspaces.js');
 const { launchBrowserInstance, terminateBrowserInstance } = await import('./browsers.js');
-const { getDatabase, closeDatabase } = await import('../db/database.js');
+const { getDatabase } = await import('../db/database.js');
+const { resetDatabase } = await import('../db/test-database.js');
 
-test.afterEach(async () => closeDatabase());
+test.afterEach(async () => resetDatabase());
 
 const makeBrowser = async () => {
   const email = 'owner@example.com';

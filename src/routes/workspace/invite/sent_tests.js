@@ -8,9 +8,9 @@ const { createSessionCookie } = await import('../../../auth/session.js');
 const { routes } = await import('./sent.js');
 const { findOrCreateUser } = await import('../../../models/users.js');
 const { createWorkspace, createCollaborator } = await import('../../../models/workspaces.js');
-const { closeDatabase } = await import('../../../db/database.js');
+const { resetDatabase } = await import('../../../db/test-database.js');
 
-test.afterEach(async () => closeDatabase());
+test.afterEach(async () => resetDatabase());
 
 const setupApp = () => {
   const app = new Hono();

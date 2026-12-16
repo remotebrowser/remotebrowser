@@ -19,12 +19,13 @@ const {
   updateBrowserInstanceStatus,
   getBrowserInstanceByPublicId
 } = await import('../../models/browsers.js');
-const { closeDatabase, getDatabase } = await import('../../db/database.js');
+const { getDatabase } = await import('../../db/database.js');
+const { resetDatabase } = await import('../../db/test-database.js');
 const { setVmClient, createVmClient } = await import('../../vm/index.js');
 
 test.afterEach(async () => {
   setVmClient(createVmClient());
-  await closeDatabase();
+  await resetDatabase();
 });
 
 const fakeVms = (overrides = {}) => {

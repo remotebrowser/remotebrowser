@@ -18,10 +18,10 @@ const { findOrCreateUser } = await import('./models/users.js');
 const { ensurePersonalWorkspace, createWorkspace, createCollaborator } = await import('./models/workspaces.js');
 const { launchBrowserInstance, recordProvisionedBrowser, updateBrowserInstanceStatus } =
   await import('./models/browsers.js');
-const { closeDatabase } = await import('./db/database.js');
+const { resetDatabase } = await import('./db/test-database.js');
 
 consola.level = -999;
-test.afterEach(async () => closeDatabase());
+test.afterEach(async () => resetDatabase());
 
 const INTERNAL_ID = 'Qmove2345';
 

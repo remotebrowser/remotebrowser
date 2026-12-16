@@ -34,11 +34,11 @@ const { findOrCreateUser } = await import('../../../models/users.js');
 const { ensurePersonalWorkspace } = await import('../../../models/workspaces.js');
 const { launchBrowserInstance, recordProvisionedBrowser, updateBrowserInstanceStatus, getBrowserInstanceByPublicId } =
   await import('../../../models/browsers.js');
-const { closeDatabase } = await import('../../../db/database.js');
+const { resetDatabase } = await import('../../../db/test-database.js');
 
 test.afterEach(async () => {
   stopScreens();
-  await closeDatabase();
+  await resetDatabase();
 });
 
 // Each test starts with an empty cache and a fake pool whose capture result it

@@ -12,9 +12,9 @@ const { launchBrowserInstance, updateBrowserInstanceStatus } = await import('../
 const { createApiKey } = await import('../models/apikeys.js');
 const { createDeviceAuthorization, decideDeviceAuthorization, pollDeviceAuthorization } =
   await import('../models/cli.js');
-const { closeDatabase } = await import('../db/database.js');
+const { resetDatabase } = await import('../db/test-database.js');
 
-test.afterEach(async () => closeDatabase());
+test.afterEach(async () => resetDatabase());
 
 const setupApp = () => {
   const app = new Hono();

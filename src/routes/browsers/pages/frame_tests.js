@@ -31,9 +31,9 @@ const { findOrCreateUser } = await import('../../../models/users.js');
 const { ensurePersonalWorkspace } = await import('../../../models/workspaces.js');
 const { launchBrowserInstance, recordProvisionedBrowser, updateBrowserInstanceStatus } =
   await import('../../../models/browsers.js');
-const { closeDatabase } = await import('../../../db/database.js');
+const { resetDatabase } = await import('../../../db/test-database.js');
 
-test.afterEach(async () => closeDatabase());
+test.afterEach(async () => resetDatabase());
 
 // Skips the CDP dial.
 const seedScreencast = ({ pageId = 'page1', frame = { seq: 5, data: FAKE_JPEG, timestamp: Date.now() } } = {}) => {

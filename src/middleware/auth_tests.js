@@ -9,9 +9,9 @@ const { currentUser, requireUser, requireGuest } = await import('./auth.js');
 const { createSessionCookie } = await import('../auth/session.js');
 const { findOrCreateUser, revokeSessions, setPersonalWorkspaceId } = await import('../models/users.js');
 const { createWorkspace } = await import('../models/workspaces.js');
-const { closeDatabase } = await import('../db/database.js');
+const { resetDatabase } = await import('../db/test-database.js');
 
-test.afterEach(async () => closeDatabase());
+test.afterEach(async () => resetDatabase());
 
 // No user row exists at this public id; used where the test wants an authenticated
 // session that still fails to resolve to a real account.

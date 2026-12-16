@@ -31,7 +31,7 @@ const {
   listBrowserInstancesByWorkspace,
   terminateBrowserInstance
 } = await import('../../models/browsers.js');
-const { closeDatabase } = await import('../../db/database.js');
+const { resetDatabase } = await import('../../db/test-database.js');
 const { setVmClient, createVmClient } = await import('../../vm/index.js');
 
 // A VM client with no real VMs: a launch gets `foobar`, which has no CDP URL,
@@ -65,7 +65,7 @@ const fakeVms = ({
 test.beforeEach(() => fakeVms());
 test.afterEach(async () => {
   setVmClient(createVmClient());
-  await closeDatabase();
+  await resetDatabase();
 });
 
 const setupApp = () => {

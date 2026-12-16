@@ -10,9 +10,9 @@ const { findOrCreateUser } = await import('../../models/users.js');
 const { createWorkspace, createCollaborator, ensurePersonalWorkspace } = await import('../../models/workspaces.js');
 const { launchBrowserInstance, updateBrowserInstanceStatus, getBrowserInstance } =
   await import('../../models/browsers.js');
-const { closeDatabase } = await import('../../db/database.js');
+const { resetDatabase } = await import('../../db/test-database.js');
 
-test.afterEach(async () => closeDatabase());
+test.afterEach(async () => resetDatabase());
 
 const setupApp = () => {
   const app = new Hono();
