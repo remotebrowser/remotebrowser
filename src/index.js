@@ -91,6 +91,7 @@ const cdpRelay = mountCdpRelay({ server });
 const shutdown = async (signal) => {
   consola.info('SERVER shutting down on', signal, { 'event.domain': 'server' });
   server.close();
+  await cdpRelay.goAway();
   await drainScheduler().catch(() => {});
   stopScreens();
   // Open CDP WebSocket sessions would outlive server.close().
