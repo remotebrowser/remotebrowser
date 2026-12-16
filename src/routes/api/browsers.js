@@ -1,3 +1,5 @@
+import { open } from 'node:fs/promises';
+import { Readable } from 'node:stream';
 import { Hono } from 'hono';
 import { consola } from 'consola/basic';
 import { handleCdpUrlFor } from '../../origin.js';
@@ -13,7 +15,14 @@ import {
   createBrowserHandle
 } from '../../models/browser-handles.js';
 import { listBrowserInstancesByWorkspace } from '../../models/browsers.js';
-import { useBrowserKeyboard, useBrowserMouse, readBrowserMouse, setBrowserRecording } from '../../vms.js';
+import {
+  useBrowserKeyboard,
+  useBrowserMouse,
+  readBrowserMouse,
+  setBrowserRecording,
+  listBrowserRecordings,
+  exportBrowserRecording
+} from '../../vms.js';
 import { parseKeyActions, parseMouseActions } from '../../vm/index.js';
 import { LISTED_STATUSES, describeBrowser, configResponse } from './views.js';
 import {
@@ -288,6 +297,49 @@ const recordingRoute = (on) => async (c) => {
 
 routes.post('/:browserId/recording/start', recordingRoute(true));
 routes.post('/:browserId/recording/stop', recordingRoute(false));
+
+// In any status. A terminated browser has none left, as they go with its VM.
+routes.get('/:browserId/recordings', async (c) => {
+  const { browser, response } = await loadRecordedBrowser(c);
+  if (response) return response;
+  const listed = browser.internalBrowserId ? await listBrowserRecordings(browser.internalBrowserId) : { data: [] };
+  if (listed.error) return c.json({ error: 'Unable to list the recordings. Please try again.' }, 502);
+  return c.json({
+    browser_id: browser.publicId,
+    recordings: listed.data.map(({ tab, seconds, bytes }) => ({ tab_id: tab, seconds, bytes }))
+  });
+});
+
+// One MP4 of all that is encoded so far; frames of the last minute may still wait.
+routes.get('/:browserId/recordings/:tabId', async (c) => {
+  const { browser, response } = await loadRecordedBrowser(c);
+  if (response) return response;
+  const exported = browser.internalBrowserId
+    ? await exportBrowserRecording(browser.internalBrowserId, c.req.param('tabId'))
+    : { data: null };
+  if (exported.error) {
+    consola.error('API could not export the recording of a browser', {
+      'event.domain': 'api',
+      'error.type': String(exported.error),
+      'browser.public_id': browser.publicId
+    });
+    return c.json({ error: 'Unable to export the recording. Please try again.' }, 502);
+  }
+  const notFound = () => c.json({ error: 'Recording not found.' }, 404);
+  if (!exported.data) return notFound();
+  // Size and bytes from one open file, as a later export or a stop may replace or remove it.
+  const file = await open(exported.data, 'r').catch(() => null);
+  if (!file) return notFound();
+  let size;
+  try {
+    ({ size } = await file.stat());
+  } catch {
+    await file.close();
+    return notFound();
+  }
+  const body = /** @type {ReadableStream} */ (Readable.toWeb(file.createReadStream()));
+  return c.body(body, 200, { 'content-type': 'video/mp4', 'content-length': String(size) });
+});
 
 // A handle is for a tool that takes only a bare websocket URL, with no header
 // for the API key. It stops working when it expires or runs out of uses.

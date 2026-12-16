@@ -1,5 +1,17 @@
 import { existsSync } from 'node:fs';
-import { link, mkdir, open, readdir, readFile, rename, stat, unlink, utimes, writeFile } from 'node:fs/promises';
+import {
+  link,
+  mkdir,
+  open,
+  readdir,
+  readFile,
+  rename,
+  stat,
+  truncate,
+  unlink,
+  utimes,
+  writeFile
+} from 'node:fs/promises';
 import path from 'node:path';
 import { consola } from 'consola/basic';
 import { parseCdpLogLine } from './cdp.js';
@@ -9,7 +21,7 @@ import { isWellFormedBrowserId } from './state.js';
 
 // Frames are named by time (recording/<tab>/frames/<ms>.jpg), so the files alone keep order and durations.
 // They are encoded in segments and appended to recording/<tab>/video.ts, so JPEGs never pile up.
-// cdp.log says when a tab or the recording ends.
+// cdp.log says when a tab or the recording ends; then video.ts becomes video.mp4.
 
 // cdp-trace in the guest screencasts each tab while this file says "on".
 const GUEST_RECORDING_FILE = '/etc/remotebrowser/recording';
@@ -66,6 +78,7 @@ const FRAME_FILE = /^\d{13}\.jpg$/;
 const LIST_FILE = /^\d{13}\.txt$/;
 const VIDEO_FILE = 'video.ts';
 const VIDEO_STATE_FILE = 'video.json';
+const MP4_FILE = 'video.mp4';
 
 /**
  * Turns the recording in the guest on or off.
@@ -237,6 +250,26 @@ const encodeArgs = (list, output, offset = 0) => [
   output
 ];
 
+// A still page sends no frames for up to MAX_GAP_SECONDS, and ffmpeg must not close up such gaps.
+const exportArgs = (input, output) => [
+  'ffmpeg',
+  '-hide_banner',
+  '-loglevel',
+  'error',
+  '-y',
+  '-dts_delta_threshold',
+  String(2 * MAX_GAP_SECONDS),
+  '-i',
+  input,
+  '-c',
+  'copy',
+  '-movflags',
+  '+faststart',
+  '-f',
+  'mp4',
+  output
+];
+
 // Written next to it and renamed, so a crash never leaves half a file.
 const writeAtomic = async (file, content) => {
   await writeFile(`${file}.part`, content);
@@ -294,12 +327,12 @@ const createRecorder = ({
   // A crash may leave more bytes in video.ts than this says, but never fewer.
   const readVideo = async (tabDir) => {
     try {
-      const { bytes, seconds, last } = JSON.parse(await readFile(path.join(tabDir, VIDEO_STATE_FILE), 'utf8'));
+      const { bytes, seconds, last, mp4 } = JSON.parse(await readFile(path.join(tabDir, VIDEO_STATE_FILE), 'utf8'));
       if (Number.isSafeInteger(bytes) && bytes >= 0 && Number.isFinite(seconds) && typeof last === 'string') {
-        return { bytes, seconds, last };
+        return { bytes, seconds, last, mp4: Number.isSafeInteger(mp4) ? mp4 : -1 };
       }
     } catch {}
-    return { bytes: 0, seconds: 0, last: '' };
+    return { bytes: 0, seconds: 0, last: '', mp4: -1 };
   };
 
   // MPEG-TS is made to be joined byte by byte. Bytes past what video.json
@@ -319,6 +352,23 @@ const createRecorder = ({
       path.join(tabDir, VIDEO_STATE_FILE),
       JSON.stringify({ ...next, bytes: video.bytes + data.length })
     );
+  };
+
+  // MP4 cannot be appended to, so remake it from video.ts; only on the queue, so no append runs meanwhile.
+  const writeMp4 = async (tabDir) => {
+    const { mp4, ...state } = await readVideo(tabDir);
+    if (state.bytes === 0) return null;
+    const output = path.join(tabDir, MP4_FILE);
+    // An append drops the MP4 byte count from video.json, so a match means it is current.
+    if (mp4 === state.bytes && existsSync(output)) return output;
+    // Cut what a crashed append left, so the MP4 has only whole segments.
+    const video = path.join(tabDir, VIDEO_FILE);
+    if ((await stat(video)).size > state.bytes) await truncate(video, state.bytes);
+    const { code, stderr } = await runImpl(exportArgs(video, `${output}.part`));
+    if (code !== 0) throw new Error(stderr.trim() || `ffmpeg exited with ${code}`);
+    await rename(`${output}.part`, output);
+    await writeAtomic(path.join(tabDir, VIDEO_STATE_FILE), JSON.stringify({ ...state, mp4: state.bytes }));
+    return output;
   };
 
   // Appends one segment to the video. Returns false when ffmpeg failed on it
@@ -372,11 +422,18 @@ const createRecorder = ({
 
   // Every list that waits in the tab, oldest first, so a failed segment is
   // tried again before any later one is appended.
-  const encode = async ({ browserId, tabDir }) => {
+  const encode = async ({ browserId, tabDir, final = false }) => {
     const lists = (await readdir(tabDir).catch(() => [])).filter((name) => LIST_FILE.test(name)).sort();
     for (const list of lists) {
       if (stopping) return;
       if (!(await encodeSegment({ browserId, tabDir, name: list.slice(0, -4) }))) return;
+    }
+    // A download makes it if it is missing.
+    if (final && !stopping) {
+      await writeMp4(tabDir).catch((error) => {
+        // No news if the browser stopped, and its dir went, while it ran.
+        if (existsSync(tabDir)) warn('RECORDING unable to write the MP4', browserId, error);
+      });
     }
   };
 
@@ -464,8 +521,8 @@ const createRecorder = ({
   };
 
   // Ends the tab's segment at endAt. With carry, its last frame starts the
-  // next one, as the page still shows it.
-  const close = async (state, tab, endAt, { carry = false } = {}) => {
+  // next one, as the page still shows it. With final, the MP4 is also made.
+  const close = async (state, tab, endAt, { carry = false, final = false } = {}) => {
     const entry = state.tabs.get(tab);
     if (!entry || entry.frames.length === 0) return;
     const tabDir = path.join(state.dir, tab);
@@ -486,7 +543,7 @@ const createRecorder = ({
       entry.frames.push({ ms, seen, bytes: last.bytes });
       entry.bytes = last.bytes;
     }
-    void enqueue({ browserId: state.browserId, tabDir });
+    void enqueue({ browserId: state.browserId, tabDir, final });
   };
 
   const addFrame = async (state, record) => {
@@ -505,12 +562,12 @@ const createRecorder = ({
   };
 
   const closeAll = async (state, endAt) => {
-    for (const tab of state.tabs.keys()) await close(state, tab, endAt);
+    for (const tab of state.tabs.keys()) await close(state, tab, endAt, { final: true });
   };
 
   const end = async (state, event) => {
     if (event.event === 'tab-closed') {
-      await close(state, event.tab, event.time);
+      await close(state, event.tab, event.time, { final: true });
     } else {
       // A start with frames left means the stop was lost, e.g. as cdp-trace was killed.
       await closeAll(state, event.time);
@@ -724,7 +781,43 @@ const createRecorder = ({
     await queue;
   };
 
-  return { forward, forwardAll, forget, start, stop, idle };
+  /**
+   * The tabs that have video, and how long it is.
+   * @param {string} browserId
+   * @returns {Promise<{tab: string, seconds: number, bytes: number}[]>}
+   */
+  const listRecordings = async (browserId) => {
+    if (!isWellFormedBrowserId(browserId)) return [];
+    const dir = browserDir(browserId);
+    const tabs = (await readdir(dir, { withFileTypes: true }).catch(() => [])).filter(
+      (entry) => entry.isDirectory() && TAB_ID.test(entry.name)
+    );
+    const result = [];
+    for (const { name: tab } of tabs) {
+      const { bytes, seconds } = await readVideo(path.join(dir, tab));
+      if (bytes === 0) continue;
+      result.push({ tab, seconds: Math.round(seconds * 1000) / 1000, bytes });
+    }
+    return result;
+  };
+
+  /**
+   * The MP4 of a tab's video, remade if out of date, or null if the tab has none.
+   * @param {string} browserId
+   * @param {string} tab
+   */
+  const exportRecording = async (browserId, tab) => {
+    if (!isWellFormedBrowserId(browserId) || typeof tab !== 'string' || !TAB_ID.test(tab)) return null;
+    const tabDir = path.join(browserDir(browserId), tab);
+    const job = queue.then(() => writeMp4(tabDir));
+    queue = job.then(
+      () => {},
+      () => {}
+    );
+    return job;
+  };
+
+  return { forward, forwardAll, forget, start, stop, idle, listRecordings, exportRecording };
 };
 
 export {
@@ -736,6 +829,7 @@ export {
   concatList,
   createRecorder,
   encodeArgs,
+  exportArgs,
   parseScreencast,
   parseScreencastHeader,
   punchArgs,
