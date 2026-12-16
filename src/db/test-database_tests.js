@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 process.env.PGLITE_DATA_DIR = 'memory://';
 
 const { getDatabase } = await import('./database.js');
-const { resetDatabase, assertDisposable } = await import('./test-database.js');
+const { resetDatabase } = await import('./test-database.js');
 
 const insertUser = async (email) => {
   const database = await getDatabase();
@@ -25,7 +25,7 @@ test('a reset empties the tables, restarts the ids and keeps the migrations', as
   assert.equal(await insertUser('b@example.com'), firstId);
 });
 
-test('a reset drops the schemas that a library added, such as pg-boss', async () => {
+test('a reset drops the pg-boss schema', async () => {
   const database = await getDatabase();
   await database.exec('CREATE SCHEMA pgboss; CREATE TABLE pgboss.job (id int); INSERT INTO pgboss.job VALUES (1)');
 
@@ -35,11 +35,9 @@ test('a reset drops the schemas that a library added, such as pg-boss', async ()
   assert.deepEqual(rows, []);
 });
 
-test('only an in-memory database may be reset', () => {
-  assert.doesNotThrow(() => assertDisposable({ databaseUrl: '', pgliteDataDir: 'memory://' }));
-  assert.throws(() => assertDisposable({ databaseUrl: '', pgliteDataDir: '/data/pglite' }), /memory:/);
-  assert.throws(
-    () => assertDisposable({ databaseUrl: 'postgres://localhost/app', pgliteDataDir: 'memory://' }),
-    /memory:/
-  );
+test('only an in-memory database may be reset', async () => {
+  const postgres = { databaseUrl: 'postgres://localhost/app', pgliteDataDir: 'memory://' };
+  const onDisk = { databaseUrl: '', pgliteDataDir: '/data/pglite' };
+  await assert.rejects(resetDatabase(postgres), /memory:/);
+  await assert.rejects(resetDatabase(onDisk), /memory:/);
 });
