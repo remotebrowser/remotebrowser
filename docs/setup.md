@@ -22,6 +22,13 @@ sudo apt-get install qemu-system-x86 qemu-system-modules-opengl qemu-utils zstd 
 sudo usermod -aG kvm "$USER"                                                                    # then log out and log back in
 ```
 
+On Fedora, install them with:
+
+```bash
+sudo dnf install qemu-system-x86-core qemu-img qemu-ui-dbus qemu-device-display-virtio-gpu-pci zstd gcc    # on Arm: qemu-system-aarch64-core
+sudo usermod -aG kvm "$USER"                                                                                # then log out and log back in
+```
+
 Get the source:
 
 ```bash

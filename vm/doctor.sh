@@ -1,6 +1,6 @@
 #!/bin/sh
-# Check that this host can run the browser VMs. QEMU and hardware
-# virtualization (KVM on Linux, HVF on macOS) are required; without zstd,
+# Check that this host can run the browser VMs. QEMU with the virtio-gpu-pci
+# device and hardware virtualization (KVM on Linux, HVF on macOS) are required; without zstd,
 # suspended VMs only take more disk space, and without QEMU's D-Bus display
 # or vm/send-fd, the API cannot read where the mouse pointer is.
 
@@ -30,6 +30,12 @@ version=$("$qemu" --version 2>/dev/null | head -n 1) || fatal "$qemu does not ru
 [ -n "$version" ] || fatal "$qemu does not run"
 ok "$version"
 
+# Every VM draws its screen on this device (src/vm/qemu.js). Some distros,
+# such as Fedora, ship it in a separate package.
+"$qemu" -device help 2>/dev/null | grep -q '^name "virtio-gpu-pci"' ||
+  fatal "QEMU has no virtio-gpu-pci device (on Fedora, install qemu-device-display-virtio-gpu-pci)"
+ok "QEMU has the virtio-gpu-pci device"
+
 # The server creates each VM's disk overlay with qemu-img.
 command -v qemu-img >/dev/null 2>&1 || fatal "qemu-img is not installed"
 
@@ -44,7 +50,7 @@ fi
 if "$qemu" -display help 2>/dev/null | grep -qx dbus; then
   ok "QEMU has the D-Bus display"
 else
-  warn "QEMU has no D-Bus display (on Debian or Ubuntu, install qemu-system-modules-opengl), so the API cannot read where the mouse pointer is"
+  warn "QEMU has no D-Bus display (on Debian or Ubuntu, install qemu-system-modules-opengl; on Fedora, qemu-ui-dbus), so the API cannot read where the mouse pointer is"
 fi
 if [ -x "$(dirname "$0")/send-fd" ]; then
   ok "vm/send-fd is built"
