@@ -11,8 +11,8 @@ const VNC_PORT = 5900;
 // buildQemuArgs changes them, or snapshots change how they are kept, so older
 // snapshots are saved again. Each VM records the version it started with,
 // and a new device must depend on it, so a VM suspended before the change
-// still resumes. Version 7 adds the serial port for cdp.log.
-const MACHINE_VERSION = 7;
+// still resumes. Version 7 adds the port for cdp.log, 8 for screencast.rec.
+const MACHINE_VERSION = 8;
 
 // VMs from before they recorded their version have none.
 const machineVersion = (machine) => machine?.version ?? 6;
@@ -165,6 +165,15 @@ const buildQemuArgs = ({
           `file,id=cdp,path=${path.join(dir, 'cdp.log')},append=on`,
           '-device',
           'virtserialport,chardev=cdp,name=org.remotebrowser.cdp.0'
+        ]
+      : []),
+    // The recording's frames (recording.js). Append, as for cdp.log.
+    ...(machineVersion({ version }) >= 8
+      ? [
+          '-chardev',
+          `file,id=screencast,path=${path.join(dir, 'screencast.rec')},append=on`,
+          '-device',
+          'virtserialport,chardev=screencast,name=org.remotebrowser.screencast.0'
         ]
       : []),
     // QEMU's control socket, used to suspend the VM. The dir is private to

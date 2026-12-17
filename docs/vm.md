@@ -84,6 +84,7 @@ Each line is one event as a JSON object, in [JSON Lines](https://jsonlines.org),
 - `url-changed`: the URL changes with no new document, e.g. with `history.pushState` or a link to a `#` fragment, as in single-page apps.
 - `tab-crashed`: the tab's renderer is gone, e.g. out of memory. The tab stays open, with nothing in it.
 - `connected` and `disconnected`: the trace starts or stops following the browser, e.g. when it restarts.
+- `recording-started` and `recording-stopped`: the screencast of the tabs starts or stops, as the host turns recording on or off. The frames go to another port, `screencast.rec`.
 
 The strings keep the escapes of the JSON that the browser sends. A string longer than 1024 bytes is cut, never inside an escape or a character, and the line lists it, e.g. `"truncated":["url"]`, or `"truncated":["from","to"]`. `parseCdpLog` in `src/vm/cdp.js` reads the file into objects such as `{event: 'navigation', time, tab, status: 200, url}`. It skips a last line with no newline, which the guest may still be writing. The app sends the events to its own log too, see [Instrumentation](instrumentation.md#browser-activities).
 

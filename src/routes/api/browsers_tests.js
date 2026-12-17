@@ -102,7 +102,9 @@ test('every endpoint answers 401 with a Bearer challenge without an API key', as
     ['POST', '/api/v1/browsers/Bxxxxxx/handles'],
     ['POST', '/api/v1/browsers/Bxxxxxx/keyboard'],
     ['POST', '/api/v1/browsers/Bxxxxxx/mouse'],
-    ['GET', '/api/v1/browsers/Bxxxxxx/mouse']
+    ['GET', '/api/v1/browsers/Bxxxxxx/mouse'],
+    ['POST', '/api/v1/browsers/Bxxxxxx/recording/start'],
+    ['POST', '/api/v1/browsers/Bxxxxxx/recording/stop']
   ]) {
     for (const apiKey of [undefined, 'sk-rb-v1-nope']) {
       const res = await call(app, path, { method, apiKey });
@@ -1196,4 +1198,68 @@ test('POST /handles answers 404 for a browser outside the key’s workspace, and
   const res = await postHandle(app, suspended, apiKey);
   assert.equal(res.status, 409);
   assert.equal((await res.json()).status, 'suspended');
+});
+
+test('POST /:id/recording/start and /stop turn the recording on and off', async () => {
+  const { userId, workspaceId } = await makeUser();
+  const apiKey = await makeKey({ workspaceId, userId });
+  const publicId = await makeBrowser({ workspaceId, userId });
+  const set = [];
+  fakeVms({
+    setRecording: async (browserId, on) => {
+      set.push([browserId, on]);
+    }
+  });
+  const started = await call(setupApp(), `/api/v1/browsers/${publicId}/recording/start`, { method: 'POST', apiKey });
+  assert.equal(started.status, 200);
+  assert.deepEqual(await started.json(), { browser_id: publicId, recording: true });
+  const stopped = await call(setupApp(), `/api/v1/browsers/${publicId}/recording/stop`, { method: 'POST', apiKey });
+  assert.deepEqual(await stopped.json(), { browser_id: publicId, recording: false });
+  assert.deepEqual(set, [
+    ['Qabc12345', true],
+    ['Qabc12345', false]
+  ]);
+  fakeVms({ setRecording: async () => Promise.reject(new Error('started before browsers could record')) });
+  const failed = await call(setupApp(), `/api/v1/browsers/${publicId}/recording/start`, { method: 'POST', apiKey });
+  assert.equal(failed.status, 502);
+  assert.deepEqual(await failed.json(), { error: 'Unable to start the recording. Please try again.' });
+});
+
+test('POST /:id/recording/start answers 409 for a browser that is not running, and 404 for none', async () => {
+  const { userId, workspaceId } = await makeUser();
+  const apiKey = await makeKey({ workspaceId, userId });
+  const suspended = await makeBrowser({ workspaceId, userId, status: 'suspended' });
+  fakeVms({ setRecording: async () => assert.fail('no recording for a suspended browser') });
+  const asleep = await call(setupApp(), `/api/v1/browsers/${suspended}/recording/start`, { method: 'POST', apiKey });
+  assert.equal(asleep.status, 409);
+  assert.deepEqual(await asleep.json(), {
+    error: 'Only a running browser can start recording.',
+    browser_id: suspended,
+    status: 'suspended'
+  });
+  const missing = await call(setupApp(), '/api/v1/browsers/Bxxxxxx/recording/start', { method: 'POST', apiKey });
+  assert.equal(missing.status, 404);
+});
+
+test('the recording endpoints answer 403 to a User who did not create the browser', async () => {
+  const owner = await makeUser('owner@example.com');
+  const { userId } = await makeUser();
+  await createWorkspace({ name: 'Acme', ownerId: owner.userId, workspaceId: 3333 });
+  await createCollaborator({
+    workspaceId: 3333,
+    userId,
+    email: 'user@example.com',
+    role: 'User',
+    workspaceName: 'Acme'
+  });
+  const apiKey = await makeKey({ workspaceId: 3333, userId });
+  const publicId = await makeBrowser({ workspaceId: 3333, userId: owner.userId });
+  fakeVms({ setRecording: async () => assert.fail('not allowed') });
+  for (const [method, path] of [
+    ['POST', 'recording/start'],
+    ['POST', 'recording/stop']
+  ]) {
+    const res = await call(setupApp(), `/api/v1/browsers/${publicId}/${path}`, { method, apiKey });
+    assert.equal(res.status, 403, path);
+  }
 });

@@ -12,13 +12,23 @@
 //   url-changed tab url
 //   tab-crashed tab status code
 //   tab-closed tab
+//   recording-started, recording-stopped
 // Strings keep the browser's JSON escapes, so no JSON encoder is needed here.
 // A cut string is listed in "truncated", e.g. "truncated":["url"].
+//
+// While the host's recording flag says "on", it also records each tab with a
+// screencast, to a second port that QEMU saves as screencast.rec. That port
+// has only frames, each a line of JSON with "tab", "ts" (when the browser
+// drew it, in seconds), and "bytes", then the JPEG, "bytes" long, and a
+// newline. The JPEG is raw, as base64 would make it a third bigger. The
+// events above say when the recording and each tab end.
 // For strcasestr and memmem.
 #define _GNU_SOURCE
 #include <arpa/inet.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <netinet/in.h>
+#include <poll.h>
 #include <signal.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -31,6 +41,13 @@
 
 // The browser serves CDP on the guest's loopback only (browser.env).
 #define CDP_PORT 9221
+// The host writes "on" or "off" here through the guest agent (src/vm/recording.js).
+#ifndef RECORDING_FLAG
+#define RECORDING_FLAG "/etc/remotebrowser/recording"
+#endif
+#define RECORDING_CHECK_MS 200
+// The browser's own JPEG quality, 80, and the JPEG is kept as it sends it.
+#define SCREENCAST_PARAMS "{\"format\":\"jpeg\",\"maxWidth\":1920,\"maxHeight\":1080}"
 // A larger message, e.g. one with huge headers, is skipped.
 #define MESSAGE_MAX (64u << 20)
 #define ID_MAX 64
@@ -172,14 +189,21 @@ static span text(const char *s) { return (span){s, strlen(s)}; }
 static const char *truncated[4];
 static size_t truncated_count;
 
-static void begin(const char *event) {
+// The time now in UTC, e.g. 2026-11-06T00:02:38.217Z.
+static void now_utc(char when[48]) {
   struct timespec now;
   struct tm tm;
-  char when[32];
+  char seconds[24];
   clock_gettime(CLOCK_REALTIME, &now);
   gmtime_r(&now.tv_sec, &tm);
-  strftime(when, sizeof when, "%Y-%m-%dT%H:%M:%S", &tm);
-  printf("{\"event\":\"%s\",\"time\":\"%s.%03ldZ\"", event, when, now.tv_nsec / 1000000);
+  strftime(seconds, sizeof seconds, "%Y-%m-%dT%H:%M:%S", &tm);
+  snprintf(when, 48, "%s.%03ldZ", seconds, now.tv_nsec / 1000000);
+}
+
+static void begin(const char *event) {
+  char when[48];
+  now_utc(when);
+  printf("{\"event\":\"%s\",\"time\":\"%s\"", event, when);
   truncated_count = 0;
 }
 
@@ -228,6 +252,107 @@ static void end(void) {
 static void note(const char *event) {
   begin(event);
   end();
+}
+
+// The recording.
+
+// Opened by systemd (OpenFile=), as the dynamic user may not open the port.
+static int screencast_fd = -1;
+// As the flag said at the last check.
+static int recording;
+
+static int listen_fd(const char *name) {
+  const char *pid = getenv("LISTEN_PID"), *count = getenv("LISTEN_FDS"), *names = getenv("LISTEN_FDNAMES");
+  if (!pid || !count || !names || strtol(pid, NULL, 10) != (long)getpid()) return -1;
+  long n = strtol(count, NULL, 10);
+  size_t len = strlen(name);
+  for (long i = 0; i < n; i++) {
+    const char *colon = strchr(names, ':');
+    size_t name_len = colon ? (size_t)(colon - names) : strlen(names);
+    if (name_len == len && memcmp(names, name, len) == 0) return 3 + (int)i;
+    if (!colon) break;
+    names = colon + 1;
+  }
+  return -1;
+}
+
+static int is_number(span v) {
+  if (v.n == 0 || v.n >= 32) return 0;
+  for (size_t i = 0; i < v.n; i++) {
+    if (!strchr("0123456789.eE+-", v.p[i])) return 0;
+  }
+  return 1;
+}
+
+static int write_all(int fd, const void *data, size_t len);
+
+static const span none = {"", 0};
+
+static int base64_value(unsigned char c) {
+  if (c >= 'A' && c <= 'Z') return c - 'A';
+  if (c >= 'a' && c <= 'z') return c - 'a' + 26;
+  if (c >= '0' && c <= '9') return c - '0' + 52;
+  if (c == '+') return 62;
+  if (c == '/') return 63;
+  return -1;
+}
+
+// out must hold in.n / 4 * 3 bytes. Returns -1 if in is not base64.
+static long base64_decode(span in, unsigned char *out) {
+  size_t n = in.n;
+  if (n == 0 || n % 4) return -1;
+  size_t pad = in.p[n - 1] == '=' ? (in.p[n - 2] == '=' ? 2 : 1) : 0;
+  size_t len = 0;
+  for (size_t i = 0; i < n; i += 4) {
+    unsigned long bits = 0;
+    for (size_t j = 0; j < 4; j++) {
+      int v = i + j >= n - pad ? 0 : base64_value((unsigned char)in.p[i + j]);
+      if (v < 0) return -1;
+      bits = bits << 6 | (unsigned long)v;
+    }
+    out[len++] = (unsigned char)(bits >> 16);
+    out[len++] = (unsigned char)(bits >> 8);
+    out[len++] = (unsigned char)bits;
+  }
+  return (long)(len - pad);
+}
+
+// A single write keeps the frame whole. A failed write ends only the recording.
+static void port_frame(const char *target, span ts, span data) {
+  if (screencast_fd < 0 || data.n == 0) return;
+  // The header, with room for the size, which comes after decoding.
+  size_t room = 128 + ID_MAX + ts.n;
+  char *record = malloc(room + data.n / 4 * 3 + 1);
+  if (!record) return;
+  unsigned char *jpeg = (unsigned char *)record + room;
+  long bytes = base64_decode(data, jpeg);
+  if (bytes <= 0) {
+    free(record);
+    return;
+  }
+  int len;
+  if (ts.n) {
+    len = snprintf(record, room, "{\"tab\":\"%s\",\"ts\":%.*s,\"bytes\":%ld}\n", target, (int)ts.n, ts.p, bytes);
+  } else {
+    // The browser may not say when it drew the frame.
+    struct timespec now;
+    clock_gettime(CLOCK_REALTIME, &now);
+    len = snprintf(record, room, "{\"tab\":\"%s\",\"ts\":%ld.%06ld,\"bytes\":%ld}\n", target, (long)now.tv_sec,
+                   now.tv_nsec / 1000, bytes);
+  }
+  if (len < 0 || (size_t)len >= room) {
+    free(record);
+    return;
+  }
+  size_t n = (size_t)len;
+  memmove(record + n, jpeg, (size_t)bytes);
+  n += (size_t)bytes;
+  record[n++] = '\n';
+  if (write_all(screencast_fd, record, n)) {
+    close(screencast_fd);
+    screencast_fd = -1;
+  }
+  free(record);
 }
 
 // The connection.
@@ -563,6 +688,8 @@ static void attached(int fd, span params) {
       command(fd, session, "Network.enable", "{}");
       // Needed to see URL changes within a page.
       command(fd, session, "Page.enable", "{}");
+      // Before the tab runs, so its first paint is in the recording.
+      if (recording) command(fd, session, "Page.startScreencast", SCREENCAST_PARAMS);
     }
   }
   // Each new target waits for this, so its first navigation is in the trace.
@@ -574,9 +701,46 @@ static void detached(span params) {
   if (!t) return;
   begin("tab-closed");
   field("tab", text(t->target));
+  // The host finishes the tab's video on it.
   end();
   forget_session(t->session);
   *t = tabs[--tab_count];
+}
+
+// Starts or stops the screencast of every tab when the flag changes.
+static void check_recording(int fd) {
+  static struct timespec last;
+  struct timespec now;
+  clock_gettime(CLOCK_MONOTONIC, &now);
+  long elapsed_ms = (now.tv_sec - last.tv_sec) * 1000 + (now.tv_nsec - last.tv_nsec) / 1000000;
+  if (elapsed_ms < RECORDING_CHECK_MS) return;
+  last = now;
+  char flag[4] = {0};
+  int flag_fd = open(RECORDING_FLAG, O_RDONLY | O_CLOEXEC);
+  if (flag_fd >= 0) {
+    if (read(flag_fd, flag, sizeof flag - 1) < 0) flag[0] = 0;
+    close(flag_fd);
+  }
+  int on = screencast_fd >= 0 && flag[0] == 'o' && flag[1] == 'n' && (flag[2] == 0 || flag[2] == '\n');
+  if (on == recording) return;
+  recording = on;
+  note(on ? "recording-started" : "recording-stopped");
+  for (size_t i = 0; i < tab_count; i++) {
+    command(fd, tabs[i].session, on ? "Page.startScreencast" : "Page.stopScreencast", on ? SCREENCAST_PARAMS : "{}");
+  }
+}
+
+// The browser waits for the ack, so a slow port only slows the frames, never queues them.
+static void screencast_frame(int fd, tab *t, span params) {
+  span ack, ts;
+  if (!get(params, "sessionId", &ack) || !is_number(ack)) return;
+  if (recording) {
+    if (!get(params, "metadata.timestamp", &ts) || !is_number(ts)) ts = none;
+    port_frame(t->target, ts, get_string(params, "data"));
+  }
+  char json[64];
+  snprintf(json, sizeof json, "{\"sessionId\":%.*s}", (int)ack.n, ack.p);
+  command(fd, t->session, "Page.screencastFrameAck", json);
 }
 
 static void request_sent(tab *t, span params) {
@@ -684,6 +848,8 @@ static void handle(int fd, span msg) {
       loading_failed(t, params);
     } else if (is(method, "Page.navigatedWithinDocument")) {
       url_changed(t, params);
+    } else if (is(method, "Page.screencastFrame")) {
+      screencast_frame(fd, t, params);
     }
   }
 }
@@ -699,11 +865,22 @@ static void trace(void) {
   if (command(r.fd, NULL, "Target.setDiscoverTargets", "{\"discover\":true}") == 0 &&
       command(r.fd, NULL, "Target.setAutoAttach", "{\"autoAttach\":true,\"waitForDebuggerOnStart\":true,\"flatten\":true}") == 0) {
     note("connected");
-    while (ws_recv(&r, &m) == 0) {
+    for (;;) {
+      check_recording(r.fd);
+      // Waits with a limit, so the flag is checked on a quiet browser too.
+      if (r.start == r.end) {
+        struct pollfd p = {.fd = r.fd, .events = POLLIN};
+        int ready = poll(&p, 1, RECORDING_CHECK_MS);
+        if (ready == 0 || (ready < 0 && errno == EINTR)) continue;
+      }
+      if (ws_recv(&r, &m)) break;
       if (!m.too_big) handle(r.fd, (span){m.data, m.len});
     }
     note("disconnected");
   }
+  // The tabs are gone, so their videos end. The next connection resumes if the flag is on.
+  if (recording) note("recording-stopped");
+  recording = 0;
   close(r.fd);
   tab_count = 0;
   memset(requests, 0, sizeof requests);
@@ -713,6 +890,7 @@ int main(void) {
   // A write to a closed socket must fail, not kill the trace.
   signal(SIGPIPE, SIG_IGN);
   srand((unsigned)time(NULL) ^ (unsigned)getpid());
+  screencast_fd = listen_fd("screencast");
   // The browser may start later, or restart. Soon after it is up, the host
   // may open a tab, whose first requests come before the trace is attached.
   const struct timespec retry = {.tv_nsec = 200 * 1000000};

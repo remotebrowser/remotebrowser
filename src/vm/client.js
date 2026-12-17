@@ -11,7 +11,8 @@ import * as host from './host.js';
 import { continueIncoming, setGuestClock } from './incoming.js';
 import { osLayout, vmLayout } from './layout.js';
 import { DEFAULT_OS, OSES, isOs, machineOs } from './os.js';
-import { ARCHES, buildQemuArgs, detectAccel, hostArch } from './qemu.js';
+import { ARCHES, buildQemuArgs, detectAccel, hostArch, machineVersion } from './qemu.js';
+import { writeGuestRecording } from './recording.js';
 import {
   DEFAULT_SCREEN_RESOLUTION,
   normalizeScreenResolution,
@@ -429,13 +430,13 @@ const createVmClient = ({
     }
   };
 
+  const readMachine = (browserId) =>
+    readFile(path.join(vmDir(browserId), 'machine.json'), 'utf8')
+      .then((text) => JSON.parse(text))
+      .catch(() => null);
+
   // The OS of a browser's VM, from its machine.json.
-  const vmOs = async (browserId) =>
-    machineOs(
-      await readFile(path.join(vmDir(browserId), 'machine.json'), 'utf8')
-        .then((text) => JSON.parse(text))
-        .catch(() => null)
-    );
+  const vmOs = async (browserId) => machineOs(await readMachine(browserId));
 
   const browserExists = async (browserId) => {
     if (!isWellFormedBrowserId(browserId)) {
@@ -497,6 +498,26 @@ const createVmClient = ({
       throw new Error('The proxy URL is empty; clear the proxy instead to connect directly');
     }
     await applyProxy(browserId, upstreamProxy);
+  };
+
+  // Starts or stops the video of each tab of a running browser (recording.js).
+  const setRecording = async (browserId, on) => {
+    if (!isWellFormedBrowserId(browserId)) {
+      throw new Error('Invalid browser id');
+    }
+    const name = vmName(browserId);
+    if (!(await browserIsRunning(browserId))) {
+      throw new Error(`${name} is not running`);
+    }
+    // Older VMs have no port for the frames (qemu.js).
+    if (machineVersion(await readMachine(browserId)) < 8) {
+      throw new Error(`${name} started before browsers could record`);
+    }
+    await writeGuestRecording({ dir: vmDir(browserId), on: Boolean(on), connectQmp });
+    consola.log(`QEMU ${on ? 'started' : 'stopped'} the recording of browser VM ${name}`, {
+      'event.domain': 'qemu',
+      'rb.runtime': 'qemu'
+    });
   };
 
   // Lets a running browser connect directly again.
@@ -758,6 +779,7 @@ const createVmClient = ({
     useMouse,
     readMouse,
     resolveCdpUrl,
+    setRecording,
     startCdpLog: cdpLog.start,
     stopCdpLog: cdpLog.stop
   };

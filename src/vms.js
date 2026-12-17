@@ -256,6 +256,14 @@ const useBrowserMouse = (browserId, actions) => changeBrowser(browserId, () => v
 const readBrowserMouse = (browserId) => attempt(browserId, () => vms.readMouse(browserId));
 
 /**
+ * Starts or stops the video of each tab of a running browser (see src/vm/recording.js).
+ * @param {string} browserId
+ * @param {boolean} on
+ * @returns {Promise<{data?: true, error?: string}>}
+ */
+const setBrowserRecording = (browserId, on) => changeBrowser(browserId, () => vms.setRecording(browserId, on));
+
+/**
  * The VM's screen as a JPEG, read over VNC, so it needs no browser in the VM.
  * Null when it cannot be read.
  * @param {{browserId: string}} params
@@ -295,5 +303,6 @@ export {
   setBrowserScreenScale,
   useBrowserKeyboard,
   useBrowserMouse,
-  readBrowserMouse
+  readBrowserMouse,
+  setBrowserRecording
 };

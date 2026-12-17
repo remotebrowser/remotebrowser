@@ -171,6 +171,18 @@ Set the tags when you launch the browser, with the `tags` setting. They cannot b
 
 _Example_: `-d '{ "tags": ["env:qa", "demo"] }'` on `POST /api/v1/browsers`.
 
+## Record a browser
+
+`POST /api/v1/browsers/{browser_id}/recording/start` starts a video of each tab of a running browser, and `POST /api/v1/browsers/{browser_id}/recording/stop` stops it. A tab that opens while the browser records is recorded too.
+
+_Example_: `curl -X POST -H "Authorization: Bearer $API_KEY" http://localhost:3000/api/v1/browsers/B5xqk2m/recording/start` returns:
+
+```json
+{ "browser_id": "B5xqk2m", "recording": true }
+```
+
+A tab is recorded only while it shows: the browser draws no frames for a tab in the background. The same people may record a browser as may terminate it. Only a running browser can start or stop recording; any other gets HTTP 409, with its `browser_id` and current `status`. A browser launched before the server could record gets HTTP 502.
+
 ## List all browsers
 
 `GET /api/v1/browsers` returns the IDs of the starting and running browsers in the key's workspace.
