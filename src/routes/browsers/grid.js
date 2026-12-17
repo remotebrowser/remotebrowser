@@ -85,7 +85,7 @@ const renderGrid = async (c) => {
     csrfToken: createCsrfToken(c),
     workspace,
     workspaces: await loadWorkspaceSwitcherItems(c),
-    breadcrumbs: buildBrowsersBreadcrumbs(workspace, 'Grid'),
+    breadcrumbs: buildBrowsersBreadcrumbs('Grid'),
     statusFilter,
     statusFilters: STATUS_FILTERS,
     statusQuery: statusFilterQuery(statusFilter),

@@ -31,7 +31,7 @@ export const renderPage = async (c, template = 'browsers/pages/show') => {
     csrfToken: createCsrfToken(c),
     workspace,
     workspaces: await loadWorkspaceSwitcherItems(c),
-    breadcrumbs: buildBrowserPageBreadcrumbs(workspace, result.data.publicId, result.data.browserName, pageId),
+    breadcrumbs: buildBrowserPageBreadcrumbs(result.data.publicId, result.data.browserName, pageId),
     browser: result.data,
     pageId,
     // Mirrors cdpUrl gating: a stale pageId simply renders a broken image.

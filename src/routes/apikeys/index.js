@@ -86,7 +86,7 @@ routes.get('/', requireUser, requireWorkspaceRole('User'), async (c) => {
       csrfToken: createCsrfToken(c),
       workspace,
       workspaces: await loadWorkspaceSwitcherItems(c),
-      breadcrumbs: buildBreadcrumbs(workspace, 'API keys'),
+      breadcrumbs: buildBreadcrumbs('API keys'),
       apiKeys,
       showCreator: seesAllApiKeys(workspace),
       // Offered too when the count failed: the generate page checks again.

@@ -31,7 +31,7 @@ const renderWorkspaceInvite = async (c, data = {}) => {
     error: null,
     workspace,
     workspaces: await loadWorkspaceSwitcherItems(c),
-    breadcrumbs: buildCollaboratorsBreadcrumbs(workspace, 'Invite'),
+    breadcrumbs: buildCollaboratorsBreadcrumbs('Invite'),
     ...data
   });
 };

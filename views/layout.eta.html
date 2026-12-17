@@ -10,9 +10,7 @@
     <meta name="htmx-config" content='{"includeIndicatorStyles": false}' />
   </head>
   <body class="<%= it.bodyClass || '' %>">
-    <% /* The sign-in pages place the body's children in their own grid, so they get no wrapper. */ %> <% if
-    (it.bodyClass === 'auth') { %> <%~ it.body %> <% } else { %>
     <div class="page-content"><%~ it.body %></div>
-    <% } %> <%~ include('footer', it) %>
+    <%~ include('footer', it) %>
   </body>
 </html>

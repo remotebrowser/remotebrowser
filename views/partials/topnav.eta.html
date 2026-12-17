@@ -1,5 +1,10 @@
-<nav class="topnav">
-  <a href="/" class="topnav-brand">Remote Browser</a>
+<nav class="topnav" aria-label="Main">
+  <div class="topnav-scope">
+    <a href="/" class="topnav-brand">Remote Browser</a>
+    <% if (it.workspace && it.workspaces) { %>
+    <span class="topnav-separator" aria-hidden="true">/</span>
+    <%~ include('/partials/workspace-switcher', it) %> <% } %>
+  </div>
   <div class="topnav-account">
     <%~ include('theme-toggle') %>
     <span><%= it.email %></span>

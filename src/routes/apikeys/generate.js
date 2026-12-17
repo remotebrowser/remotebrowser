@@ -25,7 +25,7 @@ const renderPage = async (c, template, data) => {
     csrfToken: createCsrfToken(c),
     workspace,
     workspaces: await loadWorkspaceSwitcherItems(c),
-    breadcrumbs: buildApiKeysBreadcrumbs(workspace, 'Generate'),
+    breadcrumbs: buildApiKeysBreadcrumbs('Generate'),
     ...data
   });
 };

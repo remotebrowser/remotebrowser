@@ -186,7 +186,7 @@ a {
 }
 
 .theme-toggle:has(.theme-input:focus-visible),
-.breadcrumb-switcher-toggle-input:focus-visible ~ .breadcrumb-switcher-trigger {
+.workspace-switcher-toggle-input:focus-visible ~ .workspace-switcher-trigger {
   outline: 2px solid var(--link);
   outline-offset: 2px;
 }
@@ -312,7 +312,6 @@ button {
   justify-self: start;
 }
 
-/* The footer stays at the bottom of the window when a page is short. */
 body:not(.auth) {
   display: flex;
   flex-direction: column;
@@ -776,9 +775,22 @@ a:is(.btn-primary, .btn-secondary, .btn-danger) {
   justify-content: space-between;
   gap: 1rem;
   flex-wrap: wrap;
-  margin-bottom: 1.5rem;
+  margin-bottom: 2rem;
   padding-bottom: 0.75rem;
   border-bottom: 1px solid var(--border);
+}
+
+.topnav-scope {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  min-width: 0;
+}
+
+.topnav-separator {
+  color: var(--border-strong);
+  font-size: 1.25rem;
+  font-weight: 300;
 }
 
 .topnav-brand {
@@ -904,9 +916,8 @@ a:is(.btn-primary, .btn-secondary, .btn-danger) {
   margin-bottom: 1rem;
 }
 
-/* The API key count with the button to make one, on the workspace page and on
-   the list. */
-.api-key-summary {
+.api-key-summary,
+.home-card-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -959,10 +970,8 @@ a:is(.btn-primary, .btn-secondary, .btn-danger) {
   }
 }
 
-/* Four or five columns do not fit a phone, so each key becomes a card: the
-   name on top, its key preview under it, then one labelled line per detail. */
 @media (max-width: 40rem) {
-  .api-keys-table thead {
+  .stacked-table thead {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -971,29 +980,29 @@ a:is(.btn-primary, .btn-secondary, .btn-danger) {
     white-space: nowrap;
   }
 
-  .api-keys-table,
-  .api-keys-table tbody,
-  .api-keys-table tr,
-  .api-keys-table td {
+  .stacked-table,
+  .stacked-table tbody,
+  .stacked-table tr,
+  .stacked-table td {
     display: block;
   }
 
-  .api-keys-table tr {
+  .stacked-table tr {
     padding: 0.75rem 0;
     border-bottom: 1px solid var(--border);
   }
 
-  .api-keys-table td {
+  .stacked-table td {
     padding: 0.125rem 0;
     border-bottom: none;
   }
 
-  .api-keys-table td[data-label] {
+  .stacked-table td[data-label] {
     display: flex;
     gap: 0.5rem;
   }
 
-  .api-keys-table td[data-label]::before {
+  .stacked-table td[data-label]::before {
     content: attr(data-label);
     flex: 0 0 6rem;
     color: var(--text-muted);
@@ -1004,7 +1013,7 @@ a:is(.btn-primary, .btn-secondary, .btn-danger) {
   }
 
   /* An email can be long; let it wrap rather than push the card wider. */
-  .api-keys-table td[data-label='Created by'] {
+  .stacked-table td[data-label='Created by'] {
     overflow-wrap: anywhere;
   }
 }
@@ -1101,75 +1110,75 @@ a:is(.btn-primary, .btn-secondary, .btn-danger) {
   font-weight: bold;
 }
 
-.breadcrumb-switcher {
+.workspace-switcher {
+  --switcher-pad: 0.5rem;
+  --menu-pad: 0.25rem;
+  --item-pad: 0.625rem;
+  margin-left: calc(-1 * var(--switcher-pad));
   position: relative;
   display: inline-flex;
+  min-width: 0;
 }
 
-.breadcrumb-switcher-trigger {
+.workspace-switcher-trigger {
   display: inline-flex;
   align-items: center;
   gap: 0.375rem;
-  padding: 0.125rem 0.375rem;
-  margin: -0.125rem -0.375rem;
-  color: var(--text-muted);
+  min-width: 0;
+  padding: 0.25rem var(--switcher-pad);
+  color: var(--text);
+  font-weight: 500;
   border-radius: var(--radius);
   cursor: pointer;
 }
 
-.breadcrumb-switcher-trigger:hover {
-  color: var(--text);
+.workspace-switcher-trigger:hover,
+.workspace-switcher-toggle-input:checked ~ .workspace-switcher-trigger {
   background-color: var(--fill-soft);
 }
 
-.breadcrumb-switcher-trigger::after {
+.workspace-switcher-trigger::after {
   content: '';
+  flex: none;
   width: 0.4rem;
   height: 0.4rem;
-  border-right: 1.5px solid currentColor;
-  border-bottom: 1.5px solid currentColor;
+  border-right: 1.5px solid var(--text-muted);
+  border-bottom: 1.5px solid var(--text-muted);
   transform: translateY(-20%) rotate(45deg);
 }
 
-.breadcrumb-switcher-toggle-input:checked ~ .breadcrumb-switcher-trigger::after {
-  transform: translateY(20%) rotate(-135deg);
-}
-
-.breadcrumb-switcher-menu {
+.workspace-switcher-menu {
   visibility: hidden;
   display: flex;
   flex-direction: column;
   position: absolute;
   top: 100%;
-  /* Lines up with the trigger's hover background, which reaches past the text. */
-  left: -0.375rem;
+  left: calc(var(--switcher-pad) - 1px - var(--menu-pad) - var(--item-pad));
+  margin-top: 0.25rem;
   min-width: 14rem;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   box-shadow: 0 4px 16px rgb(0 0 0 / 0.08);
-  padding: 0.25rem;
+  padding: var(--menu-pad);
   font-size: 0.9rem;
   z-index: 10;
 }
 
-/* Hover has no touch equivalent, so the name and chevron are this checkbox's
-   label: a tap, a click, or Space opens the menu with no JS. Visually hidden
-   but still focusable. */
-.breadcrumb-switcher-toggle-input {
+.workspace-switcher-toggle-input {
   position: absolute;
   opacity: 0;
   pointer-events: none;
 }
 
-.breadcrumb-switcher-toggle-input:checked ~ .breadcrumb-switcher-menu {
+.workspace-switcher-toggle-input:checked ~ .workspace-switcher-menu {
   visibility: visible;
 }
 
-.breadcrumb-switcher-item {
+.workspace-switcher-item {
   display: block;
   width: 100%;
-  padding: 0.375rem 0.625rem;
+  padding: 0.375rem var(--item-pad);
   color: var(--text);
   text-decoration: none;
   text-align: left;
@@ -1180,23 +1189,25 @@ a:is(.btn-primary, .btn-secondary, .btn-danger) {
   cursor: pointer;
 }
 
-.breadcrumb-switcher-item:hover {
+.workspace-switcher-item:hover {
   background-color: var(--fill-soft);
 }
 
-.breadcrumb-switcher-active {
-  display: block;
-  width: 100%;
-  padding: 0.375rem 0.625rem;
-  color: var(--text);
+.workspace-switcher-active {
+  display: flex;
+  justify-content: space-between;
   font-weight: 600;
-  text-align: left;
 }
 
-.breadcrumb-switcher-divider {
+.workspace-switcher-active::after {
+  content: '✓';
+  color: var(--link);
+}
+
+.workspace-switcher-divider {
   border: none;
   border-top: 1px solid var(--border);
-  margin: 0.25rem -0.25rem;
+  margin: var(--menu-pad) calc(-1 * var(--menu-pad));
 }
 
 /* Two columns of the same width - the playground and the coding assistant on
@@ -1977,13 +1988,16 @@ footer {
 
 @media (min-width: 64rem) and (orientation: landscape) {
   body.auth {
-    display: grid;
-    grid-template-columns: 3fr 2fr;
     max-width: none;
-    min-height: 100dvh;
     margin: 0;
     padding: 0;
     background-color: var(--bg);
+  }
+
+  body.auth .page-content {
+    display: grid;
+    grid-template-columns: 3fr 2fr;
+    min-height: 100dvh;
   }
 
   body.auth .auth-aside {
@@ -2790,18 +2804,23 @@ footer {
   vertical-align: middle;
 }
 
-/* Browsers are what people come for, so they get the wide column; the things
-   set up once sit in the narrow one. */
 .home-grid {
   display: grid;
-  gap: 1.25rem;
   align-items: start;
+  gap: 1.25rem;
+}
+
+.home-main {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  gap: 1.25rem;
 }
 
 .home-rail {
   display: grid;
-  gap: 1rem;
   align-content: start;
+  gap: 1.25rem;
 }
 
 @media (min-width: 56rem) {
@@ -2853,7 +2872,9 @@ footer {
 }
 
 .home-panel-actions a:not([class]),
-.home-card a:not([class]) {
+.home-card a:not([class]),
+.home-empty-hint a,
+.home-clients-empty a {
   font-weight: 500;
   text-decoration: none;
 }
@@ -2875,12 +2896,10 @@ footer {
   border-bottom: none;
 }
 
-/* An empty panel would leave a gap next to the taller cards, so it fills the
-   row and centres its message. A list keeps its own height. */
 .home-panel:has(.home-empty) {
   display: flex;
   flex-direction: column;
-  align-self: stretch;
+  flex: 1;
 }
 
 .home-empty {
@@ -2890,7 +2909,7 @@ footer {
   align-items: center;
   justify-content: center;
   gap: 0.75rem;
-  padding: 3rem 1.5rem;
+  padding: 2.5rem 1.5rem;
   text-align: center;
 }
 
@@ -2904,12 +2923,19 @@ footer {
   color: var(--text-muted);
 }
 
-.home-empty .btn-primary {
+.home-empty :is(.btn-primary, .home-empty-hint) {
   margin-top: 0.5rem;
 }
 
-/* A browser window outline: a frame, a title bar, and three dots. */
-.home-empty-icon {
+.home-empty-hint {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.25rem 0.75rem;
+  font-size: 0.9rem;
+}
+
+.home-empty-browser-icon {
   position: relative;
   width: 3.5rem;
   height: 2.75rem;
@@ -2918,7 +2944,7 @@ footer {
   background: linear-gradient(var(--border-strong), var(--border-strong)) 0 0.625rem / 100% 2px no-repeat;
 }
 
-.home-empty-icon::before {
+.home-empty-browser-icon::before {
   content: '';
   position: absolute;
   top: 0.25rem;
@@ -2933,7 +2959,7 @@ footer {
 }
 
 .home-card {
-  padding: 1.25rem;
+  padding: 1.25rem 1.5rem;
 }
 
 .home-card h2 {
@@ -2942,7 +2968,7 @@ footer {
 }
 
 .home-card p {
-  margin: 0 0 0.75rem;
+  margin: 0 0 1rem;
   font-size: 0.9rem;
   color: var(--text-muted);
 }
@@ -2951,40 +2977,47 @@ footer {
   margin-bottom: 0;
 }
 
-/* The count gets its own line, with the buttons under it. */
-.home-card .api-key-summary p {
-  flex-basis: 100%;
-  margin: 0;
-}
-
-.home-client-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
+.home-clients-empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+  padding: 1rem 1.5rem;
   font-size: 0.9rem;
 }
 
-.home-client-list li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.25rem 0.5rem;
-  padding: 0.5rem 0;
-  border-top: 1px solid var(--border);
+.home-clients-empty p {
+  margin: 0;
+  color: var(--text-muted);
 }
 
-.home-client-used {
-  margin-left: auto;
-  color: var(--text-faint);
+.home-clients-empty strong {
+  font-weight: 500;
+  color: var(--text);
+}
+
+.home-clients-empty-links {
+  display: flex;
+  gap: 1.25rem;
 }
 
 @media (max-width: 40rem) {
   .home-panel-head,
-  .home-card {
+  .home-card,
+  .home-clients-empty {
     padding: 1rem;
   }
 
   .home-panel .roster-table :is(th, td) {
     padding: 0.75rem 1rem;
+  }
+
+  .home-panel .stacked-table tr {
+    padding: 0.75rem 1rem;
+  }
+
+  .home-panel .stacked-table td {
+    padding: 0.125rem 0;
   }
 }

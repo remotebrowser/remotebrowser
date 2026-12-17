@@ -3,7 +3,7 @@ import { consola } from 'consola/basic';
 import { eta } from '../render.js';
 import { createCsrfToken } from '../auth/csrf.js';
 import { requireUser } from '../middleware/auth.js';
-import { requireWorkspaceRole, buildBreadcrumbs, loadWorkspaceSwitcherItems } from '../middleware/workspace.js';
+import { requireWorkspaceRole, loadWorkspaceSwitcherItems } from '../middleware/workspace.js';
 import { listBrowserInstancesByWorkspace } from '../models/browsers.js';
 import { countApiKeysByUser } from '../models/apikeys.js';
 import { seesAllApiKeys, atApiKeyLimit } from './apikeys/index.js';
@@ -35,12 +35,12 @@ const renderDashboard = async (c) => {
     consola.error('API could not count the keys', { 'event.domain': 'api', 'error.type': String(apiKeyCount.error) });
   }
   const browsers = instances.filter((instance) => CURRENT_STATUSES.has(instance.status)).map(summarizeBrowserInstance);
+  const cliSessions = await loadCliSessions(c);
   return eta.render('workspace/index', {
     email: user.email,
     csrfToken: createCsrfToken(c),
     workspace,
     workspaces: await loadWorkspaceSwitcherItems(c),
-    breadcrumbs: buildBreadcrumbs(workspace),
     browsers,
     // Counts stopped browsers too, so 'Show all browsers' has a target.
     hasAnyBrowsers: instances.length > 0,
@@ -50,7 +50,8 @@ const renderDashboard = async (c) => {
     canManageAllApiKeys: seesAllApiKeys(workspace),
     // Offered too when the count failed: the generate page checks again.
     canGenerateApiKey: Boolean(apiKeyCount.error) || !atApiKeyLimit(workspace, apiKeyCount.data),
-    cliSessions: await loadCliSessions(c),
+    cliSessions,
+    showClients: browsers.length > 0 || cliSessions.length > 0,
     showCliSessionCreator: seesAllCliSessions(workspace)
   });
 };

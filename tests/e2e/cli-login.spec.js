@@ -35,7 +35,9 @@ test('the CLI logs in through the browser, and the session can be revoked', asyn
   await page.getByRole('button', { name: 'Approve' }).click();
   await expect(page.getByRole('heading', { name: 'CLI login approved' })).toBeVisible();
 
-  const issued = await (await postJson('/api/v1/auth/token', { grant_type: GRANT, device_code: started.device_code })).json();
+  const issued = await (
+    await postJson('/api/v1/auth/token', { grant_type: GRANT, device_code: started.device_code })
+  ).json();
   expect(issued.access_token).toMatch(/^rb-cli-/);
   const auth = { Authorization: `Bearer ${issued.access_token}` };
   expect((await fetch(`${BASE}/api/v1/browsers`, { headers: auth })).status).toBe(200);
@@ -45,6 +47,7 @@ test('the CLI logs in through the browser, and the session can be revoked', asyn
   await expect(page.getByRole('heading', { name: 'CLI on e2e-laptop' })).toBeVisible();
   await page.getByRole('button', { name: 'Revoke' }).click();
   await expect(page).toHaveURL('/');
-  await expect(page.getByText('No clients are connected')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'CLI on e2e-laptop' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'CLI guide →' })).toBeVisible();
   expect((await fetch(`${BASE}/api/v1/browsers`, { headers: auth })).status).toBe(401);
 });

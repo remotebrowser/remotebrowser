@@ -88,7 +88,7 @@ test('GET /workspace/delete warns that deletion is permanent and asks for the wo
   assert.doesNotMatch(body, /<h1/);
   assert.doesNotMatch(body, /browsers/i);
   // Acme Corp > Collaborators > Delete.
-  assert.match(body, /class="breadcrumb-switcher-trigger">Acme Corp</);
+  assert.match(body, /class="workspace-switcher-trigger">Acme Corp</);
   assert.match(body, /href="\/workspace">\s*Collaborators/);
   assert.match(body, /aria-current="page">\s*Delete/);
 });

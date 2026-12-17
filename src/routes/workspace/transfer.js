@@ -48,7 +48,7 @@ routes.get('/transfer', requireUser, requireWorkspaceRole('Owner'), requireShare
       csrfToken: createCsrfToken(c),
       workspace,
       workspaces: await loadWorkspaceSwitcherItems(c),
-      breadcrumbs: buildCollaboratorsBreadcrumbs(workspace, 'Make owner'),
+      breadcrumbs: buildCollaboratorsBreadcrumbs('Make owner'),
       target: found.target
     })
   );

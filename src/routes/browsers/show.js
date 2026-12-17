@@ -145,7 +145,6 @@ const statusBarData = (c, browser) => {
 // `error` reports a failed action on this page, such as a resume.
 const renderBrowser = async (c, { error = null } = {}) => {
   const user = c.get('user');
-  const workspace = c.get('workspace');
   const browser = await findBrowser(c);
   if (!browser) {
     return null;
@@ -160,7 +159,7 @@ const renderBrowser = async (c, { error = null } = {}) => {
     ...statusBarData(c, browser),
     email: user.email,
     workspaces: await loadWorkspaceSwitcherItems(c),
-    breadcrumbs: buildBrowsersBreadcrumbs(workspace, browser.browserName),
+    breadcrumbs: buildBrowsersBreadcrumbs(browser.browserName),
     error,
     // Gates the code sample and the preview column; the URL itself never
     // reaches the view.

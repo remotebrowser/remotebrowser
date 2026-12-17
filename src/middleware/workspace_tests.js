@@ -192,53 +192,30 @@ test('requireSubmittedWorkspace 409s a missing workspace field', async () => {
   assert.equal(res.status, 409);
 });
 
-test('buildBreadcrumbs on a workspace homepage: Foo (current)', () => {
-  assert.deepEqual(buildBreadcrumbs({ id: 1004, isPersonal: false, name: 'Foo' }), [
-    { label: 'Foo', href: null, switcher: true }
-  ]);
+test('buildBreadcrumbs on a workspace homepage: no trail', () => {
+  assert.deepEqual(buildBreadcrumbs(), []);
 });
 
-test('buildBreadcrumbs on a workspace sub-page: Foo (/) > Browsers (current)', () => {
-  assert.deepEqual(buildBreadcrumbs({ id: 1004, isPersonal: false, name: 'Foo' }, 'Browsers'), [
-    { label: 'Foo', href: '/', switcher: true },
-    { label: 'Browsers', href: null }
-  ]);
+test('buildBreadcrumbs on a workspace sub-page: Browsers (current)', () => {
+  assert.deepEqual(buildBreadcrumbs('Browsers'), [{ label: 'Browsers', href: null }]);
 });
 
-test('buildBreadcrumbs treats a personal workspace like any other workspace', () => {
-  assert.deepEqual(buildBreadcrumbs({ id: 1001, isPersonal: true, name: 'Personal' }, 'Browsers'), [
-    { label: 'Personal', href: '/', switcher: true },
-    { label: 'Browsers', href: null }
-  ]);
-});
-
-test('buildBreadcrumbs with no workspace at all and no page label: empty', () => {
-  assert.deepEqual(buildBreadcrumbs(null), []);
-});
-
-test('buildBreadcrumbs with no workspace but a page label: label alone (current)', () => {
-  assert.deepEqual(buildBreadcrumbs(null, 'Workspaces'), [{ label: 'Workspaces', href: null }]);
-});
-
-test('buildBrowsersBreadcrumbs hangs a browser page off the browser list, unprefixed', () => {
-  assert.deepEqual(buildBrowsersBreadcrumbs({ id: 1004, name: 'Foo' }, 'Launch'), [
-    { label: 'Foo', href: '/', switcher: true },
+test('buildBrowsersBreadcrumbs hangs a browser page off the browser list', () => {
+  assert.deepEqual(buildBrowsersBreadcrumbs('Launch'), [
     { label: 'Browsers', href: '/browsers' },
     { label: 'Launch', href: null }
   ]);
 });
 
-test('buildCollaboratorsBreadcrumbs hangs an invite page off the roster, unprefixed', () => {
-  assert.deepEqual(buildCollaboratorsBreadcrumbs({ id: 1004, name: 'Foo' }, 'Invite'), [
-    { label: 'Foo', href: '/', switcher: true },
+test('buildCollaboratorsBreadcrumbs hangs an invite page off the roster', () => {
+  assert.deepEqual(buildCollaboratorsBreadcrumbs('Invite'), [
     { label: 'Collaborators', href: '/workspace' },
     { label: 'Invite', href: null }
   ]);
 });
 
 test('buildBrowserPagesBreadcrumbs hangs the pages list off its own browser', () => {
-  assert.deepEqual(buildBrowserPagesBreadcrumbs({ id: 1004, name: 'Foo' }, 'Cwxyz2', 'calm-otter'), [
-    { label: 'Foo', href: '/', switcher: true },
+  assert.deepEqual(buildBrowserPagesBreadcrumbs('Cwxyz2', 'calm-otter'), [
     { label: 'Browsers', href: '/browsers' },
     { label: 'calm-otter', href: '/browsers/Cwxyz2' },
     { label: 'Pages', href: null }
@@ -246,8 +223,7 @@ test('buildBrowserPagesBreadcrumbs hangs the pages list off its own browser', ()
 });
 
 test('buildBrowserPageBreadcrumbs hangs a single page off the pages list', () => {
-  assert.deepEqual(buildBrowserPageBreadcrumbs({ id: 1004, name: 'Foo' }, 'Cwxyz2', 'calm-otter', 'page1'), [
-    { label: 'Foo', href: '/', switcher: true },
+  assert.deepEqual(buildBrowserPageBreadcrumbs('Cwxyz2', 'calm-otter', 'page1'), [
     { label: 'Browsers', href: '/browsers' },
     { label: 'calm-otter', href: '/browsers/Cwxyz2' },
     { label: 'Pages', href: '/browsers/Cwxyz2/pages' },

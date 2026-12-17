@@ -57,7 +57,7 @@ test('GET /workspace/invite renders the email form for an Admin+ caller in the a
   // The breadcrumb already names the workspace, so the page itself does not.
   assert.doesNotMatch(body, /<h1/);
   assert.match(body, /They join the workspace as soon as/);
-  assert.match(body, /class="breadcrumb-switcher-trigger">Acme Corp</);
+  assert.match(body, /class="workspace-switcher-trigger">Acme Corp</);
   assert.match(body, /href="\/workspace">\s*Collaborators/);
   assert.match(body, /aria-current="page">\s*Invite/);
 });

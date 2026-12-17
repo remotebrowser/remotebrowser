@@ -64,7 +64,7 @@ routes.get('/:publicId/remove', requireUser, requireWorkspaceRole('User'), requi
       csrfToken: createCsrfToken(c),
       workspace,
       workspaces: await loadWorkspaceSwitcherItems(c),
-      breadcrumbs: buildCollaboratorsBreadcrumbs(workspace, found.isSelf ? 'Leave' : 'Remove'),
+      breadcrumbs: buildCollaboratorsBreadcrumbs(found.isSelf ? 'Leave' : 'Remove'),
       target: found.target,
       isSelf: found.isSelf
     })

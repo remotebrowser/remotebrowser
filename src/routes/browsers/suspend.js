@@ -116,7 +116,7 @@ const renderSuspend = async (c, data = {}) => {
     error: null,
     workspace,
     workspaces: await loadWorkspaceSwitcherItems(c),
-    breadcrumbs: buildBrowsersBreadcrumbs(workspace, data.browser.browserName),
+    breadcrumbs: buildBrowsersBreadcrumbs(data.browser.browserName),
     // Set by secureHeaders first; the inline script reads it back for CSP.
     scriptNonce: c.get('secureHeadersNonce'),
     ...data

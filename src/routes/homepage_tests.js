@@ -81,19 +81,19 @@ test("GET / renders the visitor's own workspace, with no roster to manage", asyn
   assert.match(body, /href="\/browsers\/launch"/);
   assert.doesNotMatch(body, /Workspace Management/);
   assert.doesNotMatch(body, /href="\/workspace"/);
+  const topnav = body.match(/<nav class="topnav" aria-label="Main">[\s\S]*?<\/nav>/)[0];
   assert.match(
-    body,
-    /<nav class="breadcrumbs" aria-label="Breadcrumb">/,
-    'the same workspace trail as every other page'
+    topnav,
+    /<a href="\/" class="topnav-brand">Remote Browser<\/a>\s*<span class="topnav-separator" aria-hidden="true">\/<\/span>/,
+    'the workspace sits in the top bar, after the brand'
   );
-  // The name and its chevron open the menu as one control, so the brand is the way home.
   assert.match(
-    body,
-    /<input\s+type="checkbox"\s+id="breadcrumb-switcher-toggle"\s+class="breadcrumb-switcher-toggle-input"\s+role="button"\s+aria-haspopup="true"\s+aria-expanded="false"\s*\/>\s*<label for="breadcrumb-switcher-toggle" class="breadcrumb-switcher-trigger">Personal workspace<\/label>/
+    topnav,
+    /<input\s+type="checkbox"\s+id="workspace-switcher-toggle"\s+class="workspace-switcher-toggle-input"\s+role="button"\s+aria-haspopup="true"\s+aria-expanded="false"\s*\/>\s*<label for="workspace-switcher-toggle" class="workspace-switcher-trigger">Personal workspace<\/label>/,
+    'one control: the name opens the menu'
   );
-  assert.doesNotMatch(body, /<a href="\/" class="breadcrumb-switcher-trigger"/);
-  assert.match(body, /<a href="\/" class="topnav-brand">Remote Browser<\/a>/);
-  assert.match(body, /class="breadcrumb-switcher-item">New workspace</);
+  assert.doesNotMatch(body, /<nav class="breadcrumbs"/, 'the dashboard has no trail below the workspace');
+  assert.match(body, /class="workspace-switcher-item">New workspace</);
   assert.match(body, /<h3>No browsers yet<\/h3>/);
   assert.doesNotMatch(body, /Show all browsers/, 'nothing to show all of, when there are no browsers at all');
 });
@@ -144,9 +144,13 @@ test('GET / renders a dashboard scoped to the active shared workspace, with unpr
   );
   assert.match(body, /href="\/browsers" id="all-browsers-link">Show all browsers/);
   assert.match(body, /href="\/workspace"/);
-  assert.match(body, /class="breadcrumb-switcher-trigger">Acme Corp</);
-  assert.match(body, /class="breadcrumb-switcher-active">▸ Acme Corp</);
-  assert.match(body, /class="breadcrumb-switcher-item">Personal workspace</);
+  assert.match(body, /class="workspace-switcher-trigger">Acme Corp</);
+  assert.match(
+    body,
+    /<a href="\/" class="workspace-switcher-item workspace-switcher-active" aria-current="true">Acme Corp<\/a>/,
+    'the current workspace goes to its dashboard'
+  );
+  assert.match(body, /class="workspace-switcher-item">Personal workspace</);
 });
 
 // Dashboard shows live browsers; 'Show all browsers' reaches the rest.
@@ -199,10 +203,9 @@ test('GET / still offers "Show all browsers" when every browser has been filtere
   assert.match(body, /href="\/browsers" id="all-browsers-link">Show all browsers/);
 });
 
-test('GET / shows an empty workspace the usual sections, with an empty browser list and no API keys', async () => {
+test('GET / shows a new workspace only the browsers empty state, with the client guides under Launch', async () => {
   await makeUser();
   const body = await (await setupApp().request('/', { headers: { cookie: sessionCookie() } })).text();
-  assert.doesNotMatch(body, /Get started with/);
   assert.match(body, /<h2 id="home-browsers-title">Browsers<\/h2>/);
   assert.match(
     body,
@@ -211,10 +214,63 @@ test('GET / shows an empty workspace the usual sections, with an empty browser l
   assert.equal(body.match(/id="launch-browser-link"/g).length, 1, 'one launch button, in the empty state');
   assert.match(
     body,
-    /<h2 id="home-api-keys-title">API keys<\/h2>\s*<div class="api-key-summary">\s*<p>You have no API keys\.<\/p>\s*<a href="\/api-keys\/generate" class="btn-secondary" id="new-api-key-link">New API key<\/a>/
+    /<p class="home-empty-hint">\s*Or drive it from your tools:\s*<a href="https:\/\/remotebrowser.ai\/cli\/" id="cli-docs-link">CLI guide →<\/a>\s*<a href="https:\/\/remotebrowser.ai\/mcp\/" id="mcp-docs-link">MCP guide →<\/a>\s*<\/p>/
   );
-  assert.match(body, /<h2 id="home-clients-title">Connected clients<\/h2>/);
+  assert.doesNotMatch(body, /home-clients-title/, 'no clients panel until there is something to show');
+  assert.match(
+    body,
+    /<h2 id="home-api-keys-title">API keys<\/h2>\s*<p>You have no API keys\.<\/p>\s*<div class="home-card-actions">\s*<a href="\/api-keys\/generate" class="btn-secondary" id="new-api-key-link">New API key<\/a\s*>/
+  );
   assert.doesNotMatch(body, /<a href="\/api-keys"[ >]/);
+});
+
+test('GET / shows a compact clients row once the workspace has a browser but no client', async () => {
+  const workspaceId = await makeUser();
+  await launchBrowserInstance({ workspaceId, userId, browserName: 'calm-otter', browserDescription: '' });
+  const body = await (await setupApp().request('/', { headers: { cookie: sessionCookie() } })).text();
+  assert.match(body, /<h2 id="home-clients-title">Connected clients<\/h2>/);
+  assert.match(
+    body,
+    /<div class="home-clients-empty">\s*<p><strong>No clients connected<\/strong><br \/>Log in with the CLI, or connect an AI agent over MCP\.<\/p>\s*<div class="home-clients-empty-links">\s*<a href="https:\/\/remotebrowser.ai\/cli\/" id="cli-docs-link">CLI guide →<\/a>\s*<a href="https:\/\/remotebrowser.ai\/mcp\/" id="mcp-docs-link">MCP guide →<\/a>/
+  );
+  assert.doesNotMatch(body, /home-empty-hint/);
+});
+
+const connectCli = async ({ workspaceId, userId: owner, deviceName }) => {
+  const started = await createDeviceAuthorization({ deviceName });
+  await decideDeviceAuthorization({ userCode: started.data.userCode, approve: true, userId: owner, workspaceId });
+  await pollDeviceAuthorization({ deviceCode: started.data.deviceCode });
+};
+
+test('GET / lists the clients with who connected them, when they were last used and when they expire', async () => {
+  await makeUser();
+  await makeSharedWorkspace({ workspaceId: 4444, role: 'Admin' });
+  await connectCli({ workspaceId: 4444, userId, deviceName: 'laptop' });
+  const body = await (await setupApp().request('/', { headers: { cookie: sessionCookie(4444) } })).text();
+  assert.match(body, /<h2 id="home-clients-title">Connected clients<\/h2>/);
+  assert.match(
+    body,
+    /<th role="columnheader">Name<\/th>\s*<th role="columnheader">Created by<\/th>\s*<th role="columnheader">Last used<\/th>\s*<th role="columnheader">Expires<\/th>/
+  );
+  assert.match(body, /<td role="cell" data-label="Created by">you<\/td>/, 'your own client says you, not your email');
+  assert.match(body, /<td role="cell" data-label="Last used">\s*Never\s*<\/td>/);
+  assert.match(
+    body,
+    /<td role="cell" data-label="Expires">\s*<time datetime="[^"]+" title="[^"]+"\s*>in 30 days<\/time\s*>/
+  );
+  assert.doesNotMatch(body, /home-clients-empty|home-empty-hint/);
+});
+
+test('GET / leaves out Created by for someone who sees only their own clients', async () => {
+  await makeUser();
+  await makeSharedWorkspace({ workspaceId: 4444, role: 'User' });
+  await connectCli({ workspaceId: 4444, userId, deviceName: 'laptop' });
+  const body = await (await setupApp().request('/', { headers: { cookie: sessionCookie(4444) } })).text();
+  assert.match(
+    body,
+    /<th role="columnheader">Name<\/th>\s*<th role="columnheader">Last used<\/th>\s*<th role="columnheader">Expires<\/th>/
+  );
+  assert.doesNotMatch(body, /Created by/);
 });
 
 test("GET / counts the caller's valid API keys in the active workspace, and links to them", async () => {
@@ -235,7 +291,7 @@ test("GET / counts the caller's valid API keys in the active workspace, and link
   // Two: the expired key and the one in another workspace do not count.
   assert.match(
     body,
-    /<p>\s*You have\s*<a href="\/api-keys" id="api-keys-link"\s*>2 API keys<\/a>\.\s*<\/p>\s*<a href="\/api-keys\/generate" class="btn-secondary" id="new-api-key-link">New API key<\/a>/
+    /<p>\s*You have\s*<a href="\/api-keys" id="api-keys-link"\s*>2 API keys<\/a\s*>\.\s*<\/p>\s*<div class="home-card-actions">\s*<a href="\/api-keys\/generate" class="btn-secondary" id="new-api-key-link">New API key<\/a\s*>/
   );
   // A count only: no list, and never the key.
   assert.doesNotMatch(body, /ci-runner|api-keys-table|Show all API keys/);
@@ -246,7 +302,7 @@ test('GET / says "1 API key" for a single key', async () => {
   const workspaceId = await makeUser();
   await createApiKey({ workspaceId, userId, name: 'only', expiration: '1d' });
   const body = await (await setupApp().request('/', { headers: { cookie: sessionCookie() } })).text();
-  assert.match(body, /<p>\s*You have\s*<a href="\/api-keys" id="api-keys-link"\s*>1 API key<\/a>\.\s*<\/p>/);
+  assert.match(body, /<p>\s*You have\s*<a href="\/api-keys" id="api-keys-link"\s*>1 API key<\/a\s*>\.\s*<\/p>/);
 });
 
 // Otherwise an Admin with no keys of their own would have no way to the list of
@@ -257,7 +313,7 @@ test('GET / offers Manage API keys to an Admin of a shared workspace with no key
   const body = await (await setupApp().request('/', { headers: { cookie: sessionCookie(3333) } })).text();
   assert.match(
     body,
-    /id="new-api-key-link">New API key<\/a>\s*<a href="\/api-keys" class="btn-secondary" id="manage-api-keys-link">Manage API keys<\/a>/
+    /id="new-api-key-link">New API key<\/a\s*>\s*<a href="\/api-keys" class="btn-secondary" id="manage-api-keys-link">Manage API keys<\/a\s*>/
   );
 });
 
@@ -275,7 +331,7 @@ test('GET / leaves out Manage API keys for a User, for an Admin with keys, and i
   await createApiKey({ workspaceId: 4444, userId, name: 'mine', expiration: '1d' });
   body = await (await setupApp().request('/', { headers: { cookie: sessionCookie(4444) } })).text();
   assert.doesNotMatch(body, /Manage API keys/, 'the count already links there');
-  assert.match(body, /<a href="\/api-keys" id="api-keys-link"\s*>1 API key<\/a>/);
+  assert.match(body, /<a href="\/api-keys" id="api-keys-link"\s*>1 API key<\/a\s*>/);
 });
 
 test('GET / hides New API key once a personal workspace has 10 keys, and offers it below that', async () => {
@@ -284,12 +340,12 @@ test('GET / hides New API key once a personal workspace has 10 keys, and offers 
     await createApiKey({ workspaceId, userId, name: `key-${i}`, expiration: '1d' });
   }
   let body = await (await setupApp().request('/', { headers: { cookie: sessionCookie() } })).text();
-  assert.match(body, /class="btn-secondary" id="new-api-key-link">New API key<\/a>/);
+  assert.match(body, /class="btn-secondary" id="new-api-key-link">New API key<\/a\s*>/);
   assert.doesNotMatch(body, /api-key-limit-note/);
 
   await createApiKey({ workspaceId, userId, name: 'key-9', expiration: '1d' });
   body = await (await setupApp().request('/', { headers: { cookie: sessionCookie() } })).text();
-  assert.match(body, /<a href="\/api-keys" id="api-keys-link"\s*>10 API keys<\/a>/);
+  assert.match(body, /<a href="\/api-keys" id="api-keys-link"\s*>10 API keys<\/a\s*>/);
   assert.doesNotMatch(body, /New API key/);
   assert.match(body, /<span class="api-key-limit-note">You've reached the limit\.<\/span>/);
 });
@@ -301,7 +357,7 @@ test('GET / hides New API key once a member has 5 keys in a shared workspace', a
     await createApiKey({ workspaceId: 3333, userId, name: `key-${i}`, expiration: '1d' });
   }
   const body = await (await setupApp().request('/', { headers: { cookie: sessionCookie(3333) } })).text();
-  assert.match(body, /<a href="\/api-keys" id="api-keys-link"\s*>5 API keys<\/a>/);
+  assert.match(body, /<a href="\/api-keys" id="api-keys-link"\s*>5 API keys<\/a\s*>/);
   assert.doesNotMatch(body, /New API key/);
   assert.match(body, /You've reached the limit\./);
 });

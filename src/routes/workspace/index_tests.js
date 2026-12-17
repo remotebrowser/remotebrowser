@@ -59,7 +59,7 @@ test('GET /workspace shows the roster and pending invites for the active workspa
   assert.doesNotMatch(body, /Pending invite/);
   assert.match(body, /href="\/workspace\/invite"/);
   assert.match(body, /href="\/workspace\/delete"/);
-  assert.match(body, /class="breadcrumb-switcher-trigger">Acme Corp</);
+  assert.match(body, /class="workspace-switcher-trigger">Acme Corp</);
   assert.match(body, /aria-current="page">Collaborators/);
   assert.doesNotMatch(body, /<a href="\/workspaces">/, 'the Workspaces crumb is gone from the trail');
 });

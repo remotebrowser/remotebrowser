@@ -20,7 +20,7 @@ const renderWorkspaces = async (c, data = {}) => {
     collaborators: [...personal, ...shared],
     personalWorkspaceId: user.personalWorkspaceId,
     activeWorkspaceId: activeWorkspaceStillJoined(user, shared) ? user.activeWorkspaceId : user.personalWorkspaceId,
-    breadcrumbs: buildBreadcrumbs(null, 'Workspaces'),
+    breadcrumbs: buildBreadcrumbs('Workspaces'),
     ...data
   });
 };

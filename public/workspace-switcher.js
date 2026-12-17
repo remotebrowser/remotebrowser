@@ -1,7 +1,5 @@
-// The menu opens from a checkbox, which only closes when it is clicked again,
-// and reacts only to Space. This adds what people expect from a menu.
-const toggle = document.getElementById('breadcrumb-switcher-toggle');
-const switcher = toggle?.closest('.breadcrumb-switcher');
+const toggle = document.getElementById('workspace-switcher-toggle');
+const switcher = toggle?.closest('.workspace-switcher');
 
 const setOpen = (open) => {
   toggle.checked = open;
@@ -13,7 +11,7 @@ const closeOutside = (event) => {
 };
 
 const moveFocus = (step) => {
-  const items = [...switcher.querySelectorAll('.breadcrumb-switcher-item')];
+  const items = [...switcher.querySelectorAll('.workspace-switcher-item')];
   if (items.length === 0) return;
   setOpen(true);
   const current = items.indexOf(document.activeElement);
@@ -27,7 +25,6 @@ if (switcher) {
   document.addEventListener('focusin', closeOutside);
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape' && toggle.checked) {
-      // Focus left inside a hidden menu would be lost.
       if (switcher.contains(document.activeElement)) toggle.focus();
       setOpen(false);
     }

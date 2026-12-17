@@ -35,7 +35,7 @@ const CLI_SESSION_NOT_FOUND = {
 const toIso = (timestamp) => (timestamp === null ? null : new Date(timestamp).toISOString());
 const ago = (timestamp, now) => (timestamp === null ? null : formatRelativeTime(timestamp - now));
 
-const summarizeCliSession = (session, now) => ({
+const summarizeCliSession = (session, now, userId) => ({
   publicId: session.publicId,
   name: session.name,
   kind: session.kind === 'mcp' ? 'MCP' : 'CLI',
@@ -43,6 +43,7 @@ const summarizeCliSession = (session, now) => ({
   ipAddress: session.ipAddress,
   userAgent: session.userAgent,
   creatorEmail: session.creatorEmail,
+  isMine: session.creatorUserId === userId,
   createdAt: toIso(session.createdTimestamp),
   createdAgo: ago(session.createdTimestamp, now),
   expiresAt: toIso(session.expiresTimestamp),
@@ -59,9 +60,10 @@ const seesAllCliSessions = (workspace) => hasAdminRole(workspace.role) && !works
 // For the workspace dashboard. A read error shows an empty list.
 const loadCliSessions = async (c) => {
   const workspace = c.get('workspace');
+  const userId = c.get('user').id;
   const listed = seesAllCliSessions(workspace)
     ? await listCliSessionsByWorkspace({ workspaceId: workspace.id })
-    : await listCliSessionsByUser({ workspaceId: workspace.id, userId: c.get('user').id });
+    : await listCliSessionsByUser({ workspaceId: workspace.id, userId });
   if (listed.error) {
     consola.error('AUTH could not list the CLI sessions', {
       'event.domain': 'auth',
@@ -70,7 +72,7 @@ const loadCliSessions = async (c) => {
     return [];
   }
   const now = Date.now();
-  return listed.data.map((session) => summarizeCliSession(session, now));
+  return listed.data.map((session) => summarizeCliSession(session, now, userId));
 };
 
 // A session the caller may not manage gets the same 404 as one that does not
@@ -99,7 +101,7 @@ const renderShow = async (c, session, data = {}) => {
     error: null,
     workspace,
     workspaces: await loadWorkspaceSwitcherItems(c),
-    breadcrumbs: buildBreadcrumbs(workspace, session.name),
+    breadcrumbs: buildBreadcrumbs(session.name),
     cliSession: summarizeCliSession(session, Date.now()),
     ...data
   });

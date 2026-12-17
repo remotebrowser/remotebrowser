@@ -33,8 +33,10 @@ const signOut = async (page) => {
   await page.getByRole('button', { name: 'Sign out' }).click();
 };
 
-// Switches the active workspace from the /workspaces screen: every row but the active one
-// carries its own Switch form, so the button is scoped to the row's workspace name.
+const topBar = (page) => page.getByRole('navigation', { name: 'Main' });
+
+const openSwitcher = (page) => topBar(page).locator('label.workspace-switcher-trigger').click();
+
 const switchToWorkspace = async (page, workspaceName) => {
   await page.goto('/workspaces');
   await page.getByRole('row', { name: workspaceName }).getByRole('button', { name: 'Switch' }).click();
@@ -53,7 +55,7 @@ test.describe('workspaces', () => {
     // Creating a workspace switches into it, so the redirect lands on its roster
     // directly rather than naming the workspace in the URL.
     await expect(page).toHaveURL(/\/workspace$/);
-    await expect(page.getByLabel('Breadcrumb').getByRole('link', { name: 'Acme Corp' })).toBeVisible();
+    await expect(topBar(page).getByRole('button', { name: 'Acme Corp' })).toBeVisible();
     await expect(page.getByLabel('Breadcrumb').getByText('Collaborators')).toBeVisible();
 
     await page.getByRole('link', { name: 'Invite', exact: true }).click();
@@ -101,29 +103,29 @@ test.describe('workspaces', () => {
 
     // Creating a workspace switched into it: / and /browsers are Route Corp's now.
     await page.goto('/');
-    await expect(breadcrumb.getByRole('button', { name: 'Route Corp' })).toBeVisible();
+    await expect(topBar(page).getByRole('button', { name: 'Route Corp' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Launch a browser' })).toHaveAttribute('href', '/browsers/launch');
     await expect(page.getByRole('link', { name: 'Manage collaborators' })).toHaveAttribute('href', '/workspace');
 
     await page.goto('/browsers');
-    await expect(breadcrumb.getByRole('button', { name: 'Route Corp' })).toBeVisible();
+    await expect(topBar(page).getByRole('button', { name: 'Route Corp' })).toBeVisible();
     await expect(breadcrumb.getByText('Browsers')).toBeVisible();
     await expect(page.getByRole('link', { name: 'Launch a browser' })).toHaveAttribute('href', '/browsers/launch');
 
     // Switching back to the workspace moves the very same paths, with them.
     await switchToWorkspace(page, 'Personal');
     await expect(page).toHaveURL('/');
-    await expect(breadcrumb.getByRole('button', { name: 'Personal' })).toBeVisible();
+    await expect(topBar(page).getByRole('button', { name: 'Personal' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Manage collaborators' })).toHaveCount(0);
 
     await page.goto('/browsers');
-    await expect(breadcrumb.getByRole('button', { name: 'Personal' })).toBeVisible();
+    await expect(topBar(page).getByRole('button', { name: 'Personal' })).toBeVisible();
     await expect(breadcrumb.getByText('Browsers')).toBeVisible();
 
     // A roster the workspace does not have: asking for one lands on the dashboard.
     await page.goto('/workspace');
     await expect(page).toHaveURL('/');
-    await expect(breadcrumb.getByRole('button', { name: 'Personal' })).toBeVisible();
+    await expect(topBar(page).getByRole('button', { name: 'Personal' })).toBeVisible();
 
     // Same for deleting it, which the rules refuse outright.
     await page.goto('/workspace/delete');
@@ -134,7 +136,7 @@ test.describe('workspaces', () => {
     expect(stale.status()).toBe(404);
   });
 
-  test('the breadcrumb switcher moves workspaces from any page, and offers New workspace', async ({ page }) => {
+  test('the top bar switcher moves workspaces from any page, and offers New workspace', async ({ page }) => {
     await signIn(page, SWITCHER_OWNER_EMAIL);
 
     await page.goto('/workspaces');
@@ -143,48 +145,48 @@ test.describe('workspaces', () => {
     await page.getByRole('button', { name: 'Create workspace' }).click();
     await expect(page).toHaveURL(/\/workspace$/);
 
-    // Switch back to the personal workspace from the breadcrumb, on a page that
-    // isn't the dashboard - the whole point is not needing to visit /workspaces first.
     await page.goto('/browsers');
-    const switcher = page.getByLabel('Breadcrumb').getByRole('button', { name: 'Crumb Corp' });
-    await switcher.click();
-    await page.getByRole('button', { name: 'Personal' }).click();
+    await expect(topBar(page).getByRole('button', { name: 'Crumb Corp' })).toBeVisible();
+    await openSwitcher(page);
+    await topBar(page).getByRole('button', { name: 'Personal' }).click();
     await expect(page).toHaveURL('/');
-    await expect(page.getByLabel('Breadcrumb').getByRole('button', { name: 'Personal' })).toBeVisible();
+    await expect(topBar(page).getByRole('button', { name: 'Personal' })).toBeVisible();
 
-    // New workspace, reached from the breadcrumb rather than a page visit to /workspaces.
-    await page.getByLabel('Breadcrumb').getByRole('button', { name: 'Personal' }).click();
-    await page.getByLabel('Breadcrumb').getByRole('link', { name: 'New workspace' }).click();
+    await page.goto('/browsers');
+    await openSwitcher(page);
+    await page.getByRole('link', { name: 'Personal workspace' }).click();
+    await expect(page).toHaveURL('/');
+
+    await openSwitcher(page);
+    await page.getByRole('link', { name: 'New workspace' }).click();
     await expect(page).toHaveURL('/workspaces/create');
   });
 
-  test('the breadcrumb switcher menu opens from the keyboard and closes on Escape or a click outside', async ({
+  test('the top bar switcher menu opens from the keyboard and closes on Escape or a click outside', async ({
     page
   }) => {
     await signIn(page, SWITCHER_MENU_EMAIL);
     await page.goto('/');
     await page.mouse.move(0, 0);
-    const toggle = page.locator('#breadcrumb-switcher-toggle');
-    // A personal workspace alone: the only item to move to is New workspace.
-    const menuItem = page.getByLabel('Breadcrumb').getByRole('link', { name: 'New workspace' });
+    const toggle = page.locator('#workspace-switcher-toggle');
+    const menuItem = page.getByRole('link', { name: 'New workspace' });
 
-    // One Tab stop past Sign out: the name and chevron are a single control.
-    await page.getByRole('button', { name: 'Sign out' }).focus();
+    await topBar(page).getByRole('link', { name: 'Remote Browser' }).focus();
     await page.keyboard.press('Tab');
     await expect(toggle).toBeFocused();
-    await expect(page.locator('label.breadcrumb-switcher-trigger')).toHaveCSS('outline-style', 'solid');
+    await expect(page.locator('label.workspace-switcher-trigger')).toHaveCSS('outline-style', 'solid');
 
     await page.keyboard.press('Enter');
     await expect(menuItem).toBeVisible();
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
     await page.keyboard.press('ArrowDown');
-    await expect(menuItem).toBeFocused();
+    await expect(page.getByRole('link', { name: 'Personal workspace' })).toBeFocused();
 
     await page.keyboard.press('Escape');
     await expect(menuItem).toBeHidden();
     await expect(toggle).toBeFocused();
 
-    await page.locator('label.breadcrumb-switcher-trigger').click();
+    await openSwitcher(page);
     await expect(menuItem).toBeVisible();
     await page.getByRole('heading', { name: 'API keys' }).click();
     await expect(menuItem).toBeHidden();

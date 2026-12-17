@@ -1,27 +1,25 @@
 <script src="/workspace-switcher.js" defer></script>
-<div class="breadcrumb-switcher">
-  <% /* One control: the name and chevron are the checkbox's label. A checkbox keeps the menu working without JS; the
-  script keeps aria-expanded true to it. */ %>
+<div class="workspace-switcher">
   <input
     type="checkbox"
-    id="breadcrumb-switcher-toggle"
-    class="breadcrumb-switcher-toggle-input"
+    id="workspace-switcher-toggle"
+    class="workspace-switcher-toggle-input"
     role="button"
     aria-haspopup="true"
     aria-expanded="false"
   />
-  <label for="breadcrumb-switcher-toggle" class="breadcrumb-switcher-trigger"><%= it.workspace.name %></label>
-  <div class="breadcrumb-switcher-menu">
+  <label for="workspace-switcher-toggle" class="workspace-switcher-trigger"><%= it.workspace.name %></label>
+  <div class="workspace-switcher-menu">
     <% const workspaces = it.workspaces; %> <% workspaces.forEach(function(option) { %> <% if (option.isActive) { %>
-    <span class="breadcrumb-switcher-active">▸ <%= option.name %></span>
+    <a href="/" class="workspace-switcher-item workspace-switcher-active" aria-current="true"><%= option.name %></a>
     <% } else { %>
     <form method="post" action="/workspaces/switch" class="inline-form">
       <%~ include('/partials/csrf', it) %>
       <input type="hidden" name="workspace" value="<%= option.id %>" />
-      <button type="submit" class="breadcrumb-switcher-item"><%= option.name %></button>
+      <button type="submit" class="workspace-switcher-item"><%= option.name %></button>
     </form>
     <% } %> <% }) %>
-    <hr class="breadcrumb-switcher-divider" />
-    <a href="/workspaces/create" class="breadcrumb-switcher-item">New workspace</a>
+    <hr class="workspace-switcher-divider" />
+    <a href="/workspaces/create" class="workspace-switcher-item">New workspace</a>
   </div>
 </div>

@@ -100,56 +100,30 @@ const requireSubmittedWorkspace = async (c, next) => {
   await next();
 };
 
-// The topnav trail; the last crumb is the current page and is never a link.
-const buildBreadcrumbs = (workspace, pageLabel) => {
-  const crumbs = [];
-  if (workspace) {
-    crumbs.push({ label: workspace.name, href: '/', switcher: true });
-  }
-  if (pageLabel) {
-    crumbs.push({ label: pageLabel, href: null });
-  }
-  if (crumbs.length > 0) {
-    crumbs[crumbs.length - 1].href = null;
-  }
-  return crumbs;
-};
+const buildBreadcrumbs = (pageLabel) => (pageLabel ? [{ label: pageLabel, href: null }] : []);
 
-// The browser list's own sub-pages (launch, a single browser) continue its trail
-// rather than hanging off the workspace: Foo > Browsers > Launch.
-const buildBrowsersBreadcrumbs = (workspace, pageLabel) => [
-  { label: workspace.name, href: '/', switcher: true },
+const buildBrowsersBreadcrumbs = (pageLabel) => [
   { label: 'Browsers', href: '/browsers' },
   { label: pageLabel, href: null }
 ];
 
-// Likewise for the roster's sub-pages (invite, delete): Foo > Collaborators >
-// Invite. Only a shared workspace has a roster, so there is no workspace case here.
-const buildCollaboratorsBreadcrumbs = (workspace, pageLabel) => [
-  { label: workspace.name, href: '/', switcher: true },
+const buildCollaboratorsBreadcrumbs = (pageLabel) => [
   { label: 'Collaborators', href: '/workspace' },
   { label: pageLabel, href: null }
 ];
 
-// Likewise for the API key list's sub-pages: Foo > API keys > Generate.
-const buildApiKeysBreadcrumbs = (workspace, pageLabel) => [
-  { label: workspace.name, href: '/', switcher: true },
+const buildApiKeysBreadcrumbs = (pageLabel) => [
   { label: 'API keys', href: '/api-keys' },
   { label: pageLabel, href: null }
 ];
 
-// A single browser's pages list continues past the browser itself, one level
-// deeper than buildBrowsersBreadcrumbs: Foo > Browsers > calm-otter > Pages.
-const buildBrowserPagesBreadcrumbs = (workspace, browserInstanceId, browserName) => [
-  { label: workspace.name, href: '/', switcher: true },
+const buildBrowserPagesBreadcrumbs = (browserInstanceId, browserName) => [
   { label: 'Browsers', href: '/browsers' },
   { label: browserName, href: `/browsers/${browserInstanceId}` },
   { label: 'Pages', href: null }
 ];
 
-// A page goes deeper: <pageId> has no name beyond the CDP target id.
-const buildBrowserPageBreadcrumbs = (workspace, browserInstanceId, browserName, pageId) => [
-  { label: workspace.name, href: '/', switcher: true },
+const buildBrowserPageBreadcrumbs = (browserInstanceId, browserName, pageId) => [
   { label: 'Browsers', href: '/browsers' },
   { label: browserName, href: `/browsers/${browserInstanceId}` },
   { label: 'Pages', href: `/browsers/${browserInstanceId}/pages` },

@@ -24,7 +24,7 @@ const renderCollaborators = async (c, data = {}) => {
     canManage: hasRole(workspace.role, 'Admin'),
     isOwner: workspace.role === 'Owner',
     currentUserPublicId: user.publicId,
-    breadcrumbs: buildBreadcrumbs(workspace, 'Collaborators'),
+    breadcrumbs: buildBreadcrumbs('Collaborators'),
     ...data
   });
 };

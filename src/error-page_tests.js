@@ -37,7 +37,7 @@ test('renderErrorPage answers an HTML page with a title, a sentence and a link b
   const body = await res.text();
   assert.match(body, /<h1>Page not found<\/h1>/);
   assert.match(body, /<p>This page does not exist or was removed\.<\/p>/);
-  assert.match(body, /<nav class="topnav">/);
+  assert.match(body, /<nav class="topnav" aria-label="Main">/);
   assert.match(body, /<a href="\/signin">Go to sign in<\/a>/);
 });
 

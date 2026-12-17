@@ -25,7 +25,7 @@ const renderWorkspaceDelete = async (c, data = {}) => {
     error: null,
     workspace,
     workspaces: await loadWorkspaceSwitcherItems(c),
-    breadcrumbs: buildCollaboratorsBreadcrumbs(workspace, 'Delete'),
+    breadcrumbs: buildCollaboratorsBreadcrumbs('Delete'),
     ...data
   });
 };

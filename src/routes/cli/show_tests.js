@@ -102,14 +102,6 @@ test('the workspace page marks an MCP client apart from the CLI', async () => {
   assert.match(body, />CLI on my-laptop<\/a\s*>\s*<span class="client-kind">CLI<\/span>/);
 });
 
-test('the workspace page links to the CLI and MCP guides when no client is connected', async () => {
-  const user = await makeUser();
-  const body = await (await get('/', user)).text();
-  assert.match(body, /No clients are connected/);
-  assert.match(body, /<a href="https:\/\/remotebrowser.ai\/cli\/" id="cli-docs-link">CLI<\/a>/);
-  assert.match(body, /<a href="https:\/\/remotebrowser.ai\/mcp\/" id="mcp-docs-link">MCP<\/a>/);
-});
-
 test('GET /cli/:id shows what is known about the session and a Revoke button', async () => {
   const user = await makeUser();
   const { session } = await login(user);
