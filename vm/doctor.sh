@@ -1,8 +1,9 @@
 #!/bin/sh
 # Check that this host can run the browser VMs. QEMU with the virtio-gpu-pci
-# device and hardware virtualization (KVM on Linux, HVF on macOS) are required; without zstd,
-# suspended VMs only take more disk space, and without QEMU's D-Bus display
-# or vm/send-fd, the API cannot read where the mouse pointer is.
+# device and hardware virtualization (KVM on Linux, HVF on macOS) are required;
+# without zstd, suspended VMs only take more disk space, without QEMU's D-Bus
+# display or vm/send-fd, the API cannot read where the mouse pointer is, and
+# without ffmpeg, browsers cannot record their tabs as video.
 
 fatal() {
   echo "ERROR: $1" >&2
@@ -44,6 +45,15 @@ if command -v zstd >/dev/null 2>&1; then
   ok "$(zstd --version)"
 else
   warn "zstd is not installed, so the state of suspended VMs stays uncompressed"
+fi
+
+# Recorded frames are encoded on the host as H.264 (src/vm/recording.js).
+if ! command -v ffmpeg >/dev/null 2>&1; then
+  warn "ffmpeg is not installed, so browsers cannot record their tabs as video"
+elif ! ffmpeg -hide_banner -encoders 2>/dev/null | grep -q libx264; then
+  warn "ffmpeg has no libx264 encoder, so browsers cannot record their tabs as video"
+else
+  ok "$(ffmpeg -hide_banner -version 2>/dev/null | head -n 1)"
 fi
 
 # Reading the guest's pointer needs both of these (src/vm/cursor.js).
