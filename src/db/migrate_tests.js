@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { createPgliteDatabase } from './pglite.js';
 import { migrate } from './migrate.js';
@@ -61,7 +62,8 @@ test('migrate creates the application tables once', async () => {
         '015_drop_browser_handle.sql',
         '016_browser_handles.sql',
         '017_mcp_login.sql',
-        '018_browser_instances_workspace_idx.sql'
+        '018_browser_instances_workspace_idx.sql',
+        '019_browser_instances_tags.sql'
       ]
     );
   });
@@ -163,5 +165,17 @@ test('browser_instances.public_id is unique and required', async () => {
       ),
       /null/i
     );
+  });
+});
+
+test('migration 019 can run on a database that already has the tags column', async () => {
+  await withDatabase(async (database) => {
+    await migrate(database);
+    const sql = await readFile(new URL('./migrations/019_browser_instances_tags.sql', import.meta.url), 'utf8');
+    await database.exec(sql);
+    const columns = await database.query(
+      "SELECT count(*)::int AS n FROM information_schema.columns WHERE table_name='browser_instances' AND column_name='tags'"
+    );
+    assert.equal(columns.rows[0].n, 1);
   });
 });

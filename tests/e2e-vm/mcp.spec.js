@@ -100,6 +100,7 @@ test('an MCP client manages a browser from launch to terminate', async ({ page, 
     description: 'For MCP',
     os: 'debian-13',
     creation_timestamp: expect.any(Number),
+    tags: [],
     proxy: null
   });
 

@@ -113,3 +113,10 @@ test('GET /playground-worker.js may eval, but only reach the CDP relay', async (
     "default-src 'none'; script-src 'unsafe-eval'; connect-src ws://localhost:3000/cdp/"
   );
 });
+
+test('GET /filters.js serves the script as JavaScript', async () => {
+  const res = await setupApp().request('/filters.js');
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get('content-type'), /^text\/javascript/);
+  assert.match(await res.text(), /htmx:afterRequest/);
+});

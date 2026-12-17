@@ -1,34 +1,86 @@
 <% /* hx-select-oob refreshes this toolbar too, so the selected filter, pressed view, and their URLs follow along. */ %>
-<% const currentPath = it.view === 'grid' ? '/browsers/grid' : '/browsers' %>
+<% const path = it.view === 'grid' ? '/browsers/grid' : '/browsers' %>
 <div id="browser-toolbar" class="browser-toolbar">
-  <label class="status-filter">
-    Status
-    <select
-      name="status"
-      hx-get="<%= currentPath %>"
-      hx-target="#browser-view"
-      hx-select="#browser-view"
-      hx-select-oob="#browser-toolbar"
-      hx-swap="outerHTML"
-      hx-push-url="true"
-    >
-      <% it.statusFilters.forEach(function(filter) { %> <% const label = filter.charAt(0).toUpperCase() +
-      filter.slice(1) %> <% if (filter === it.statusFilter) { %>
-      <option value="<%= filter %>" selected><%= label %></option>
-      <% } else { %>
-      <option value="<%= filter %>"><%= label %></option>
-      <% } %> <% }) %>
-    </select>
-  </label>
-  <div class="view-toggle" role="group" aria-label="Browser view">
+  <form
+    id="browser-filters"
+    class="browser-filters"
+    action="<%= path %>"
+    method="get"
+    hx-target="#browser-view"
+    hx-select="#browser-view"
+    hx-swap="outerHTML"
+  >
+    <label for="status-filter">Status</label>
+    <span class="status-filter">
+      <select
+        id="status-filter"
+        name="status"
+        hx-get="<%= path %>"
+        hx-trigger="change"
+        hx-include="#filter-tag"
+        hx-validate="true"
+        hx-select-oob="#browser-toolbar"
+        hx-sync="#browser-toolbar:replace"
+      >
+        <% it.statusFilters.forEach(function(filter) { %> <% const label = filter.charAt(0).toUpperCase() +
+        filter.slice(1) %> <% if (filter === it.statusFilter) { %>
+        <option value="<%= filter %>" selected><%= label %></option>
+        <% } else { %>
+        <option value="<%= filter %>"><%= label %></option>
+        <% } %> <% }) %>
+      </select>
+    </span>
+    <div class="filter-controls">
+      <% it.filterControls.forEach(function(control) { %>
+      <div class="filter-control">
+        <label for="filter-<%= control.key %>"><%= control.label %></label>
+        <span class="filter-input">
+          <input
+            id="filter-<%= control.key %>"
+            type="text"
+            name="<%= control.key %>"
+            value="<%= control.value %>"
+            maxlength="64"
+            pattern="<%= control.pattern %>"
+            title="<%= control.hint %>"
+            autocomplete="off"
+            spellcheck="false"
+            hx-get="<%= path %>"
+            hx-trigger="input changed delay:300ms"
+            hx-include="#status-filter"
+            hx-validate="true"
+            hx-select-oob="#browser-view-toggle, #filter-clear-<%= control.key %>"
+            hx-sync="#browser-toolbar:queue last"
+          />
+          <span id="filter-clear-<%= control.key %>">
+            <% if (it.filterClear[control.key]) { %>
+            <a
+              class="filter-clear"
+              href="<%= it.filterClear[control.key] %>"
+              hx-get="<%= it.filterClear[control.key] %>"
+              hx-select-oob="#browser-toolbar"
+              hx-push-url="true"
+              hx-sync="#browser-toolbar:replace"
+              aria-label="Clear the <%= control.label %> filter"
+              >&times;</a
+            >
+            <% } %>
+          </span>
+        </span>
+      </div>
+      <% }) %>
+    </div>
+  </form>
+  <div id="browser-view-toggle" class="view-toggle" role="group" aria-label="Browser view">
     <button
       type="button"
-      hx-get="/browsers<%= it.statusQuery %>"
+      hx-get="/browsers<%= it.listQuery ?? it.statusQuery %>"
       hx-target="#browser-view"
       hx-select="#browser-view"
       hx-select-oob="#browser-toolbar"
       hx-swap="outerHTML"
       hx-push-url="true"
+      hx-sync="#browser-toolbar:replace"
       aria-pressed="<%= it.view === 'list' %>"
     >
       <svg class="view-toggle-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
@@ -44,12 +96,13 @@
     </button>
     <button
       type="button"
-      hx-get="/browsers/grid<%= it.statusQuery %>"
+      hx-get="/browsers/grid<%= it.gridFilterQuery ?? it.statusQuery %>"
       hx-target="#browser-view"
       hx-select="#browser-view"
       hx-select-oob="#browser-toolbar"
       hx-swap="outerHTML"
       hx-push-url="true"
+      hx-sync="#browser-toolbar:replace"
       aria-pressed="<%= it.view === 'grid' %>"
     >
       <svg class="view-toggle-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">

@@ -185,6 +185,90 @@ test('GET /browsers offers list and grid toggles with the list pressed', async (
   assert.match(body, /hx-get="\/browsers\/grid"[^>]*aria-pressed="false"/);
 });
 
+test('the list keeps the tag filter in its links and filter row', async () => {
+  await makeUser();
+  const cookie = makeSessionCookie();
+  const get = async (path) => (await setupApp().request(path, { headers: { cookie: `session=${cookie}` } })).text();
+  const filters = 'status=suspended&tag=env%3Aqa';
+  const list = await get(`/browsers?${filters}`);
+  assert.match(
+    list,
+    new RegExp(`hx-get="/browsers/grid\\?${filters.replaceAll('&', '&amp;')}"[^>]*aria-pressed="false"`)
+  );
+  assert.match(list, new RegExp(`hx-get="/browsers\\?${filters.replaceAll('&', '&amp;')}"`));
+  assert.match(list, /id="filter-tag"\s+type="text"\s+name="tag"\s+value="env:qa"/);
+  const plain = await get('/browsers');
+  assert.match(plain, /hx-get="\/browsers"[^>]*aria-pressed="true"/);
+  assert.doesNotMatch(plain, /class="filter-clear"/);
+});
+
+test('GET /browsers filters the list by tag, with a clear link that removes the filter', async () => {
+  const workspaceId = await makeUser();
+  const make = (browserName, tags) => launchBrowserInstance({ workspaceId, userId, browserName, tags });
+  await make('qa-one', ['env:qa']);
+  await make('qa-two', ['env:qa', 'team:a']);
+  await make('dev-one', ['env:dev']);
+  const cookie = makeSessionCookie();
+  const names = async (query) => {
+    const body = await (
+      await setupApp().request(`/browsers${query}`, { headers: { cookie: `session=${cookie}` } })
+    ).text();
+    return { body, names: [...body.matchAll(/id="browser-link-[^"]+"\s*>([^<]+)</g)].map((m) => m[1]) };
+  };
+  const hit = await names('?tag=ENV%3AQA');
+  assert.deepEqual(hit.names, ['qa-two', 'qa-one']);
+  assert.match(hit.body, /<a\s+class="filter-clear"\s+href="\/browsers"/);
+  assert.deepEqual((await names('?tag=team%3Aa')).names, ['qa-two']);
+  assert.deepEqual((await names('?tag=nothing')).names, []);
+  assert.match((await names('?tag=nothing')).body, /No browsers match the filters\./);
+  assert.deepEqual((await names('?tag=')).names, ['dev-one', 'qa-two', 'qa-one']);
+});
+
+test('GET /browsers answers 400 for a bad filter value or a repeated key, and ignores other keys', async () => {
+  await makeUser();
+  const cookie = makeSessionCookie();
+  const get = (path) => setupApp().request(path, { headers: { cookie: `session=${cookie}` } });
+  const bad = await get('/browsers?tag=two%20words');
+  assert.equal(bad.status, 400);
+  assert.doesNotMatch(await bad.text(), /undefined/);
+  assert.equal((await get('/browsers?tag=a&tag=b')).status, 400);
+  assert.equal((await get('/browsers?utm_source=mail&os=debian-13')).status, 200);
+});
+
+test('the list shows a browser\u2019s tags in brackets after its name, and nothing for an untagged browser', async () => {
+  const workspaceId = await makeUser();
+  const tagged = await launchBrowserInstance({
+    workspaceId,
+    userId,
+    browserName: 'tagged-one',
+    tags: ['env:qa', 'team:a']
+  });
+  const plain = await launchBrowserInstance({ workspaceId, userId, browserName: 'plain-one' });
+  const cookie = makeSessionCookie();
+  const body = await (await setupApp().request('/browsers', { headers: { cookie: `session=${cookie}` } })).text();
+  const cell = (publicId) => body.match(new RegExp(`id="browser-link-${publicId}"[\\s\\S]*?</td>`))[0];
+  assert.match(
+    cell(tagged.data.publicId),
+    /tagged-one<\/a\s*>\s*<span class="browser-grid-tags" title="env:qa, team:a">\(env:qa, team:a\)<\/span>/
+  );
+  assert.doesNotMatch(cell(plain.data.publicId), /browser-grid-tags|\(/);
+});
+
+test('GET /browsers keeps the move link when a filter hides every movable browser', async () => {
+  const workspaceId = await makeUser();
+  const tagged = await launchBrowserInstance({ workspaceId, userId, browserName: 'tagged', tags: ['env:qa'] });
+  await updateBrowserInstanceStatus({
+    workspaceId,
+    browserInstanceId: tagged.data.browserInstanceId,
+    toStatus: 'running'
+  });
+  const cookie = makeSessionCookie();
+  const body = await (
+    await setupApp().request('/browsers?tag=nothing', { headers: { cookie: `session=${cookie}` } })
+  ).text();
+  assert.match(body, MOVE_LINK);
+});
+
 test('GET /browsers renders the active shared workspace with unprefixed links', async () => {
   await makeUser();
   await makeSharedWorkspace({ workspaceId: 3333 });

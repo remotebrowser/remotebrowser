@@ -229,13 +229,13 @@ const signInWithBrowsers = async (batches) => {
     email: 'user@example.com',
     personalWorkspaceId: null
   });
-  for (const [prefix, status, count] of batches) {
+  for (const [prefix, status, count, tags = []] of batches) {
     await (
       await getDatabase()
     ).query(
-      `INSERT INTO browser_instances (workspace_id, user_id, browser_name, status, public_id, os)
-       SELECT $1, $2, $3 || g, $4, 'B' || $3 || g, 'debian-13' FROM generate_series(1, $5) g`,
-      [workspace.data.workspaceId, created.data.id, prefix, status, count]
+      `INSERT INTO browser_instances (workspace_id, user_id, browser_name, status, public_id, os, tags)
+       SELECT $1, $2, $3 || g, $4, 'B' || $3 || g, 'debian-13', $6::text[] FROM generate_series(1, $5) g`,
+      [workspace.data.workspaceId, created.data.id, prefix, status, count, tags]
     );
   }
   const cookie = createSessionCookie({
@@ -243,12 +243,121 @@ const signInWithBrowsers = async (batches) => {
     email: 'user@example.com',
     issuedAt: Date.now()
   });
-  return (path) => setupApp().request(path, { headers: { cookie: `session=${cookie}` } });
+  return (path, headers = {}) => setupApp().request(path, { headers: { cookie: `session=${cookie}`, ...headers } });
 };
 
 const cardNames = (body) => [...body.matchAll(/class="browser-grid-name" title="([^"]+)"/g)].map((m) => m[1]);
 
 const pageLink = (body, id) => body.match(new RegExp(`href="([^"]+)" id="${id}"`))?.[1].replaceAll('&amp;', '&');
+
+test('the grid pages only through browsers that match the tag and status', async () => {
+  const get = await signInWithBrowsers([
+    ['older', 'suspended', 4, ['other']],
+    ['match', 'suspended', GRID_PAGE_SIZE + 5, ['env:qa']],
+    ['live', 'running', 1, ['env:qa']],
+    ['newer', 'suspended', 2, ['other']]
+  ]);
+  const path = '/browsers/grid?status=suspended&tag=env%3Aqa';
+  const expected = Array.from({ length: GRID_PAGE_SIZE + 5 }, (_, i) => `match${GRID_PAGE_SIZE + 5 - i}`);
+  const first = await (await get(path)).text();
+  assert.deepEqual(cardNames(first), expected.slice(0, GRID_PAGE_SIZE));
+  assert.equal(pageLink(first, 'browser-grid-newer'), undefined);
+  const next = pageLink(first, 'browser-grid-older');
+  assert.match(next, /status=suspended&tag=env%3Aqa&before=\d+$/);
+  const last = await (await get(next)).text();
+  assert.deepEqual(cardNames(last), expected.slice(GRID_PAGE_SIZE));
+  assert.equal(pageLink(last, 'browser-grid-older'), undefined);
+  assert.match(last.match(/id="browser-view"\s+hx-get="([^"]+)"/)[1].replaceAll('&amp;', '&'), /tag=env%3Aqa/);
+  const back = await (await get(pageLink(last, 'browser-grid-newer'))).text();
+  assert.deepEqual(cardNames(back), cardNames(first));
+  assert.equal(pageLink(back, 'browser-grid-newer'), undefined);
+  const database = await getDatabase();
+  const {
+    rows: [beyond]
+  } = await database.query("SELECT id FROM browser_instances WHERE browser_name='newer1'");
+  const outside = await (await get(`${path}&before=${beyond.id}`)).text();
+  assert.deepEqual(cardNames(outside), cardNames(first));
+  assert.equal(pageLink(outside, 'browser-grid-newer'), undefined);
+});
+
+test('the grid has one Tag input with a clear link that removes only the filter', async () => {
+  const get = await signInWithBrowsers([['t', 'suspended', 3, ['env:qa']]]);
+  const body = await (await get('/browsers/grid?status=suspended&tag=ENV%3AQA')).text();
+  const clear = body.match(/<a\s+class="filter-clear"\s+href="([^"]+)"/);
+  assert.equal(clear[1].replaceAll('&amp;', '&'), '/browsers/grid?status=suspended');
+  assert.match(body, /id="filter-clear-tag"/);
+  assert.doesNotMatch(body, /class="filter-chip"/);
+  assert.doesNotMatch(body.match(/id="browser-filters"[\s\S]*?<\/form>/)[0], /type="submit"|<button/);
+  const plain = await (await get('/browsers/grid')).text();
+  assert.doesNotMatch(plain, /class="filter-clear"/);
+  assert.match(plain, /id="filter-clear-tag"/);
+  const none = await (await get('/browsers/grid?tag=nothing')).text();
+  assert.match(none, /No browsers match the filters\./);
+});
+
+test('the filter controls sit under the status filter and keep their values', async () => {
+  const get = await signInWithBrowsers([['t', 'suspended', 3, ['env:qa']]]);
+  const body = await (await get('/browsers/grid?tag=env%3Aqa')).text();
+  const status = body.indexOf('class="status-filter"');
+  const controls = body.indexOf('class="filter-controls"');
+  const toggle = body.indexOf('id="browser-view-toggle"');
+  assert.ok(status !== -1 && status < controls && controls < toggle);
+  assert.match(body, /id="filter-tag"\s+type="text"\s+name="tag"\s+value="env:qa"/);
+  const input = body.match(/<input\s+id="filter-tag"[\s\S]*?\/>/)[0];
+  assert.match(input, /hx-trigger="input changed delay:300ms"/);
+  assert.match(input, /hx-validate="true"/);
+  assert.match(input, /pattern="\^?\[A-Za-z0-9\]\[A-Za-z0-9_\.:\\-\]\{0,31\}\$?"/);
+  assert.match(input, /title="Use 1 to 32 ASCII letters/);
+  assert.match(input, /hx-sync="#browser-toolbar:queue last"/);
+  assert.match(input, /hx-include="#status-filter"/);
+  const select = body.match(/<select\s+id="status-filter"[\s\S]*?>/)[0];
+  assert.match(
+    select,
+    /hx-get="\/browsers\/grid"\s+hx-trigger="change"\s+hx-include="#filter-tag"\s+hx-validate="true"/
+  );
+  assert.match(select, /hx-select-oob="#browser-toolbar"/);
+  assert.match(select, /hx-sync="#browser-toolbar:replace"/);
+  assert.doesNotMatch(body.match(/<form[^>]*id="browser-filters"[^>]*>/)[0], /hx-get|hx-trigger|hx-sync/);
+  for (const button of body.match(/<button[^>]*hx-get="\/browsers[^>]*>/g)) {
+    assert.match(button, /hx-sync="#browser-toolbar:replace"/);
+  }
+  assert.match(body.match(/<a\s+class="filter-clear"[^>]*>/)?.[0] ?? 'ENTER', /hx-sync="#browser-toolbar:replace"/);
+  assert.match(body, /<script src="\/filters\.js" defer><\/script>/);
+  assert.doesNotMatch(body.match(/<label[^>]*for="filter-tag"[\s\S]*?<\/label>/)[0], /filter-clear/);
+});
+
+test('typing a tag replaces the address, changing the status pushes it, and a poll leaves it alone', async () => {
+  const get = await signInWithBrowsers([['t', 'suspended', 3, ['env:qa']]]);
+  const query = '/browsers/grid?status=suspended&tag=ENV%3AQA';
+  const typed = await get(query, { 'hx-request': 'true', 'hx-trigger': 'filter-tag' });
+  assert.equal(typed.headers.get('hx-replace-url'), '/browsers/grid?status=suspended&tag=env%3Aqa');
+  assert.equal(typed.headers.get('hx-push-url'), null);
+  const status = await get(query, { 'hx-request': 'true', 'hx-trigger': 'status-filter' });
+  assert.equal(status.headers.get('hx-push-url'), '/browsers/grid?status=suspended&tag=env%3Aqa');
+  assert.equal(status.headers.get('hx-replace-url'), null);
+  const empty = await get('/browsers/grid?status=running&tag=', {
+    'hx-request': 'true',
+    'hx-trigger': 'status-filter'
+  });
+  assert.equal(empty.headers.get('hx-push-url'), '/browsers/grid?status=running');
+  const poll = await get(query, { 'hx-request': 'true', 'hx-trigger': 'browser-view' });
+  assert.equal(poll.headers.get('hx-replace-url'), null);
+  assert.equal(poll.headers.get('hx-push-url'), null);
+});
+
+test('the grid answers 400 for a bad filter value or a filter used twice, and ignores other keys', async () => {
+  const get = await signInWithBrowsers([['t', 'suspended', 3, ['env:qa']]]);
+  for (const query of ['tag=two%20words', 'tag=a&tag=b']) {
+    const res = await get(`/browsers/grid?${query}`);
+    assert.equal(res.status, 400, query);
+    const body = await res.text();
+    assert.match(body, /<h1>Invalid filter<\/h1>/);
+    assert.doesNotMatch(body, /undefined/);
+  }
+  const res = await get('/browsers/grid?utm_source=mail&tag=env%3Aqa');
+  assert.equal(res.status, 200);
+  assert.deepEqual(cardNames(await res.text()), ['t3', 't2', 't1']);
+});
 
 test('GET /browsers/grid shows only the newest page of browsers, with a link to the next page', async () => {
   const get = await signInWithBrowsers([['b', 'suspended', GRID_PAGE_SIZE + 10]]);
