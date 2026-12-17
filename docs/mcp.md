@@ -1,6 +1,6 @@
 # MCP
 
-Remote Browser is also an [MCP](https://modelcontextprotocol.io) server, so an AI assistant can find and check your browsers. The server is at `/mcp`, over Streamable HTTP.
+Remote Browser is also an [MCP](https://modelcontextprotocol.io) server, so an AI assistant can launch, manage, and use your browsers. The server is at `/mcp`, over Streamable HTTP.
 
 ![Claude Code signs in to Remote Browser over MCP](mcp.svg){: style="max-width: 100%; height: auto" }
 
@@ -34,6 +34,27 @@ A request with a missing or expired login gets HTTP 401. A request sent by a web
 
 `launch_browser` waits until the browser runs, up to a minute, so the assistant can use it right away. Set `wait` to `false` to return while it starts.
 
-The tools act with the same rights as the REST API: only the person who launched a browser, or a workspace Admin, may suspend, resume, configure, or terminate it. An error gives the same message as the REST API, plus the browser's status when it is in the wrong state, or when to try again when there are too many launches.
+The tools above act with the same rights as the REST API: only the person who launched a browser, or a workspace Admin, may suspend, resume, configure, or terminate it. An error gives the same message as the REST API, plus the browser's status when it is in the wrong state, or when to try again when there are too many launches.
+
+## Page tools
+
+These tools let the assistant use the page open in a running browser. Each one takes the `browser_id` of the browser to use.
+
+| Tool                    | What it does                                                         |
+| ----------------------- | -------------------------------------------------------------------- |
+| `browser_navigate`      | Opens a URL.                                                         |
+| `browser_navigate_back` | Goes back to the previous page.                                      |
+| `browser_snapshot`      | Returns the page as text, with a ref such as `e12` for each element. |
+| `browser_find`          | Searches the page for text or a regular expression.                  |
+| `browser_click`         | Clicks an element.                                                   |
+| `browser_hover`         | Moves the pointer over an element.                                   |
+| `browser_drag`          | Drags one element onto another.                                      |
+| `browser_type`          | Types text into a field, and can press Enter to submit it.           |
+| `browser_fill_form`     | Fills in several form fields at once.                                |
+| `browser_select_option` | Chooses an option in a dropdown.                                     |
+| `browser_press_key`     | Presses a key, such as `Enter` or `ArrowDown`.                       |
+| `browser_wait_for`      | Waits for text to appear or disappear, or for some seconds.          |
+| `browser_tabs`          | Lists, opens, selects, or closes tabs.                               |
+| `browser_handle_dialog` | Accepts or dismisses an alert, confirm, or prompt dialog.            |
 
 The server speaks the 2026-07-28 version of MCP, and the 2025 versions for older clients.
