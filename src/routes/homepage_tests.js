@@ -69,7 +69,7 @@ test('GET / builds a workspace for an account that has none yet, then renders it
   const res = await setupApp().request('/', { headers: { cookie: sessionCookie() } });
   assert.equal(res.status, 200);
   const body = await res.text();
-  assert.match(body, /No browsers yet\./);
+  assert.match(body, /<h3>No browsers yet<\/h3>/);
 });
 
 test("GET / renders the visitor's own workspace, with no roster to manage", async () => {
@@ -81,9 +81,20 @@ test("GET / renders the visitor's own workspace, with no roster to manage", asyn
   assert.match(body, /href="\/browsers\/launch"/);
   assert.doesNotMatch(body, /Workspace Management/);
   assert.doesNotMatch(body, /href="\/workspace"/);
-  assert.match(body, /class="breadcrumb-switcher-trigger">Personal workspace</);
+  assert.match(
+    body,
+    /<nav class="breadcrumbs" aria-label="Breadcrumb">/,
+    'the same workspace trail as every other page'
+  );
+  // The name and its chevron open the menu as one control, so the brand is the way home.
+  assert.match(
+    body,
+    /<input\s+type="checkbox"\s+id="breadcrumb-switcher-toggle"\s+class="breadcrumb-switcher-toggle-input"\s+role="button"\s+aria-haspopup="true"\s+aria-expanded="false"\s*\/>\s*<label for="breadcrumb-switcher-toggle" class="breadcrumb-switcher-trigger">Personal workspace<\/label>/
+  );
+  assert.doesNotMatch(body, /<a href="\/" class="breadcrumb-switcher-trigger"/);
+  assert.match(body, /<a href="\/" class="topnav-brand">Remote Browser<\/a>/);
   assert.match(body, /class="breadcrumb-switcher-item">New workspace</);
-  assert.match(body, /No browsers yet\./);
+  assert.match(body, /<h3>No browsers yet<\/h3>/);
   assert.doesNotMatch(body, /Show all browsers/, 'nothing to show all of, when there are no browsers at all');
 });
 
@@ -184,18 +195,25 @@ test('GET / still offers "Show all browsers" when every browser has been filtere
   const res = await setupApp().request('/', { headers: { cookie: sessionCookie() } });
   assert.equal(res.status, 200);
   const body = await res.text();
-  assert.match(body, /No browsers yet\./);
+  assert.match(body, /<h3>No browsers yet<\/h3>/);
   assert.match(body, /href="\/browsers" id="all-browsers-link">Show all browsers/);
 });
 
-test('GET / says there are no API keys, and offers to generate one', async () => {
+test('GET / shows an empty workspace the usual sections, with an empty browser list and no API keys', async () => {
   await makeUser();
   const body = await (await setupApp().request('/', { headers: { cookie: sessionCookie() } })).text();
-  assert.match(body, /<h2>API Keys<\/h2>\s*<div class="api-key-summary">\s*<p>You have no API keys\.<\/p>/);
+  assert.doesNotMatch(body, /Get started with/);
+  assert.match(body, /<h2 id="home-browsers-title">Browsers<\/h2>/);
   assert.match(
     body,
-    /You have no API keys\.<\/p>\s*<a href="\/api-keys\/generate" class="btn-secondary" id="new-api-key-link">New API key<\/a>/
+    /<div class="home-empty">[\s\S]*<h3>No browsers yet<\/h3>\s*<p>Launch one to watch it live and drive it from your code\.<\/p>\s*<a href="\/browsers\/launch" class="btn-primary" id="launch-browser-link">Launch a browser<\/a>/
   );
+  assert.equal(body.match(/id="launch-browser-link"/g).length, 1, 'one launch button, in the empty state');
+  assert.match(
+    body,
+    /<h2 id="home-api-keys-title">API keys<\/h2>\s*<div class="api-key-summary">\s*<p>You have no API keys\.<\/p>\s*<a href="\/api-keys\/generate" class="btn-secondary" id="new-api-key-link">New API key<\/a>/
+  );
+  assert.match(body, /<h2 id="home-clients-title">Connected clients<\/h2>/);
   assert.doesNotMatch(body, /<a href="\/api-keys"[ >]/);
 });
 
@@ -239,7 +257,7 @@ test('GET / offers Manage API keys to an Admin of a shared workspace with no key
   const body = await (await setupApp().request('/', { headers: { cookie: sessionCookie(3333) } })).text();
   assert.match(
     body,
-    /You have no API keys\.<\/p>\s*<a href="\/api-keys\/generate" class="btn-secondary" id="new-api-key-link">New API key<\/a>\s*<a href="\/api-keys" class="btn-secondary" id="manage-api-keys-link">Manage API keys<\/a>/
+    /id="new-api-key-link">New API key<\/a>\s*<a href="\/api-keys" class="btn-secondary" id="manage-api-keys-link">Manage API keys<\/a>/
   );
 });
 

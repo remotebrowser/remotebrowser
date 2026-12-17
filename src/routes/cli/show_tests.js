@@ -59,7 +59,7 @@ test('the workspace page lists the active CLI sessions as connected clients', as
   const user = await makeUser();
   const { session } = await login(user);
   const body = await (await get('/', user)).text();
-  assert.match(body, /<h2>Connected Clients<\/h2>/);
+  assert.match(body, /<h2 id="home-clients-title">Connected clients<\/h2>/);
   assert.match(body, /<span class="client-kind">CLI<\/span>/);
   assert.match(
     body,
