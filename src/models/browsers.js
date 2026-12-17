@@ -178,15 +178,17 @@ const updateBrowserInstanceStatus = async ({ workspaceId, browserInstanceId, toS
 
 // Changes the status only from one of `fromStatuses`, so two requests racing
 // on the same browser cannot both make the same change.
-const transitionBrowserInstanceStatus = async ({ workspaceId, browserInstanceId, fromStatuses, toStatus }) => {
-  const r = await (
-    await db()
-  ).query('UPDATE browser_instances SET status=$3 WHERE workspace_id=$1 AND id=$2 AND status = ANY($4::text[])', [
-    workspaceId,
-    browserInstanceId,
-    toStatus,
-    fromStatuses
-  ]);
+const transitionBrowserInstanceStatus = async (
+  { workspaceId, browserInstanceId, fromStatuses, toStatus, guard },
+  database
+) => {
+  const owned = guard ? ' AND EXISTS (SELECT 1 FROM batch_guards WHERE key = $5 AND owner = $6)' : '';
+  const r = await (database ?? (await db())).query(
+    `UPDATE browser_instances SET status=$3 WHERE workspace_id=$1 AND id=$2 AND status = ANY($4::text[])${owned}`,
+    guard
+      ? [workspaceId, browserInstanceId, toStatus, fromStatuses, guard.key, guard.owner]
+      : [workspaceId, browserInstanceId, toStatus, fromStatuses]
+  );
   return { data: r.rowCount > 0 };
 };
 
@@ -405,6 +407,9 @@ const moveBrowserInstance = async ({ fromWorkspaceId, toWorkspaceId, publicId })
       const r = await tx.query(
         `UPDATE browser_instances SET workspace_id=$2
          WHERE workspace_id=$1 AND public_id=$3 AND status <> ALL($4::text[])
+           AND NOT EXISTS (
+             SELECT 1 FROM batch_items WHERE browser_instance_id = browser_instances.id AND status IN ('queued', 'running')
+           )
          RETURNING id`,
         [fromWorkspaceId, toWorkspaceId, publicId, UNMOVABLE_STATUSES]
       );
