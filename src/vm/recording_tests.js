@@ -379,6 +379,46 @@ test('a segment that failed to encode is tried again before a later one is appen
   assert.deepEqual((await videoState(tabDir(TAB))).last, ms(T0 + 61));
 });
 
+test('the last segment of a tab that failed to encode is tried again a minute later', async (t) => {
+  const { screencast, cdpLog, calls, tabDir, machinesDir } = await setup(t);
+  let clock = T0 + 2;
+  const failing = new Set([ms(T0)]);
+  const runImpl = failOn(failing);
+  const recorder = createRecorder({
+    machinesDir,
+    log: { warn: () => {} },
+    runImpl: async (argv) => {
+      calls.push(argv);
+      return runImpl(argv);
+    },
+    now: () => clock,
+    platform: 'darwin'
+  });
+  await writeFile(screencast, frame(TAB, T0, 0));
+  await writeFile(cdpLog, event('tab-closed', T0 + 1, { tab: TAB }));
+  const remuxes = () => calls.filter((argv) => Array.isArray(argv) && argv.at(-1).endsWith('video.mp4.part'));
+  await settle(recorder);
+  assert.equal(encodes(calls).length, 1);
+  assert.equal(remuxes().length, 0);
+  failing.clear();
+  // Not yet due.
+  clock = T0 + 30;
+  await recorder.forward(ID);
+  await recorder.idle();
+  assert.equal(encodes(calls).length, 1);
+  clock = T0 + 63;
+  await recorder.forward(ID);
+  await recorder.idle();
+  assert.equal(encodes(calls).length, 2);
+  assert.equal(await video(tabDir(TAB)), `[${ms(T0)}]`);
+  // The tab closed, so the retry also makes the MP4.
+  assert.equal(remuxes().length, 1);
+  clock = T0 + 130;
+  await recorder.forward(ID);
+  await recorder.idle();
+  assert.equal(encodes(calls).length, 2);
+});
+
 test('a segment that fails to encode three times is dropped, and its time still counts', async (t) => {
   const { screencast, tabDir, machinesDir } = await setup(t);
   const warnings = [];

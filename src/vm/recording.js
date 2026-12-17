@@ -36,8 +36,9 @@ const ENDS = new Set(['tab-closed', 'recording-started', 'recording-stopped']);
 const POLL_MS = 2000;
 const SEGMENT_SECONDS = 60;
 const SEGMENT_BYTES = 32 << 20;
-// Each try waits for the next segment of the tab, about a minute apart.
 const ENCODE_ATTEMPTS = 3;
+// A failed segment waits this long to try again, even with no later segment.
+const RETRY_SECONDS = 60;
 // A longer gap, e.g. while the VM was suspended, is cut to this.
 const MAX_GAP_SECONDS = 60;
 const MIN_FRAME_SECONDS = 0.001;
@@ -316,6 +317,9 @@ const createRecorder = ({
   // Failed encodes by segment list, to give up on one that always fails.
   /** @type {Map<string, number>} */
   const failures = new Map();
+  // Tabs whose encode failed, by dir, with when to try again.
+  /** @type {Map<string, {browserId: string, final: boolean, at: number}>} */
+  const retries = new Map();
   /** @type {NodeJS.Timeout | null} */
   let timer = null;
   /** @type {Promise<void> | null} */
@@ -431,10 +435,16 @@ const createRecorder = ({
   // Every list that waits in the tab, oldest first, so a failed segment is
   // tried again before any later one is appended.
   const encode = async ({ browserId, tabDir, final = false }) => {
+    // A due retry of a closed tab must still make its MP4.
+    final ||= retries.get(tabDir)?.final ?? false;
+    retries.delete(tabDir);
     const lists = (await readdir(tabDir).catch(() => [])).filter((name) => LIST_FILE.test(name)).sort();
     for (const list of lists) {
       if (stopping) return;
-      if (!(await encodeSegment({ browserId, tabDir, name: list.slice(0, -4) }))) return;
+      if (!(await encodeSegment({ browserId, tabDir, name: list.slice(0, -4) }))) {
+        retries.set(tabDir, { browserId, final, at: now() + RETRY_SECONDS });
+        return;
+      }
     }
     // A download makes it if it is missing.
     if (final && !stopping) {
@@ -699,6 +709,16 @@ const createRecorder = ({
     }
   };
 
+  const retryDue = (browserId) => {
+    const current = now();
+    for (const [tabDir, retry] of retries) {
+      if (retry.browserId !== browserId || retry.at > current) continue;
+      // Kept for its final, till the encode reads it; not due again meanwhile.
+      retry.at = Infinity;
+      void enqueue({ browserId, tabDir });
+    }
+  };
+
   const pass = async (browserId) => {
     const state = await load(browserId);
     // Before the frames, so a frame that came before an event is read by the
@@ -707,6 +727,7 @@ const createRecorder = ({
     await read(state);
     await endPending(state, events);
     await closeOld(state);
+    retryDue(browserId);
   };
 
   const serial = (browserId, work) => {
@@ -742,6 +763,7 @@ const createRecorder = ({
       states.delete(browserId);
       const dir = `${browserDir(browserId)}${path.sep}`;
       for (const list of failures.keys()) if (list.startsWith(dir)) failures.delete(list);
+      for (const tabDir of retries.keys()) if (tabDir.startsWith(dir)) retries.delete(tabDir);
       await remove().catch((error) => {
         failed = true;
         failure = error;
