@@ -218,10 +218,25 @@ const listedFiles = (list) =>
     .filter((line) => line.startsWith('file '))
     .map((line) => line.slice(5));
 
+// Fedora's FFmpeg lacks libx264.
+const ENCODERS = ['libx264', 'libopenh264'];
+
+/**
+ * The best H.264 encoder, or null if ffmpeg cannot tell.
+ * @param {(argv: string[]) => Promise<{code: number, stdout: string, stderr: string}>} runImpl
+ */
+const findEncoder = async (runImpl = run) => {
+  const { code, stdout } = await runImpl(['ffmpeg', '-hide_banner', '-encoders']);
+  if (code !== 0) return null;
+  // Lines are "<flags> <name> <description>".
+  const names = new Set(stdout.split('\n').map((line) => line.trim().split(/\s+/)[1]));
+  return ENCODERS.find((name) => names.has(name)) ?? ENCODERS[0];
+};
+
 // Low priority and two threads, so encoding never starves the VMs. The
 // offset is the length of the video so far, so that the segment's times go
 // on from its end once it is appended.
-const encodeArgs = (list, output, offset = 0) => [
+const encodeArgs = (list, output, offset = 0, encoder = ENCODERS[0]) => [
   'nice',
   '-n',
   '10',
@@ -244,9 +259,9 @@ const encodeArgs = (list, output, offset = 0) => [
   '-fps_mode',
   'vfr',
   '-c:v',
-  'libx264',
-  '-preset',
-  'veryfast',
+  encoder,
+  // OpenH264 has no presets.
+  ...(encoder === 'libx264' ? ['-preset', 'veryfast'] : []),
   // With B-frames, frames far apart in time give the MP4 a wrong duration.
   '-bf',
   '0',
@@ -294,7 +309,8 @@ const writeAtomic = async (file, content) => {
  *   now?: () => number,
  *   isRunning?: (browserId: string) => Promise<boolean>,
  *   platform?: string,
- *   punchBytes?: number
+ *   punchBytes?: number,
+ *   encoder?: string
  * }} options
  */
 const createRecorder = ({
@@ -305,7 +321,8 @@ const createRecorder = ({
   now = () => Date.now() / 1000,
   isRunning = async () => true,
   platform = process.platform,
-  punchBytes = PUNCH_BYTES
+  punchBytes = PUNCH_BYTES,
+  encoder
 }) => {
   /** @type {Map<string, any>} */
   const states = new Map();
@@ -326,6 +343,17 @@ const createRecorder = ({
   let polling = null;
   // Set by stop: encodes not yet started wait on disk for the next start.
   let stopping = false;
+  /** @type {Promise<string | null> | null} */
+  let found = encoder ? Promise.resolve(encoder) : null;
+
+  // Asked again if ffmpeg was not there yet.
+  const pickEncoder = async () => {
+    found ??= findEncoder(runImpl);
+    const name = await found;
+    if (name) return name;
+    found = null;
+    return ENCODERS[0];
+  };
 
   const warn = (message, browserId, error) =>
     log.warn(message, {
@@ -398,7 +426,7 @@ const createRecorder = ({
     // stopped before it cleaned up.
     if (video.last < name) {
       if (!existsSync(segment)) {
-        const { code, stderr } = await runImpl(encodeArgs(list, `${segment}.part`, video.seconds));
+        const { code, stderr } = await runImpl(encodeArgs(list, `${segment}.part`, video.seconds, await pickEncoder()));
         if (!existsSync(list)) return true;
         if (code !== 0) {
           const error = stderr.trim() || `ffmpeg exited with ${code}`;
@@ -860,6 +888,7 @@ export {
   createRecorder,
   encodeArgs,
   exportArgs,
+  findEncoder,
   parseScreencast,
   parseScreencastHeader,
   punchArgs,

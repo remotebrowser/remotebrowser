@@ -8,6 +8,7 @@ import {
   concatList,
   createRecorder,
   encodeArgs,
+  findEncoder,
   parseScreencast,
   parseScreencastHeader,
   punchArgs,
@@ -56,6 +57,7 @@ const setup = async (t, options = {}) => {
       now: () => clock,
       platform: 'linux',
       punchBytes: 1,
+      encoder: 'libx264',
       ...options
     });
   return {
@@ -174,6 +176,58 @@ test('encodeArgs runs ffmpeg at a low priority with two threads, from the end of
   assert.equal(args.at(-1), '/r/a.ts.part');
 });
 
+test('encodeArgs uses OpenH264, with no preset, when told', () => {
+  const args = encodeArgs('/r/a.txt', '/r/a.ts.part', 0, 'libopenh264');
+  assert.equal(args[args.indexOf('-c:v') + 1], 'libopenh264');
+  assert.ok(!args.includes('-preset'));
+  assert.equal(args[args.indexOf('-bf') + 1], '0');
+});
+
+// A short `ffmpeg -encoders` output.
+const encoderList = (...names) =>
+  [
+    'Encoders:',
+    ' V..... = Video',
+    ' ------',
+    ...names.map((name) => ` V....D ${name}             H.264 (codec h264)`),
+    ' V....D h264_vaapi           H.264/AVC (VAAPI) (codec h264)'
+  ].join('\n');
+
+test('findEncoder prefers libx264, and falls back to OpenH264', async () => {
+  const answer =
+    (stdout, code = 0) =>
+    async () => ({ code, stdout, stderr: '' });
+  assert.equal(await findEncoder(answer(encoderList('libopenh264', 'libx264'))), 'libx264');
+  assert.equal(await findEncoder(answer(encoderList('libopenh264'))), 'libopenh264');
+  // The encode then reports what is missing.
+  assert.equal(await findEncoder(answer(encoderList())), 'libx264');
+  assert.equal(await findEncoder(answer('', 127)), null);
+});
+
+test('the recorder encodes with the encoder that ffmpeg has, and asks once', async (t) => {
+  const { screencast, machinesDir } = await setup(t);
+  const asked = [];
+  const encoders = [];
+  const recorder = createRecorder({
+    machinesDir,
+    runImpl: async (argv) => {
+      if (argv.includes('-encoders')) {
+        asked.push(argv);
+        return { code: 0, stdout: encoderList('libopenh264'), stderr: '' };
+      }
+      if (argv.includes('-c:v')) encoders.push(argv[argv.indexOf('-c:v') + 1]);
+      await writeFile(argv.at(-1), 'ts');
+      return { code: 0, stdout: '', stderr: '' };
+    },
+    platform: 'darwin'
+  });
+  await writeFile(screencast, frame(TAB, T0, 0) + frame(TAB, T0 + 61, 1) + frame(TAB, T0 + 122, 2));
+  await recorder.forward(ID);
+  await recorder.idle();
+  assert.deepEqual(encoders, ['libopenh264', 'libopenh264']);
+  assert.equal(asked.length, 1);
+});
+
 test('writeGuestRecording writes on or off into the guest', async () => {
   const written = [];
   const connectQmp = async () => ({
@@ -221,7 +275,8 @@ test('the segment list sets each duration from the frame times', async (t) => {
       await writeFile(argv.at(-1), 'video');
       return { code: 0, stdout: '', stderr: '' };
     },
-    platform: 'darwin'
+    platform: 'darwin',
+    encoder: 'libx264'
   });
   await writeFile(screencast, frame(TAB, T0, 0) + frame(TAB, T0 + 0.25, 1));
   await writeFile(cdpLog, event('tab-closed', T0 + 2, { tab: TAB }));
@@ -334,7 +389,8 @@ test('a new recorder encodes a segment list that an earlier one left', async (t)
     machinesDir,
     log: { warn: () => {} },
     runImpl: async () => ({ code: 1, stdout: '', stderr: 'no ffmpeg' }),
-    platform: 'darwin'
+    platform: 'darwin',
+    encoder: 'libx264'
   });
   await settle(failing);
   assert.ok((await readdir(tabDir(TAB))).includes(`${ms(T0)}.txt`));
@@ -364,7 +420,8 @@ test('a segment that failed to encode is tried again before a later one is appen
     machinesDir,
     log: { warn: () => {} },
     runImpl: failOn(failing),
-    platform: 'darwin'
+    platform: 'darwin',
+    encoder: 'libx264'
   });
   await writeFile(screencast, frame(TAB, T0, 0) + frame(TAB, T0 + 61, 1));
   await recorder.forward(ID);
@@ -392,7 +449,8 @@ test('the last segment of a tab that failed to encode is tried again a minute la
       return runImpl(argv);
     },
     now: () => clock,
-    platform: 'darwin'
+    platform: 'darwin',
+    encoder: 'libx264'
   });
   await writeFile(screencast, frame(TAB, T0, 0));
   await writeFile(cdpLog, event('tab-closed', T0 + 1, { tab: TAB }));
@@ -426,7 +484,8 @@ test('a segment that fails to encode three times is dropped, and its time still 
     machinesDir,
     log: { warn: (message) => warnings.push(message) },
     runImpl: failOn(new Set([ms(T0)])),
-    platform: 'darwin'
+    platform: 'darwin',
+    encoder: 'libx264'
   });
   await writeFile(screencast, frame(TAB, T0, 0) + frame(TAB, T0 + 61, 1) + frame(TAB, T0 + 122, 2));
   await recorder.forward(ID);
@@ -563,7 +622,8 @@ test('a browser that stops while its segments wait to encode leaves no warning',
       await held;
       return { code: 1, stdout: '', stderr: 'No such file or directory' };
     },
-    platform: 'darwin'
+    platform: 'darwin',
+    encoder: 'libx264'
   });
   await writeFile(screencast, frame(TAB, T0, 0) + frame(OTHER, T0, 1));
   await writeFile(cdpLog, event('recording-stopped', T0 + 1));
@@ -620,7 +680,8 @@ test('stop waits for the segment being encoded, and leaves the rest on disk', as
       await writeFile(argv.at(-1), 'ts');
       return { code: 0, stdout: '', stderr: '' };
     },
-    platform: 'darwin'
+    platform: 'darwin',
+    encoder: 'libx264'
   });
   await writeFile(screencast, frame(TAB, T0, 0) + frame(OTHER, T0, 1));
   await writeFile(cdpLog, event('recording-stopped', T0 + 1));
