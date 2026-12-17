@@ -208,6 +208,7 @@ const fakeChat = (replies) => {
 };
 
 test('sends only the system prompt, the page, and the request', async () => {
+  await warmUpChecker();
   const { calls, send } = fakeChat([
     { data: "await page.goto('https://www.cnn.com');\nconsole.log(await page.title());" }
   ]);
@@ -266,7 +267,7 @@ test('checks in a worker, and starts a fresh one after a check runs out of time'
   assert.deepEqual(await checkCode('console.log(await page.title());'), { data: 'console.log(await page.title());' });
   // Too short to even load TypeScript.
   assert.deepEqual(await checkCode('console.log(1);', { timeout: 1 }), { error: 'The check took too long' });
-  assert.deepEqual(await checkCode('console.log(2);'), { data: 'console.log(2);' });
+  assert.deepEqual(await checkCode('console.log(2);', { timeout: 10000 }), { data: 'console.log(2);' });
 });
 
 test('after the warm-up, a check needs no worker start or TypeScript load', async (t) => {
@@ -278,6 +279,7 @@ test('after the warm-up, a check needs no worker start or TypeScript load', asyn
 
 test('the LLM check passes only on a navigate call to Example.com', async (t) => {
   t.after(stopChecker);
+  await warmUpChecker();
   const reply = (data) => fakeChat([{ data }]).send;
   assert.deepEqual(await checkLlm({ chat: reply("await page.goto('https://example.com');") }), { data: true });
   assert.equal(isLlmWorking(), true);

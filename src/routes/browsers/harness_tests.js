@@ -41,7 +41,7 @@ after(() => new Promise((resolve) => cdpStub.close(resolve)));
 const { sign } = await import('../../auth/signing.js');
 const { createSessionCookie } = await import('../../auth/session.js');
 const { routes, allowRequest } = await import('./harness.js');
-const { checkLlm, stopChecker } = await import('../../llm/harness.js');
+const { checkLlm, warmUpChecker, stopChecker } = await import('../../llm/harness.js');
 const { findOrCreateUser } = await import('../../models/users.js');
 const { ensurePersonalWorkspace } = await import('../../models/workspaces.js');
 const { launchBrowserInstance, recordProvisionedBrowser, updateBrowserInstanceStatus } =
@@ -115,6 +115,7 @@ const stubLlm = (t, replies) => {
 // The route asks the LLM only while it passes its check.
 const setLlmWorking = async (working) => {
   const answer = working ? { data: "await page.goto('https://example.com');" } : { error: 'HTTP 500' };
+  if (working) await warmUpChecker();
   await checkLlm({ chat: async () => answer });
 };
 
