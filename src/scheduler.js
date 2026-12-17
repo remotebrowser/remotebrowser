@@ -9,6 +9,8 @@ import { cleanupBrowserHandles } from './models/browser-handles.js';
 import { cleanupCliSessions } from './models/cli.js';
 import { cleanupOauthRequests } from './models/oauth.js';
 import { deleteOldBrowserLaunches } from './models/browsers.js';
+import { cleanupBatches, runBatchJob } from './batch.js';
+import { BATCH_WINDOW_SECONDS } from './models/batch.js';
 import { removeStuckBrowsers, stopDeletedBrowsers } from './browser.js';
 
 const CLEANUP_QUEUE = 'cleanup';
@@ -80,6 +82,7 @@ const cleanup = async () => {
       'error.type': String(removedOauthRequests.error)
     });
   }
+  await cleanupBatches().catch((error) => consola.error('SCHEDULER could not clean up batches', error));
   const duration = Math.round(performance.now() - timestamp);
   consola.info('SCHEDULER finished with clean-up tasks', {
     'event.domain': 'scheduler',
@@ -92,10 +95,23 @@ const createScheduler = async () => {
   boss.on('error', (error) => consola.error('SCHEDULER error', error, { 'event.domain': 'scheduler' }));
   await boss.start();
   await boss.createQueue(CLEANUP_QUEUE);
-  await boss.schedule(CLEANUP_QUEUE, EVERY_MINUTE);
-  await boss.work(CLEANUP_QUEUE, cleanup);
   await boss.createQueue(STOP_BROWSERS_QUEUE, { retryLimit: 10, retryBackoff: true, expireInSeconds: 120 });
   await boss.work(STOP_BROWSERS_QUEUE, { includeMetadata: true }, stopDeletedBrowsers);
+  const batchOptions = {
+    retryLimit: 3,
+    retryBackoff: true,
+    retryDelay: 30,
+    heartbeatSeconds: 60,
+    expireInSeconds: BATCH_WINDOW_SECONDS + 3600,
+    retentionSeconds: BATCH_WINDOW_SECONDS
+  };
+  for (const queue of ['batch-suspend', 'batch-resume']) {
+    await boss.createQueue(queue, batchOptions);
+    await boss.updateQueue(queue, batchOptions);
+    await boss.work(queue, { localConcurrency: 2, includeMetadata: true }, (jobs) => runBatchJob(jobs));
+  }
+  await boss.schedule(CLEANUP_QUEUE, EVERY_MINUTE);
+  await boss.work(CLEANUP_QUEUE, cleanup);
   consola.info('SCHEDULER started', { 'event.domain': 'scheduler' });
   return boss;
 };

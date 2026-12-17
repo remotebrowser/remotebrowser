@@ -207,6 +207,7 @@ const suspend = async ({ user, workspace, browserId }) => {
   if (browser.error) return browser;
   const suspended = await suspendBrowserInstance({ workspaceId: workspace.id, browser: browser.data });
   if (suspended.error === 'NOT_RUNNING') return wrongState('Only a running browser can be suspended.', browser.data);
+  if (suspended.error === 'BUSY') return fail(409, 'This browser is already being changed.');
   if (suspended.error) return fail(502, 'Unable to suspend the browser. Please try again.');
   return { data: browser.data };
 };

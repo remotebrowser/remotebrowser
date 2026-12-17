@@ -13,6 +13,8 @@ import {
 } from '../../middleware/workspace.js';
 import { transitionBrowserInstanceStatus } from '../../models/browsers.js';
 import { suspendBrowser, resumeBrowser } from '../../vms.js';
+import { holdBatchGuard, timing as guardTiming } from '../../models/batch-guard.js';
+import { withinDeadline } from '../../deadline.js';
 import { browserMonitors } from '../../browser.js';
 import { captureAllPages } from '../../screenshots.js';
 import { loadBrowser } from './terminate.js';
@@ -37,10 +39,13 @@ const capturePreviews = (browserId) =>
 const busy = new Set();
 
 // Shared with the REST API. The caller checks canTerminateBrowser first. NOT_RUNNING covers a browser busy being suspended.
-const suspendBrowserInstance = async ({ workspaceId, browser }) => {
+const suspendUnguarded = async ({ workspaceId, browser, mark, signal, beforeVm, owner }) => {
   const { browserInstanceId, internalBrowserId } = browser;
   if (browser.status !== 'running' || busy.has(internalBrowserId)) {
     return { error: 'NOT_RUNNING' };
+  }
+  if (signal?.aborted) {
+    return { error: 'GUARD_LOST' };
   }
   busy.add(internalBrowserId);
   try {
@@ -53,21 +58,52 @@ const suspendBrowserInstance = async ({ workspaceId, browser }) => {
     if (!claimed.data) {
       return { error: 'NOT_RUNNING' };
     }
-    const previews = await capturePreviews(internalBrowserId);
-    // The monitor would take the VM going away for a crash, and mark the browser as failed.
-    await browserMonitors.stopBrowserMonitor({ internalBrowserId });
+    const undo = async () => {
+      const reopened = await transitionBrowserInstanceStatus({
+        workspaceId,
+        browserInstanceId,
+        fromStatuses: ['suspended'],
+        toStatus: 'running',
+        guard: { key: 'browser:' + browser.publicId, owner }
+      });
+      if (reopened.data) {
+        void browserMonitors.startBrowserMonitor({ workspaceId, browserInstanceId, internalBrowserId });
+      }
+    };
+    let previews;
+    try {
+      previews = await capturePreviews(internalBrowserId);
+      // The monitor would take the VM going away for a crash, and mark the browser as failed.
+      await withinDeadline(browserMonitors.stopBrowserMonitor({ internalBrowserId }), guardTiming.deadlineMs);
+    } catch (error) {
+      await undo();
+      throw error;
+    }
+    const gate = await beforeVm?.().catch(async (error) => {
+      await undo();
+      throw error;
+    });
+    if (gate?.error || signal?.aborted) {
+      await undo();
+      return gate?.error ? gate : { error: 'GUARD_LOST' };
+    }
     const suspended = await suspendBrowser({ browserId: internalBrowserId, previews });
     if (suspended.error) {
       consola.error('suspendBrowser failed:', suspended.error);
       // A failed suspend leaves the VM running, so watch it again.
-      await transitionBrowserInstanceStatus({
+      await undo();
+      return { error: suspended.error };
+    }
+    if (mark) {
+      const marked = await mark({
         workspaceId,
         browserInstanceId,
         fromStatuses: ['suspended'],
-        toStatus: 'running'
+        toStatus: 'suspended'
       });
-      void browserMonitors.startBrowserMonitor({ workspaceId, browserInstanceId, internalBrowserId });
-      return { error: suspended.error };
+      if (!marked.data) {
+        consola.error(`Browser ${browserInstanceId} was suspended, but its status could not be marked`);
+      }
     }
   } finally {
     busy.delete(internalBrowserId);
@@ -75,8 +111,19 @@ const suspendBrowserInstance = async ({ workspaceId, browser }) => {
   return { data: true };
 };
 
+const withGuard = (action, busyError) => async (input) => {
+  if (input.guarded) return action(input);
+  let result = { error: busyError };
+  await holdBatchGuard({ browserId: input.browser.publicId }, async (_, signal, owner) => {
+    result = await action({ ...input, signal, owner });
+  });
+  return result;
+};
+
+const suspendBrowserInstance = withGuard(suspendUnguarded, 'BUSY');
+
 // Shared with the REST API, with the same checks as suspendBrowserInstance.
-const resumeBrowserInstance = async ({ workspaceId, browser }) => {
+const resumeUnguarded = async ({ workspaceId, browser, mark = transitionBrowserInstanceStatus, signal, beforeVm }) => {
   const { browserInstanceId, internalBrowserId } = browser;
   if (browser.status !== 'suspended') {
     return { error: 'NOT_SUSPENDED' };
@@ -84,14 +131,20 @@ const resumeBrowserInstance = async ({ workspaceId, browser }) => {
   if (busy.has(internalBrowserId)) {
     return { error: 'BUSY' };
   }
+  if (signal?.aborted) {
+    return { error: 'GUARD_LOST' };
+  }
   busy.add(internalBrowserId);
   try {
+    const gate = await beforeVm?.();
+    if (gate?.error) return gate;
+    if (signal?.aborted) return { error: 'GUARD_LOST' };
     const resumed = await resumeBrowser({ browserId: internalBrowserId });
     if (resumed.error) {
       consola.error('resumeBrowser failed:', resumed.error);
       return { error: resumed.error };
     }
-    const marked = await transitionBrowserInstanceStatus({
+    const marked = await mark({
       workspaceId,
       browserInstanceId,
       fromStatuses: ['suspended'],
@@ -111,6 +164,8 @@ const resumeBrowserInstance = async ({ workspaceId, browser }) => {
   });
   return { data: true };
 };
+
+const resumeBrowserInstance = withGuard(resumeUnguarded, 'BUSY');
 
 const renderSuspend = async (c, data = {}) => {
   const user = c.get('user');
@@ -178,6 +233,9 @@ routes.post('/:browserId/suspend', requireUser, requireWorkspaceRole('User'), re
       await renderSuspend(c, { browser, error: 'This browser is not running, so it cannot be suspended.' }),
       409
     );
+  }
+  if (suspended.error === 'BUSY') {
+    return c.html(await renderSuspend(c, { browser, error: 'This browser is already being changed.' }), 409);
   }
   if (suspended.error) {
     return c.html(await renderSuspend(c, { browser, error: 'Unable to suspend the browser. Please try again.' }), 400);

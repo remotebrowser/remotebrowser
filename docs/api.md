@@ -139,6 +139,20 @@ _Example_: `curl -X POST -H "Authorization: Bearer $API_KEY" http://localhost:30
 
 For both calls, the same people may act as for terminating: the person who launched the browser, or a workspace Admin. A browser that is not in the right state (for example, resuming one that is already running) gets HTTP 409, with its `browser_id` and current `status`.
 
+## Suspend or resume many browsers
+
+Send `POST /api/v1/browsers/batch` with your API key and a JSON body:
+
+```json
+{ "action": "suspend", "browser_ids": ["Bxxxxxx", "Byyyyyy"] }
+```
+
+Use `suspend` to suspend running browsers or `resume` to resume suspended browsers. The request accepts 1 to 1,000 IDs. A missing or empty `browser_ids` list gets HTTP 400. The body limit is 16 KiB. A larger body gets HTTP 413 before the server checks the number of IDs. The browser creator and workspace Admins can change a browser. The server checks access when you submit the request. Work can begin for up to seven hours after submission. An item that reaches that limit before its VM call is skipped.
+
+All `suspend` work, for every workspace, together suspends at most 3 browsers each minute, so 1,000 browsers take about 5.5 hours. `estimated_minutes` counts every open suspend in all batches, so it is a minimum. `resume` has no such limit. The response is `202 Accepted` with `batch_id`, `action`, `total`, `queued`, `skipped`, `rate_per_minute`, and `estimated_minutes`. For `resume`, the last two are `null`. Duplicate IDs count once. An unknown ID or an ID outside the workspace appears as skipped with reason `not_found`. A browser can also be skipped if you cannot change it, if its state does not match the action, or if another batch already has it queued.
+
+Send `GET /api/v1/browsers/batch/:batchId` to check progress. It returns `batch_id`, `action`, `finished`, and `counts` for `queued`, `running`, `done`, `skipped`, and `failed`. The `browsers` array gives the `browser_id`, `status`, and `reason` for each browser. Progress remains available for seven days after the last item finishes.
+
 ## Configure a browser
 
 `GET /api/v1/browsers/{browser_id}/config` returns the browser's settings, and `PATCH /api/v1/browsers/{browser_id}/config` changes them. A setting that the `PATCH` body leaves out stays as it is.
