@@ -19,15 +19,21 @@ nav = [
     { "Workspaces" = "workspaces.md" },
   ] },
   { "Integrations" = [
-    { "Agent Browser" = "agent-browser.md" },
-    { "Antigravity" = "antigravity.md" },
-    { "Claude Code" = "claude-code.md" },
-    { "Cline" = "cline.md" },
-    { "Codex" = "codex.md" },
-    { "Grok Build (formerly Cursor)" = "grok-build.md" },
-    { "Hermes" = "hermes.md" },
-    { "OpenCode" = "opencode.md" },
-    { "Pi" = "pi.md" },
+    { "Coding assistants" = [
+      "integrations/coding-assistants/index.md",
+      { "Antigravity" = "integrations/antigravity.md" },
+      { "Claude Code" = "integrations/claude-code.md" },
+      { "Cline" = "integrations/cline.md" },
+      { "Codex" = "integrations/codex.md" },
+      { "Grok Build (formerly Cursor)" = "integrations/grok-build.md" },
+      { "OpenCode" = "integrations/opencode.md" },
+    ] },
+    { "Personal assistants" = [
+      "integrations/personal-assistants/index.md",
+      { "Agent Browser" = "integrations/agent-browser.md" },
+      { "Hermes" = "integrations/hermes.md" },
+      { "Pi" = "integrations/pi.md" },
+    ] },
   ] },
   { "Self-Hosting" = [
     { "Overview" = "self-hosting.md" },
@@ -53,6 +59,7 @@ custom_dir = "overrides"
 features = [
   "content.code.copy",
   "navigation.footer",
+  "navigation.indexes",
   "navigation.instant",
   "navigation.sections",
   "navigation.tabs",

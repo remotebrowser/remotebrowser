@@ -1,12 +1,12 @@
 # Codex
 
-[Codex](https://openai.com/codex) can use Remote Browser through a skill. The skill tells Codex to launch a browser with the [CLI](cli.md), drive it with [Playwright](https://playwright.dev) from Node.js or Python, and terminate or suspend it when the task is done.
+[Codex](https://openai.com/codex) can use Remote Browser through a skill. The skill tells Codex to launch a browser with the [CLI](../cli.md), drive it with [Playwright](https://playwright.dev) from Node.js or Python, and terminate or suspend it when the task is done.
 
 ![Codex with Remote Browser](codex.svg){: style="max-width: 100%; height: auto" }
 
 ## Set up
 
-Install the [CLI](cli.md):
+Install the [CLI](../cli.md):
 
 ```bash
 curl -fsSL https://remotebrowser.ai/install.sh | bash
