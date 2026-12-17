@@ -88,7 +88,21 @@ test('an MCP client manages a browser from launch to terminate', async ({ page, 
     'suspend_browser',
     'resume_browser',
     'configure_browser',
-    'terminate_browser'
+    'terminate_browser',
+    'browser_handle_dialog',
+    'browser_find',
+    'browser_fill_form',
+    'browser_press_key',
+    'browser_type',
+    'browser_navigate',
+    'browser_navigate_back',
+    'browser_snapshot',
+    'browser_click',
+    'browser_drag',
+    'browser_hover',
+    'browser_select_option',
+    'browser_tabs',
+    'browser_wait_for'
   ]);
 
   const { browser_id: browserId, status } = await call(client, 'launch_browser', { description: 'For MCP' });

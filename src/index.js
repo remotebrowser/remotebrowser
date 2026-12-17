@@ -7,6 +7,7 @@ import { bootstrapVm } from './vm/bootstrap.js';
 import { setupQemu } from './vm/setup.js';
 import { vms } from './vm/index.js';
 import { mountCdpRelay } from './cdp.js';
+import { closePageSessions } from './routes/mcp/page.js';
 import { stopScreenshots } from './screenshots.js';
 import { stopScreens } from './screens.js';
 import { stopScreencasts } from './screencast.js';
@@ -97,6 +98,7 @@ const shutdown = async (signal) => {
   // Open CDP WebSocket sessions would outlive server.close().
   await Promise.allSettled([
     cdpRelay.close(),
+    closePageSessions(),
     stopScreenshots(),
     stopScreencasts(),
     stopHarness(),

@@ -9,6 +9,7 @@ import { BROWSER_APPS, DEFAULT_BROWSER_APP, DEFAULT_OS, OSES } from '../../vm/in
 import { SCREEN_RESOLUTIONS, SCREEN_SCALES } from '../browsers/launch.js';
 import { LISTED_STATUSES, configResponse, describeBrowser } from '../api/views.js';
 import { readSettings, launch, loadBrowser, terminate, suspend, resume, configure } from '../api/actions.js';
+import { callPageTool, listPageTools } from './page.js';
 
 export const routes = new Hono();
 
@@ -72,6 +73,19 @@ const PROXY = z
   .describe('A proxy URL that starts with http://, socks4://, or socks5://, or null to connect directly.');
 
 const CHANGES = { readOnlyHint: false, destructiveHint: false };
+
+const PAGE_TOOLS = (await listPageTools()).map((tool) => ({
+  ...tool,
+  inputSchema: z
+    .fromJSONSchema({
+      ...tool.inputSchema,
+      properties: { browser_id: z.toJSONSchema(BROWSER_ID), ...tool.inputSchema.properties },
+      required: ['browser_id', ...(tool.inputSchema.required ?? [])]
+    })
+    .strip()
+}));
+
+const NOT_RUNNING_HINTS = { starting: 'Try again when it runs.', suspended: 'Resume it first.' };
 
 const LAUNCH_WAIT_MS = 60000;
 const LAUNCH_POLL_MS = 1000;
@@ -248,6 +262,30 @@ const buildServer = ({ user, workspace, logAttributes }) => {
       return result({ browser_id, status: 'terminated' });
     }
   );
+
+  const pageTool = async ({ browserId, name, args }) => {
+    const found = await loadBrowser({ workspace, browserId });
+    if (found.error) return actionFailure(found.error);
+    const { status } = found.data;
+    if (status !== 'running') {
+      return failure([`Browser ${browserId} is ${status}.`, NOT_RUNNING_HINTS[status]].filter(Boolean).join(' '));
+    }
+    const called = await callPageTool({ vmId: found.data.internalBrowserId, name, args });
+    if (called.error) {
+      logError('MCP could not reach a browser page', called.error);
+      return failure(`Unable to reach browser ${browserId}. Please try again.`);
+    }
+    logAction(`MCP ${name} called`, found.data);
+    return { content: called.data.content, ...(called.data.isError ? { isError: true } : {}) };
+  };
+
+  for (const tool of PAGE_TOOLS) {
+    server.registerTool(
+      tool.name,
+      { description: tool.description, inputSchema: tool.inputSchema, annotations: tool.annotations },
+      ({ browser_id, ...args }) => pageTool({ browserId: browser_id, name: tool.name, args })
+    );
+  }
 
   return server;
 };
