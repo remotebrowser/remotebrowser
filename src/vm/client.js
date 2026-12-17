@@ -785,6 +785,8 @@ const createVmClient = ({
     readMouse,
     resolveCdpUrl,
     setRecording,
+    listRecordings: recorder.listRecordings,
+    exportRecording: recorder.exportRecording,
     startCdpLog: cdpLog.start,
     stopCdpLog: cdpLog.stop,
     startRecorder: recorder.start,

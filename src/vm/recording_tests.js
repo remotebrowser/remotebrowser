@@ -200,7 +200,7 @@ test('a tab closes its segment after 60 s of frames, and the next frame starts t
   await recorder.forward(ID);
   await recorder.idle();
   assert.equal(encodes(calls).length, 1);
-  // The segment is in the video, and nothing of it is left apart.
+  // The segment is in the video, nothing is left apart, and no MP4 yet as the recording goes on.
   assert.deepEqual(await readdir(tabDir(TAB)), ['frames', 'video.json', 'video.ts']);
   assert.equal(await video(tabDir(TAB)), `[${ms(T0)}]`);
   // The encoded JPEGs are gone, and the frame that starts the next segment stays.
@@ -250,8 +250,13 @@ test('tabs keep their own segments, and a stop closes them all', async (t) => {
   assert.equal(encodes(calls).length, 2);
   assert.equal(await video(tabDir(TAB)), `[${ms(T0)}]`);
   assert.equal(await video(tabDir(OTHER)), `[${ms(T0 + 1)}]`);
-  assert.equal((await videoState(tabDir(OTHER))).seconds, 2);
-  assert.equal((await videoState(tabDir(TAB))).seconds, 3);
+  assert.deepEqual(
+    (await recorder.listRecordings(ID)).sort((a, b) => a.tab.localeCompare(b.tab)),
+    [
+      { tab: OTHER, seconds: 2, bytes: 15 },
+      { tab: TAB, seconds: 3, bytes: 15 }
+    ]
+  );
 });
 
 test('a still page closes its segment on age while the VM runs, and its last frame starts the next', async (t) => {
@@ -287,7 +292,7 @@ test('a new recorder goes on from the saved offsets and the frames that wait', a
   const recorder = make();
   await settle(recorder);
   assert.equal(encodes(calls).length, 1);
-  assert.deepEqual(await readdir(tabDir(TAB)), ['frames', 'video.json', 'video.ts']);
+  assert.deepEqual(await readdir(tabDir(TAB)), ['frames', 'video.json', 'video.mp4', 'video.ts']);
   assert.deepEqual(await readdir(path.join(tabDir(TAB), 'frames')), []);
 });
 
@@ -401,9 +406,10 @@ test('each segment is appended to the one video of its tab, and goes on from its
   const recorder = make();
   await settle(recorder);
   assert.deepEqual(offsets(calls), ['0.000000', '61.000000']);
-  assert.deepEqual(await readdir(tabDir(TAB)), ['frames', 'video.json', 'video.ts']);
+  assert.deepEqual(await readdir(tabDir(TAB)), ['frames', 'video.json', 'video.mp4', 'video.ts']);
   assert.equal(await video(tabDir(TAB)), `[${ms(T0)}][${ms(T0 + 61)}]`);
-  assert.deepEqual(await videoState(tabDir(TAB)), { seconds: 64, last: ms(T0 + 61), bytes: 30 });
+  // The tab closed, so the MP4 holds it all.
+  assert.deepEqual(await videoState(tabDir(TAB)), { seconds: 64, last: ms(T0 + 61), bytes: 30, mp4: 30 });
 });
 
 test('a segment that a crash left encoded or half appended is appended once', async (t) => {
@@ -432,7 +438,7 @@ test('a segment that a crash left encoded or half appended is appended once', as
   await third.idle();
   assert.equal(encodes(calls).length, 1);
   assert.equal(await video(tabDir(TAB)), `[${ms(T0)}][${name}]`);
-  assert.deepEqual(await readdir(tabDir(TAB)), ['frames', 'video.json', 'video.ts']);
+  assert.deepEqual(await readdir(tabDir(TAB)), ['frames', 'video.json', 'video.mp4', 'video.ts']);
   assert.deepEqual(await videoState(tabDir(TAB)), { seconds: 3, last: name, bytes: 30 });
 });
 
@@ -561,4 +567,61 @@ test('stop waits for the segment being encoded, and leaves the rest on disk', as
   assert.equal(encoded.length, 1);
   const waiting = [...(await readdir(tabDir(TAB))), ...(await readdir(tabDir(OTHER)))];
   assert.equal(waiting.filter((name) => name.endsWith('.txt')).length, 1);
+});
+
+const mp4s = (calls) => calls.filter((argv) => Array.isArray(argv) && argv.at(-1).endsWith('video.mp4.part'));
+
+test('the MP4 is made when the recording stops or the tab closes, and not before', async (t) => {
+  const { screencast, cdpLog, calls, make, tabDir } = await setup(t);
+  await writeFile(screencast, frame(TAB, T0, 0) + frame(TAB, T0 + 30, 1) + frame(TAB, T0 + 61, 2));
+  const recorder = make();
+  await recorder.forward(ID);
+  // A segment closed as it reached 60 s, and the recording goes on.
+  await recorder.idle();
+  assert.equal(encodes(calls).length, 1);
+  assert.equal(mp4s(calls).length, 0);
+  await appendFile(cdpLog, event('tab-closed', T0 + 62, { tab: TAB }));
+  await settle(recorder);
+  assert.equal(mp4s(calls).length, 1);
+  const remux = mp4s(calls)[0];
+  assert.ok(!remux.includes('libx264'));
+  assert.equal(remux[remux.indexOf('-i') + 1], path.join(tabDir(TAB), 'video.ts'));
+  // A still page leaves gaps of up to a minute, which ffmpeg must keep.
+  assert.ok(Number(remux[remux.indexOf('-dts_delta_threshold') + 1]) > 60);
+  // A download takes it as it is.
+  assert.equal(await recorder.exportRecording(ID, TAB), path.join(tabDir(TAB), 'video.mp4'));
+  assert.equal(mp4s(calls).length, 1);
+});
+
+test('exportRecording makes the MP4 again once more is appended', async (t) => {
+  const { calls, make, tabDir } = await setup(t);
+  await mkdir(tabDir(TAB), { recursive: true });
+  await writeFile(path.join(tabDir(TAB), 'video.ts'), 'abcd');
+  await writeFile(path.join(tabDir(TAB), 'video.mp4'), 'old');
+  // The MP4 holds the first 2 bytes, and 2 more were appended since.
+  await writeFile(path.join(tabDir(TAB), 'video.json'), JSON.stringify({ bytes: 4, seconds: 9, last: ms(T0), mp4: 2 }));
+  const recorder = make();
+  assert.equal(await recorder.exportRecording(ID, TAB), path.join(tabDir(TAB), 'video.mp4'));
+  assert.equal(mp4s(calls).length, 1);
+  assert.notEqual(await readFile(path.join(tabDir(TAB), 'video.mp4'), 'utf8'), 'old');
+  assert.equal((await videoState(tabDir(TAB))).mp4, 4);
+  // Now it holds them all, and is taken as it is.
+  await recorder.exportRecording(ID, TAB);
+  assert.equal(mp4s(calls).length, 1);
+});
+
+test('exportRecording makes an MP4 of whole segments, with what a crashed append left cut', async (t) => {
+  const { calls, make, tabDir } = await setup(t);
+  await mkdir(tabDir(TAB), { recursive: true });
+  // A crashed append left bytes that video.json does not count.
+  await writeFile(path.join(tabDir(TAB), 'video.ts'), 'abcdef');
+  await writeFile(path.join(tabDir(TAB), 'video.json'), JSON.stringify({ bytes: 4, seconds: 9, last: ms(T0) }));
+  const recorder = make();
+  const output = await recorder.exportRecording(ID, TAB);
+  assert.equal(output, path.join(tabDir(TAB), 'video.mp4'));
+  assert.equal(await video(tabDir(TAB)), 'abcd');
+  assert.equal(mp4s(calls).length, 1);
+  assert.equal(await recorder.exportRecording(ID, OTHER), null);
+  assert.equal(await recorder.exportRecording(ID, '../x'), null);
+  assert.equal(await recorder.exportRecording('../x', TAB), null);
 });

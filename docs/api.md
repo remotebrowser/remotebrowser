@@ -181,7 +181,18 @@ _Example_: `curl -X POST -H "Authorization: Bearer $API_KEY" http://localhost:30
 { "browser_id": "B5xqk2m", "recording": true }
 ```
 
-A tab is recorded only while it shows: the browser draws no frames for a tab in the background. The same people may record a browser as may terminate it. Only a running browser can start or stop recording; any other gets HTTP 409, with its `browser_id` and current `status`. A browser launched before the server could record gets HTTP 502.
+`GET /api/v1/browsers/{browser_id}/recordings` lists the tabs that have video, by their CDP target ID, with how long the video is in seconds:
+
+```json
+{
+  "browser_id": "B5xqk2m",
+  "recordings": [{ "tab_id": "64D1999AF12C1329DB7520204823CBD9", "seconds": 180.5, "bytes": 1843200 }]
+}
+```
+
+`GET /api/v1/browsers/{browser_id}/recordings/{tab_id}` returns the video of one tab as an MP4. Terminating the browser removes its videos, so download them before. While a browser records, its video is encoded about once a minute, so the last minute may not be in it yet.
+
+A tab is recorded only while it shows: the browser draws no frames for a tab in the background. The same people may record a browser and download its videos as may terminate it. Only a running browser can start or stop recording; any other gets HTTP 409, with its `browser_id` and current `status`. A browser launched before the server could record gets HTTP 502.
 
 ## List all browsers
 

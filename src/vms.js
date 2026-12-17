@@ -264,6 +264,21 @@ const readBrowserMouse = (browserId) => attempt(browserId, () => vms.readMouse(b
 const setBrowserRecording = (browserId, on) => changeBrowser(browserId, () => vms.setRecording(browserId, on));
 
 /**
+ * The tabs of a browser that have video. They go when the browser is terminated.
+ * @param {string} browserId
+ * @returns {Promise<{data?: {tab: string, seconds: number, bytes: number}[], error?: string}>}
+ */
+const listBrowserRecordings = (browserId) => attempt(browserId, () => vms.listRecordings(browserId));
+
+/**
+ * The path of one MP4 of a tab's video, or null if it has none.
+ * @param {string} browserId
+ * @param {string} tabId
+ * @returns {Promise<{data?: string | null, error?: string}>}
+ */
+const exportBrowserRecording = (browserId, tabId) => attempt(browserId, () => vms.exportRecording(browserId, tabId));
+
+/**
  * The VM's screen as a JPEG, read over VNC, so it needs no browser in the VM.
  * Null when it cannot be read.
  * @param {{browserId: string}} params
@@ -304,5 +319,7 @@ export {
   useBrowserKeyboard,
   useBrowserMouse,
   readBrowserMouse,
-  setBrowserRecording
+  setBrowserRecording,
+  listBrowserRecordings,
+  exportBrowserRecording
 };

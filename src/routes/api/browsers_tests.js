@@ -104,7 +104,9 @@ test('every endpoint answers 401 with a Bearer challenge without an API key', as
     ['POST', '/api/v1/browsers/Bxxxxxx/mouse'],
     ['GET', '/api/v1/browsers/Bxxxxxx/mouse'],
     ['POST', '/api/v1/browsers/Bxxxxxx/recording/start'],
-    ['POST', '/api/v1/browsers/Bxxxxxx/recording/stop']
+    ['POST', '/api/v1/browsers/Bxxxxxx/recording/stop'],
+    ['GET', '/api/v1/browsers/Bxxxxxx/recordings'],
+    ['GET', '/api/v1/browsers/Bxxxxxx/recordings/TAB1']
   ]) {
     for (const apiKey of [undefined, 'sk-rb-v1-nope']) {
       const res = await call(app, path, { method, apiKey });
@@ -1254,12 +1256,97 @@ test('the recording endpoints answer 403 to a User who did not create the browse
   });
   const apiKey = await makeKey({ workspaceId: 3333, userId });
   const publicId = await makeBrowser({ workspaceId: 3333, userId: owner.userId });
-  fakeVms({ setRecording: async () => assert.fail('not allowed') });
+  fakeVms({
+    setRecording: async () => assert.fail('not allowed'),
+    listRecordings: async () => assert.fail('not allowed'),
+    exportRecording: async () => assert.fail('not allowed')
+  });
   for (const [method, path] of [
     ['POST', 'recording/start'],
-    ['POST', 'recording/stop']
+    ['POST', 'recording/stop'],
+    ['GET', 'recordings'],
+    ['GET', 'recordings/TAB1']
   ]) {
     const res = await call(setupApp(), `/api/v1/browsers/${publicId}/${path}`, { method, apiKey });
     assert.equal(res.status, 403, path);
   }
+});
+
+test('GET /:id/recordings lists the tabs with video, even after the browser is gone', async () => {
+  const { userId, workspaceId } = await makeUser();
+  const apiKey = await makeKey({ workspaceId, userId });
+  const publicId = await makeBrowser({ workspaceId, userId, status: 'terminated' });
+  fakeVms({ listRecordings: async () => [{ tab: 'TAB1', seconds: 180.5, bytes: 1200 }] });
+  const res = await call(setupApp(), `/api/v1/browsers/${publicId}/recordings`, { apiKey });
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), {
+    browser_id: publicId,
+    recordings: [{ tab_id: 'TAB1', seconds: 180.5, bytes: 1200 }]
+  });
+});
+
+test('GET /:id/recordings/:tab sends the MP4, or 404 when the tab has none', async (t) => {
+  const { mkdtemp, writeFile, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const path = await import('node:path');
+  const dir = await mkdtemp(path.join(tmpdir(), 'recording-api-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const video = path.join(dir, 'video.mp4');
+  await writeFile(video, 'mp4 bytes');
+  const { userId, workspaceId } = await makeUser();
+  const apiKey = await makeKey({ workspaceId, userId });
+  const publicId = await makeBrowser({ workspaceId, userId });
+  const asked = [];
+  fakeVms({
+    exportRecording: async (browserId, tab) => {
+      asked.push([browserId, tab]);
+      return tab === 'TAB1' ? video : null;
+    }
+  });
+  const res = await call(setupApp(), `/api/v1/browsers/${publicId}/recordings/TAB1`, { apiKey });
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('content-type'), 'video/mp4');
+  assert.equal(await res.text(), 'mp4 bytes');
+  const none = await call(setupApp(), `/api/v1/browsers/${publicId}/recordings/TAB2`, { apiKey });
+  assert.equal(none.status, 404);
+  assert.deepEqual(await none.json(), { error: 'Recording not found.' });
+  assert.deepEqual(asked, [
+    ['Qabc12345', 'TAB1'],
+    ['Qabc12345', 'TAB2']
+  ]);
+});
+
+test('GET /:id/recordings/:tab answers 404 when the browser stopped and its MP4 went', async (t) => {
+  const { mkdtemp, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const path = await import('node:path');
+  const dir = await mkdtemp(path.join(tmpdir(), 'recording-api-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const { userId, workspaceId } = await makeUser();
+  const apiKey = await makeKey({ workspaceId, userId });
+  const publicId = await makeBrowser({ workspaceId, userId });
+  fakeVms({ exportRecording: async () => path.join(dir, 'video.mp4') });
+  const res = await call(setupApp(), `/api/v1/browsers/${publicId}/recordings/TAB1`, { apiKey });
+  assert.equal(res.status, 404);
+  assert.deepEqual(await res.json(), { error: 'Recording not found.' });
+});
+
+test('GET /:id/recordings/:tab sends the MP4 it opened, even if a new one replaces it', async (t) => {
+  const { mkdtemp, writeFile, rename, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const path = await import('node:path');
+  const dir = await mkdtemp(path.join(tmpdir(), 'recording-api-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const video = path.join(dir, 'video.mp4');
+  await writeFile(video, 'old mp4');
+  const { userId, workspaceId } = await makeUser();
+  const apiKey = await makeKey({ workspaceId, userId });
+  const publicId = await makeBrowser({ workspaceId, userId });
+  fakeVms({ exportRecording: async () => video });
+  const res = await call(setupApp(), `/api/v1/browsers/${publicId}/recordings/TAB1`, { apiKey });
+  // A later export renames a longer MP4 over it before the body is read.
+  await writeFile(`${video}.part`, 'a much longer new mp4');
+  await rename(`${video}.part`, video);
+  assert.equal(res.headers.get('content-length'), '7');
+  assert.equal(await res.text(), 'old mp4');
 });
