@@ -5,6 +5,7 @@ import { createPlaywrightSut } from '@xstate/test/playwright';
 
 const EMAIL = 'e2e-model-signin@example.com';
 const EMAIL_ONLY_THE_BROWSER_ACCEPTS = 'someone@localhost';
+const OTHER_EMAIL = 'e2e-model-signin-other@example.com';
 const FAIL_ONLY_ON_SERVER_ERRORS = { pageError: true, unhandledRejection: true, http: 500 };
 
 const signOut = ({ context }) => ({ target: 'signedOut', context: { ...context, cookieCaptured: true } });
@@ -31,7 +32,10 @@ const signInMachine = createMachine({
       }
     },
     confirming: {
-      on: { SIGN_IN: ({ context }) => ({ target: 'dashboard', context: { ...context, linkUsed: true } }) }
+      on: {
+        SIGN_IN: ({ context }) => ({ target: 'dashboard', context: { ...context, linkUsed: true } }),
+        SIGN_IN_AS_SOMEONE_ELSE: { target: 'linkRejected' }
+      }
     },
     uncheckedLink: { on: { SIGN_IN: { target: 'linkRejected' } } },
     linkRejected: { on: { TRY_AGAIN: { target: 'signedOut' } } },
@@ -109,6 +113,11 @@ const pageSut = (page, testInfo) => {
       OPEN_USED_LINK: (page) => page.goto(`/continue?nonce=${usedNonce}`),
       SIGN_IN: async (page) => {
         await page.getByLabel('Email').fill(EMAIL);
+        await page.getByRole('button', { name: 'Sign In' }).click();
+      },
+      // A link that reached the wrong person must not sign them in as someone else.
+      SIGN_IN_AS_SOMEONE_ELSE: async (page) => {
+        await page.getByLabel('Email').fill(OTHER_EMAIL);
         await page.getByRole('button', { name: 'Sign In' }).click();
       },
       TRY_AGAIN: (page) => page.getByRole('link', { name: /Get a new link|Use a different email/ }).click(),
