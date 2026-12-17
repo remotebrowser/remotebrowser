@@ -41,9 +41,26 @@ const workspaceMachine = createMachine({
             : undefined,
         REMOVE: ({ context }) => (context.joined ? { target: 'roster', context: START } : undefined),
         COLLABORATOR_LEAVES: ({ context }) => (context.joined ? { target: 'roster', context: START } : undefined),
-        TRANSFER: ({ context }) => (context.joined ? { target: 'rosterAsAdmin' } : undefined)
+        TRANSFER: ({ context }) => (context.joined ? { target: 'rosterAsAdmin' } : undefined),
+        VIEW_DASHBOARD: ({ context }) => (isFreshRoster(context) ? { target: 'sharedDashboard' } : undefined)
       }
     },
+    sharedDashboard: {
+      on: { VIEW_BROWSERS: { target: 'sharedBrowsers' }, MANAGE_COLLABORATORS: { target: 'roster' } }
+    },
+    sharedBrowsers: { on: { SWITCH_FROM_BREADCRUMB: { target: 'personalHome' } } },
+    personalHome: {
+      on: {
+        VIEW_BROWSERS: { target: 'personalBrowsers' },
+        VISIT_ROSTER: { target: 'personalHome' },
+        VISIT_DELETE: { target: 'personalHome' },
+        VISIT_STALE_PATH: { target: 'stalePathMissing' },
+        NEW_FROM_BREADCRUMB: { target: 'newWorkspaceForm' }
+      }
+    },
+    personalBrowsers: { on: { SWITCH_FROM_LIST: { target: 'sharedDashboard' } } },
+    stalePathMissing: {},
+    newWorkspaceForm: {},
     inviting: {
       on: {
         SUBMIT_BAD_EMAIL: { target: 'badEmailRejected' },
@@ -128,6 +145,7 @@ const pageSut = (page, testInfo) => {
   let currentName = workspaceName;
   let collaboratorContext = null;
   let seeded = false;
+  let lastStatus = null;
 
   const collaboratorPage = async () => {
     if (!collaboratorContext) {
@@ -259,6 +277,27 @@ const pageSut = (page, testInfo) => {
       SUBMIT_RIGHT_NAME: async (page) => {
         await page.getByLabel('Confirm workspace name').fill(currentName);
         await page.getByRole('button', { name: 'Delete', exact: true }).click();
+      },
+      VIEW_DASHBOARD: (page) => page.goto('/'),
+      VIEW_BROWSERS: (page) => page.goto('/browsers'),
+      MANAGE_COLLABORATORS: (page) => page.getByRole('link', { name: 'Manage collaborators' }).click(),
+      // Not from /workspaces: the switcher must work from any page.
+      SWITCH_FROM_BREADCRUMB: async (page) => {
+        await page.getByLabel('Breadcrumb').getByRole('link', { name: currentName }).hover();
+        await page.getByRole('button', { name: 'Personal' }).click();
+      },
+      SWITCH_FROM_LIST: async (page) => {
+        await page.goto('/workspaces');
+        await rowOf(page, currentName).getByRole('button', { name: 'Switch' }).click();
+      },
+      VISIT_ROSTER: (page) => page.goto('/workspace'),
+      VISIT_DELETE: (page) => page.goto('/workspace/delete'),
+      VISIT_STALE_PATH: async (page) => {
+        lastStatus = (await page.goto('/Tabcd/browsers')).status();
+      },
+      NEW_FROM_BREADCRUMB: async (page) => {
+        await page.getByLabel('Breadcrumb').getByRole('link', { name: 'Personal' }).hover();
+        await page.getByLabel('Breadcrumb').getByRole('link', { name: 'New workspace' }).click();
       }
     },
     states: {
@@ -355,6 +394,34 @@ const pageSut = (page, testInfo) => {
       },
       deleteRejected: async (page) => {
         await expect(page.getByRole('alert')).toHaveText('That name does not match. The workspace was not deleted.');
+      },
+      sharedDashboard: async (page) => {
+        await expect(page).toHaveURL('/');
+        await expect(page.getByLabel('Breadcrumb').getByRole('link', { name: currentName })).toBeVisible();
+        await expect(page.getByRole('link', { name: 'Launch a browser' })).toHaveAttribute('href', '/browsers/launch');
+        await expect(page.getByRole('link', { name: 'Manage collaborators' })).toHaveAttribute('href', '/workspace');
+      },
+      sharedBrowsers: async (page) => {
+        await expect(page).toHaveURL('/browsers');
+        const breadcrumb = page.getByLabel('Breadcrumb');
+        await expect(breadcrumb.getByRole('link', { name: currentName })).toBeVisible();
+        await expect(breadcrumb.getByText('Browsers')).toBeVisible();
+        await expect(page.getByRole('link', { name: 'Launch a browser' })).toHaveAttribute('href', '/browsers/launch');
+      },
+      personalHome: async (page) => {
+        await expect(page).toHaveURL('/');
+        await expect(page.getByLabel('Breadcrumb').getByRole('link', { name: 'Personal workspace' })).toBeVisible();
+        await expect(page.getByRole('link', { name: 'Manage collaborators' })).toHaveCount(0);
+      },
+      personalBrowsers: async (page) => {
+        await expect(page).toHaveURL('/browsers');
+        const breadcrumb = page.getByLabel('Breadcrumb');
+        await expect(breadcrumb.getByRole('link', { name: 'Personal workspace' })).toBeVisible();
+        await expect(breadcrumb.getByText('Browsers')).toBeVisible();
+      },
+      stalePathMissing: () => expect(lastStatus).toBe(404),
+      newWorkspaceForm: async (page) => {
+        await expect(page).toHaveURL('/workspaces/create');
       },
       workspaceGone: async (page) => {
         await expect(page).toHaveURL('/workspaces');
