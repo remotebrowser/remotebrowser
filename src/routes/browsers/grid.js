@@ -41,7 +41,7 @@ const gridQuery = (statusFilter, filters, cursor) => {
 // suspended.
 const THUMBNAIL_STATUSES = new Set(['starting', 'running', 'suspended']);
 
-const summarizeBrowserInstance = (instance) => ({
+export const summarizeBrowserInstance = (instance) => ({
   publicId: instance.publicId,
   browserName: instance.browserName,
   status: instance.status,

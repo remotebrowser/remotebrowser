@@ -917,7 +917,7 @@ a:is(.btn-primary, .btn-secondary, .btn-danger) {
 }
 
 .api-key-summary,
-.home-card-actions {
+.dashboard-card-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -2804,53 +2804,133 @@ footer {
   vertical-align: middle;
 }
 
-.home-grid {
+.dashboard-grid {
   display: grid;
   align-items: start;
   gap: 1.25rem;
 }
 
-.home-main {
+.dashboard-main {
   display: flex;
   flex-direction: column;
   align-self: stretch;
   gap: 1.25rem;
 }
 
-.home-rail {
+.dashboard-rail {
   display: grid;
   align-content: start;
   gap: 1.25rem;
 }
 
 @media (min-width: 56rem) {
-  .home-grid {
+  .dashboard-grid {
     grid-template-columns: minmax(0, 1fr) 22rem;
   }
 }
 
 @media (min-width: 40rem) and (max-width: 56rem) {
-  .home-rail {
+  .dashboard-rail {
     grid-template-columns: 1fr 1fr;
   }
 
-  .home-rail > :last-child:nth-child(odd) {
+  .dashboard-rail > :last-child:nth-child(odd) {
     grid-column: 1 / -1;
   }
 }
 
-.home-panel,
-.home-card {
+.dashboard-panel,
+.dashboard-card {
   background-color: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
 }
 
-.home-panel {
+.dashboard-panel {
   overflow: hidden;
 }
 
-.home-panel-head {
+.dashboard-browser-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+  gap: 1rem;
+  padding: 1.25rem 1.5rem 1.5rem;
+}
+
+.dashboard-browser-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background-color: var(--surface);
+  text-decoration: none;
+}
+
+.dashboard-browser-card:hover {
+  border-color: var(--border-strong);
+}
+
+.dashboard-browser-card:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: -1px;
+}
+
+.dashboard-browser-starting {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  aspect-ratio: 16 / 9;
+  border-top: 1px solid var(--border);
+  background-color: var(--surface-2);
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.dashboard-browser-starting::before {
+  content: '';
+  width: 0.625rem;
+  height: 0.625rem;
+  border: 2px solid var(--link);
+  border-radius: 50%;
+}
+
+.dashboard-browser-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.625rem 0.75rem;
+}
+
+.dashboard-browser-card-name {
+  overflow: hidden;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--text);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.dashboard-browser-card .browser-status {
+  flex-shrink: 0;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.dashboard-browser-card :is(.browser-screenshot, .browser-preview-placeholder) {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.dashboard-panel-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -2860,49 +2940,49 @@ footer {
   border-bottom: 1px solid var(--border);
 }
 
-.home-panel-head h2 {
+.dashboard-panel-head h2 {
   margin: 0;
 }
 
-.home-panel-actions {
+.dashboard-panel-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 0.75rem 1.25rem;
 }
 
-.home-panel-actions a:not([class]),
-.home-card a:not([class]),
-.home-empty-hint a,
-.home-clients-empty a {
+.dashboard-panel-actions a:not([class]),
+.dashboard-card a:not([class]),
+.dashboard-empty-hint a,
+.dashboard-clients-empty a {
   font-weight: 500;
   text-decoration: none;
 }
 
-.home-panel .roster-table {
+.dashboard-panel .roster-table {
   max-width: none;
   margin: 0;
 }
 
-.home-panel .roster-table th {
+.dashboard-panel .roster-table th {
   background-color: var(--surface-2);
 }
 
-.home-panel .roster-table :is(th, td) {
+.dashboard-panel .roster-table :is(th, td) {
   padding: 0.75rem 1.5rem;
 }
 
-.home-panel .roster-table tr:last-child td {
+.dashboard-panel .roster-table tr:last-child td {
   border-bottom: none;
 }
 
-.home-panel:has(.home-empty) {
+.dashboard-panel:has(.dashboard-empty) {
   display: flex;
   flex-direction: column;
   flex: 1;
 }
 
-.home-empty {
+.dashboard-empty {
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -2913,21 +2993,21 @@ footer {
   text-align: center;
 }
 
-.home-empty h3 {
+.dashboard-empty h3 {
   margin: 0;
   font-size: 1.125rem;
 }
 
-.home-empty p {
+.dashboard-empty p {
   margin: 0;
   color: var(--text-muted);
 }
 
-.home-empty :is(.btn-primary, .home-empty-hint) {
+.dashboard-empty :is(.btn-primary, .dashboard-empty-hint) {
   margin-top: 0.5rem;
 }
 
-.home-empty-hint {
+.dashboard-empty-hint {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
@@ -2935,7 +3015,7 @@ footer {
   font-size: 0.9rem;
 }
 
-.home-empty-browser-icon {
+.dashboard-empty-browser-icon {
   position: relative;
   width: 3.5rem;
   height: 2.75rem;
@@ -2944,7 +3024,7 @@ footer {
   background: linear-gradient(var(--border-strong), var(--border-strong)) 0 0.625rem / 100% 2px no-repeat;
 }
 
-.home-empty-browser-icon::before {
+.dashboard-empty-browser-icon::before {
   content: '';
   position: absolute;
   top: 0.25rem;
@@ -2958,26 +3038,26 @@ footer {
     14px 0 var(--border-strong);
 }
 
-.home-card {
+.dashboard-card {
   padding: 1.25rem 1.5rem;
 }
 
-.home-card h2 {
+.dashboard-card h2 {
   margin: 0 0 0.5rem;
   font-size: 1rem;
 }
 
-.home-card p {
+.dashboard-card p {
   margin: 0 0 1rem;
   font-size: 0.9rem;
   color: var(--text-muted);
 }
 
-.home-card > :last-child {
+.dashboard-card > :last-child {
   margin-bottom: 0;
 }
 
-.home-clients-empty {
+.dashboard-clients-empty {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -2987,37 +3067,37 @@ footer {
   font-size: 0.9rem;
 }
 
-.home-clients-empty p {
+.dashboard-clients-empty p {
   margin: 0;
   color: var(--text-muted);
 }
 
-.home-clients-empty strong {
+.dashboard-clients-empty strong {
   font-weight: 500;
   color: var(--text);
 }
 
-.home-clients-empty-links {
+.dashboard-clients-empty-links {
   display: flex;
   gap: 1.25rem;
 }
 
 @media (max-width: 40rem) {
-  .home-panel-head,
-  .home-card,
-  .home-clients-empty {
+  .dashboard-panel-head,
+  .dashboard-card,
+  .dashboard-clients-empty {
     padding: 1rem;
   }
 
-  .home-panel .roster-table :is(th, td) {
+  .dashboard-panel .roster-table :is(th, td) {
     padding: 0.75rem 1rem;
   }
 
-  .home-panel .stacked-table tr {
+  .dashboard-panel .stacked-table tr {
     padding: 0.75rem 1rem;
   }
 
-  .home-panel .stacked-table td {
+  .dashboard-panel .stacked-table td {
     padding: 0.125rem 0;
   }
 }

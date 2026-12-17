@@ -8,18 +8,14 @@ import { listBrowserInstancesByWorkspace } from '../models/browsers.js';
 import { countApiKeysByUser } from '../models/apikeys.js';
 import { seesAllApiKeys, atApiKeyLimit } from './apikeys/index.js';
 import { loadCliSessions, seesAllCliSessions } from './cli/show.js';
+import { summarizeBrowserInstance } from './browsers/grid.js';
 
 export const routes = new Hono();
 
 // Dashboard shows only live browsers; the /browsers list covers stopped ones.
 const CURRENT_STATUSES = new Set(['starting', 'running']);
 
-const summarizeBrowserInstance = (instance) => ({
-  browserInstanceId: instance.browserInstanceId,
-  publicId: instance.publicId,
-  browserName: instance.browserName,
-  status: instance.status
-});
+const DASHBOARD_BROWSER_LIMIT = 6;
 
 const renderDashboard = async (c) => {
   const user = c.get('user');
@@ -34,7 +30,8 @@ const renderDashboard = async (c) => {
   if (apiKeyCount.error) {
     consola.error('API could not count the keys', { 'event.domain': 'api', 'error.type': String(apiKeyCount.error) });
   }
-  const browsers = instances.filter((instance) => CURRENT_STATUSES.has(instance.status)).map(summarizeBrowserInstance);
+  const liveBrowsers = instances.filter((instance) => CURRENT_STATUSES.has(instance.status));
+  const browsers = liveBrowsers.slice(0, DASHBOARD_BROWSER_LIMIT).map(summarizeBrowserInstance);
   const cliSessions = await loadCliSessions(c);
   return eta.render('workspace/index', {
     email: user.email,
@@ -42,6 +39,8 @@ const renderDashboard = async (c) => {
     workspace,
     workspaces: await loadWorkspaceSwitcherItems(c),
     browsers,
+    allBrowsersLabel:
+      liveBrowsers.length > browsers.length ? `Show all ${liveBrowsers.length} browsers` : 'Show all browsers',
     // Counts stopped browsers too, so 'Show all browsers' has a target.
     hasAnyBrowsers: instances.length > 0,
     // Null when the count failed, which leaves the sentence out.
@@ -52,7 +51,9 @@ const renderDashboard = async (c) => {
     canGenerateApiKey: Boolean(apiKeyCount.error) || !atApiKeyLimit(workspace, apiKeyCount.data),
     cliSessions,
     showClients: browsers.length > 0 || cliSessions.length > 0,
-    showCliSessionCreator: seesAllCliSessions(workspace)
+    showCliSessionCreator: seesAllCliSessions(workspace),
+    scriptNonce: c.get('secureHeadersNonce'),
+    screenshotCacheBust: Math.floor(Date.now() / 1000)
   });
 };
 

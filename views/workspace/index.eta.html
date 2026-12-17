@@ -1,37 +1,38 @@
 <% layout('/layout', { title: 'Remote Browser - ' + it.workspace.name }) %> <%~ include('/partials/topnav', it) %> <%~
 include('/partials/breadcrumbs', it) %>
 <script src="/htmx.min.js"></script>
-<% /* Every link here needs a stable id: htmx puts focus back after the swap only on an element with the same id. */ %>
+<%~ include('/partials/screenshot-refresh', it) %> <% /* Every link here needs a stable id: htmx puts focus back after
+the swap only on an element with the same id. */ %>
 <main hx-get="/" hx-trigger="every 3s" hx-select="main" hx-swap="outerHTML">
-  <div class="home-grid">
-    <div class="home-main">
-      <section class="home-panel" aria-labelledby="home-browsers-title">
-        <div class="home-panel-head">
-          <h2 id="home-browsers-title">Browsers</h2>
-          <div class="home-panel-actions">
+  <div class="dashboard-grid">
+    <div class="dashboard-main">
+      <section class="dashboard-panel" aria-labelledby="dashboard-browsers-title">
+        <div class="dashboard-panel-head">
+          <h2 id="dashboard-browsers-title">Browsers</h2>
+          <div class="dashboard-panel-actions">
             <% if (it.hasAnyBrowsers) { %>
-            <a href="/browsers" id="all-browsers-link">Show all browsers</a>
+            <a href="/browsers/grid" id="all-browsers-link"><%= it.allBrowsersLabel %></a>
             <% } %> <% if (it.browsers.length > 0) { %>
             <a href="/browsers/launch" class="btn-primary" id="launch-browser-link">Launch a browser</a>
             <% } %>
           </div>
         </div>
-        <% if (it.browsers.length > 0) { %> <%~ include('/partials/browser-instances-table', it) %> <% } else { %>
-        <div class="home-empty">
-          <span class="home-empty-browser-icon" aria-hidden="true"></span>
+        <% if (it.browsers.length > 0) { %> <%~ include('/partials/dashboard-browser-grid', it) %> <% } else { %>
+        <div class="dashboard-empty">
+          <span class="dashboard-empty-browser-icon" aria-hidden="true"></span>
           <h3>No browsers yet</h3>
           <p>Launch one to watch it live and drive it from your code.</p>
           <a href="/browsers/launch" class="btn-primary" id="launch-browser-link">Launch a browser</a>
           <% if (!it.showClients) { %>
-          <p class="home-empty-hint">Or drive it from your tools: <%~ include('/partials/client-guides') %></p>
+          <p class="dashboard-empty-hint">Or drive it from your tools: <%~ include('/partials/client-guides') %></p>
           <% } %>
         </div>
         <% } %>
       </section>
       <% if (it.showClients) { %>
-      <section class="home-panel home-clients" aria-labelledby="home-clients-title">
-        <div class="home-panel-head">
-          <h2 id="home-clients-title">Connected clients</h2>
+      <section class="dashboard-panel dashboard-clients" aria-labelledby="dashboard-clients-title">
+        <div class="dashboard-panel-head">
+          <h2 id="dashboard-clients-title">Connected clients</h2>
         </div>
         <% if (it.cliSessions.length > 0) { %> <% /* The roles keep it a table for screen readers once a phone stacks
         the rows. */ %>
@@ -75,17 +76,17 @@ include('/partials/breadcrumbs', it) %>
           </tbody>
         </table>
         <% } else { %>
-        <div class="home-clients-empty">
+        <div class="dashboard-clients-empty">
           <p><strong>No clients connected</strong><br />Log in with the CLI, or connect an AI agent over MCP.</p>
-          <div class="home-clients-empty-links"><%~ include('/partials/client-guides') %></div>
+          <div class="dashboard-clients-empty-links"><%~ include('/partials/client-guides') %></div>
         </div>
         <% } %>
       </section>
       <% } %>
     </div>
-    <aside class="home-rail">
-      <section class="home-card" aria-labelledby="home-api-keys-title">
-        <h2 id="home-api-keys-title">API keys</h2>
+    <aside class="dashboard-rail">
+      <section class="dashboard-card" aria-labelledby="dashboard-api-keys-title">
+        <h2 id="dashboard-api-keys-title">API keys</h2>
         <% if (it.apiKeyCount === 0) { %>
         <p>You have no API keys.</p>
         <% } else if (it.apiKeyCount !== null) { %>
@@ -96,7 +97,7 @@ include('/partials/breadcrumbs', it) %>
           >.
         </p>
         <% } %>
-        <div class="home-card-actions">
+        <div class="dashboard-card-actions">
           <% if (it.canGenerateApiKey) { %>
           <a href="/api-keys/generate" class="btn-secondary" id="new-api-key-link">New API key</a>
           <% } else { %>
@@ -107,10 +108,10 @@ include('/partials/breadcrumbs', it) %>
         </div>
       </section>
       <% if (!it.workspace.isPersonal) { %>
-      <section class="home-card" aria-labelledby="home-workspace-title">
-        <h2 id="home-workspace-title">Collaborators</h2>
+      <section class="dashboard-card" aria-labelledby="dashboard-workspace-title">
+        <h2 id="dashboard-workspace-title">Collaborators</h2>
         <p>Invite people to share browsers and API keys in <%= it.workspace.name %>.</p>
-        <div class="home-card-actions">
+        <div class="dashboard-card-actions">
           <a href="/workspace" id="collaborators-link">Manage collaborators →</a>
         </div>
       </section>

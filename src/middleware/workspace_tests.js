@@ -192,7 +192,7 @@ test('requireSubmittedWorkspace 409s a missing workspace field', async () => {
   assert.equal(res.status, 409);
 });
 
-test('buildBreadcrumbs on a workspace homepage: no trail', () => {
+test('buildBreadcrumbs on a workspace dashboard: no trail', () => {
   assert.deepEqual(buildBreadcrumbs(), []);
 });
 
