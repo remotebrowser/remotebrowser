@@ -57,6 +57,19 @@ const makeSharedWorkspace = async ({ workspaceId, role = 'User' } = {}) => {
   });
 };
 
+const htmxConfig = (body) => {
+  const content = body.match(/<meta name="htmx-config" content="([^"]*)"/)[1];
+  return JSON.parse(content.replaceAll('&quot;', '"').replaceAll('&amp;', '&'));
+};
+
+test('a page that does not set the htmx config gets the default, which is valid JSON with indicator styles off', async () => {
+  const created = await findOrCreateUser({ email: 'user@example.com' });
+  userId = created.data.id;
+  userPublicId = created.data.publicId;
+  const res = await setupApp().request('/', { headers: { cookie: sessionCookie() } });
+  assert.deepEqual(htmxConfig(await res.text()), { includeIndicatorStyles: false });
+});
+
 test('GET / redirects an anonymous visitor to /signin', async () => {
   const res = await setupApp().request('/');
   assert.equal(res.status, 303);

@@ -295,6 +295,20 @@ const listBrowserInstancesByWorkspace = async ({ workspaceId, personalWorkspaceR
   return { data: r.rows.map(map) };
 };
 
+const FILTER_TAG_SCAN = 5000;
+
+const listFilterTags = async ({ workspaceId, prefix, limit = 20, scan = FILTER_TAG_SCAN }) => {
+  const { rows } = await (
+    await db()
+  ).query(
+    `SELECT tag FROM (SELECT unnest(tags) AS tag FROM (SELECT tags FROM browser_instances WHERE workspace_id=$1 ORDER BY id DESC LIMIT $4) AS r) AS t
+     WHERE tag LIKE $2 ESCAPE '\\' AND tag NOT LIKE 'status:%'
+     GROUP BY tag ORDER BY count(*) DESC, tag LIMIT $3`,
+    [workspaceId, `${prefix.replace(/[\\%_]/g, '\\$&')}%`, limit, scan]
+  );
+  return rows.map((row) => row.tag);
+};
+
 const UNMOVABLE_STATUSES = ['starting', 'terminated'];
 
 const listBrowserInstancesPage = async ({
@@ -410,6 +424,7 @@ const moveBrowserInstances = async ({ fromWorkspaceId, toWorkspaceId, publicIds 
 };
 
 export {
+  listFilterTags,
   MAX_BROWSER_LAUNCHES_PER_MINUTE,
   STARTING_WINDOW_MS,
   listStuckStartingBrowserInstances,

@@ -330,7 +330,7 @@ const pageSut = (page, testInfo) => {
       },
       browsersMoved: async (page) => {
         await expect(page).toHaveURL('/browsers?moved=2');
-        await expect(page.getByRole('status')).toContainText(
+        await expect(page.locator('.move-notice')).toContainText(
           `Moved 2 browsers from your personal workspace to ${workspaceName}.`
         );
         await expect(page.getByRole('link', { name: `Create an API key for ${workspaceName}` })).toBeVisible();

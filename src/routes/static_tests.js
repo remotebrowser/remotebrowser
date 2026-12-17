@@ -118,5 +118,5 @@ test('GET /filters.js serves the script as JavaScript', async () => {
   const res = await setupApp().request('/filters.js');
   assert.equal(res.status, 200);
   assert.match(res.headers.get('content-type'), /^text\/javascript/);
-  assert.match(await res.text(), /htmx:afterRequest/);
+  assert.match(await res.text(), /filter-entry/);
 });

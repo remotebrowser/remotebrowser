@@ -1,4 +1,5 @@
-<% layout('/layout', { title: 'Remote Browser - Browsers' }) %> <%~ include('/partials/topnav', it) %> <%~
+<% const HX = '{"includeIndicatorStyles": false, "historyCacheSize": 0, "refreshOnHistoryMiss": true}' %><%
+layout('/layout', { title: 'Remote Browser - Browsers', htmxConfig: HX }) %> <%~ include('/partials/topnav', it) %> <%~
 include('/partials/breadcrumbs', it) %>
 <script src="/htmx.min.js"></script>
 <script src="/filters.js" defer></script>
@@ -7,68 +8,76 @@ include('/partials/breadcrumbs', it) %>
   <article>
     <%~ include('/partials/browsers-view-toggle', it) %> <% /* Polls itself, so the view stays right after a toggle
     swaps it. */ %>
-    <div
-      id="browser-view"
-      hx-get="/browsers/grid<%= it.pageQuery %>"
-      hx-trigger="every 3s"
-      hx-select="#browser-view"
-      hx-swap="outerHTML"
-    >
-      <% if (it.browsers.length === 0) { %> <% if (it.filtersActive) { %>
-      <p>No browsers match the filters.</p>
-      <% } else if (it.statusFilter && it.statusFilter !== 'active' && it.statusFilter !== 'all') { %>
-      <p>No <%= it.statusFilter %> browsers.</p>
-      <% } else { %>
-      <p>No browsers yet.</p>
-      <% } %> <% } else { %>
-      <div class="browser-grid">
-        <% it.browsers.forEach(function(browser) { %>
-        <a class="browser-grid-card" href="/browsers/<%= browser.publicId %>" id="browser-card-<%= browser.publicId %>">
-          <span class="browser-grid-name" title="<%= browser.browserName %>"><%= browser.browserName %></span>
-          <% if (browser.status === 'suspended') { %> <% /* Dimmed with the same label as on the browser's page, so it
-          does not pass for live. */ %> <% if (browser.hasThumbnail) { %>
-          <figure class="browser-suspended-preview">
+    <div id="browser-results">
+      <div
+        id="browser-view"
+        hx-get="/browsers/grid<%= it.pageQuery %>"
+        hx-trigger="every 3s"
+        hx-target="#browser-results"
+        hx-select="#browser-view"
+        hx-swap="innerHTML"
+        hx-sync="#browser-toolbar:abort"
+      >
+        <% if (it.browsers.length === 0) { %> <% if (it.filtersActive) { %>
+        <p>No browsers match the filters.</p>
+        <% } else if (it.statusFilter && it.statusFilter !== 'active' && it.statusFilter !== 'all') { %>
+        <p>No <%= it.statusFilter %> browsers.</p>
+        <% } else { %>
+        <p>No browsers yet.</p>
+        <% } %> <% } else { %>
+        <div class="browser-grid">
+          <% it.browsers.forEach(function(browser) { %>
+          <a
+            class="browser-grid-card"
+            href="/browsers/<%= browser.publicId %>"
+            id="browser-card-<%= browser.publicId %>"
+          >
+            <span class="browser-grid-name" title="<%= browser.browserName %>"><%= browser.browserName %></span>
+            <% if (browser.status === 'suspended') { %> <% /* Dimmed with the same label as on the browser's page, so it
+            does not pass for live. */ %> <% if (browser.hasThumbnail) { %>
+            <figure class="browser-suspended-preview">
+              <img
+                class="browser-screenshot"
+                id="screenshot-<%= browser.publicId %>"
+                data-src="/browsers/<%= browser.publicId %>/view"
+                alt=""
+                decoding="async"
+              />
+              <figcaption class="browser-suspended-label">Suspended</figcaption>
+            </figure>
+            <% } else { %>
+            <div class="browser-preview-placeholder browser-preview-paused">
+              <span class="browser-suspended-label">Suspended</span>
+            </div>
+            <% } %> <% } else if (browser.hasThumbnail) { %>
             <img
               class="browser-screenshot"
               id="screenshot-<%= browser.publicId %>"
-              data-src="/browsers/<%= browser.publicId %>/view"
+              src="/browsers/<%= browser.publicId %>/view?t=<%= it.screenshotCacheBust %>"
               alt=""
+              loading="lazy"
               decoding="async"
             />
-            <figcaption class="browser-suspended-label">Suspended</figcaption>
-          </figure>
-          <% } else { %>
-          <div class="browser-preview-placeholder browser-preview-paused">
-            <span class="browser-suspended-label">Suspended</span>
-          </div>
-          <% } %> <% } else if (browser.hasThumbnail) { %>
-          <img
-            class="browser-screenshot"
-            id="screenshot-<%= browser.publicId %>"
-            src="/browsers/<%= browser.publicId %>/view?t=<%= it.screenshotCacheBust %>"
-            alt=""
-            loading="lazy"
-            decoding="async"
-          />
-          <% } else { %>
-          <div class="browser-preview-placeholder"></div>
-          <% } %> <% if (browser.status !== 'running' && browser.status !== 'suspended') { %>
-          <span class="browser-grid-status"><%= browser.status %></span>
-          <% } %> <% if (browser.tags?.length) { const tags = browser.tags.join(', ') %>
-          <span class="browser-grid-tags" title="<%= tags %>"><%= tags %></span>
+            <% } else { %>
+            <div class="browser-preview-placeholder"></div>
+            <% } %>
+            <span class="browser-grid-status browser-status" data-status="<%= browser.status %>"
+              ><%= browser.status %></span
+            >
+            <%~ include('/partials/browser-tags', { tags: browser.tags }) %>
+          </a>
+          <% }) %>
+        </div>
+        <% } %> <% if (it.newerQuery || it.olderQuery) { %>
+        <nav class="browser-grid-pages" aria-label="Pages">
+          <% if (it.newerQuery) { %>
+          <a href="/browsers/grid<%= it.newerQuery %>" id="browser-grid-newer">Previous</a>
+          <% } %> <% if (it.olderQuery) { %>
+          <a href="/browsers/grid<%= it.olderQuery %>" id="browser-grid-older">Next</a>
           <% } %>
-        </a>
-        <% }) %>
-      </div>
-      <% } %> <% if (it.newerQuery || it.olderQuery) { %>
-      <nav class="browser-grid-pages" aria-label="Pages">
-        <% if (it.newerQuery) { %>
-        <a href="/browsers/grid<%= it.newerQuery %>" id="browser-grid-newer">Previous</a>
-        <% } %> <% if (it.olderQuery) { %>
-        <a href="/browsers/grid<%= it.olderQuery %>" id="browser-grid-older">Next</a>
+        </nav>
         <% } %>
-      </nav>
-      <% } %>
+      </div>
     </div>
     <div class="browser-table-actions">
       <a href="/browsers/launch" class="btn-primary">Launch a browser</a>

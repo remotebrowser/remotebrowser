@@ -8,13 +8,12 @@ import {
   loadWorkspaceSwitcherItems
 } from '../../middleware/workspace.js';
 import { listBrowserInstancesPage } from '../../models/browsers.js';
-import { renderErrorPage } from '../../error-page.js';
-import { readFilters, filterControls } from '../../filters.js';
 import {
   STATUS_FILTERS,
-  readStatusFilter,
+  readBrowserFilters,
+  refuseFilter,
   statusFilterQuery,
-  filterClearLinks,
+  filterField,
   setHistoryHeader
 } from './status-filter.js';
 
@@ -27,14 +26,7 @@ const readCursor = (c, name) => {
   return value && /^[1-9][0-9]{0,18}$/.test(value) && BigInt(value) <= 9223372036854775807n ? value : null;
 };
 
-const gridQuery = (statusFilter, filters, cursor) => {
-  const query = new URLSearchParams({
-    ...(statusFilter === 'active' ? {} : { status: statusFilter }),
-    ...filters,
-    ...cursor
-  }).toString();
-  return query ? `?${query}` : '';
-};
+const gridQuery = (statusFilter, filters, cursor) => statusFilterQuery(statusFilter, { ...filters, ...cursor });
 
 // A running browser shows its first page; a starting one, its VM screen, black
 // until it can be read; a suspended one, a picture saved before it was
@@ -53,10 +45,12 @@ export const summarizeBrowserInstance = (instance) => ({
 const renderGrid = async (c) => {
   const user = c.get('user');
   const workspace = c.get('workspace');
-  const statusFilter = readStatusFilter(c);
-  const read = readFilters(c.req.queries());
-  if (read.error) return renderErrorPage(c, 400, { title: 'Invalid filter', message: read.error.message });
-  const filters = read.data;
+  const read = readBrowserFilters(c.req.queries());
+  if (read.error) return refuseFilter(c, read.error);
+  const { status: statusFilter, filters } = read;
+  if (read.changed && !c.req.header('HX-Request')) {
+    return c.redirect(`/browsers/grid${gridQuery(statusFilter, filters)}`, 303);
+  }
   const after = readCursor(c, 'after');
   const before = after ? null : readCursor(c, 'before');
   let cursor = after ? { after } : before ? { before } : {};
@@ -89,8 +83,7 @@ const renderGrid = async (c) => {
     statusFilter,
     statusFilters: STATUS_FILTERS,
     statusQuery: statusFilterQuery(statusFilter),
-    filterControls: filterControls(filters),
-    filterClear: filterClearLinks('/browsers/grid', statusFilter, filters),
+    filterField: filterField('/browsers/grid', statusFilter, filters),
     filtersActive: Object.keys(filters).length > 0,
     gridFilterQuery: gridQuery(statusFilter, filters),
     listQuery: gridQuery(statusFilter, filters),

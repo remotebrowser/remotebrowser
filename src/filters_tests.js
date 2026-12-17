@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFilters, filterSql, filterControls } from './filters.js';
+import { readFilters, filterSql } from './filters.js';
 
 test('readFilters returns the normalized value of the tag filter', () => {
   assert.deepEqual(readFilters({ tag: ['ENV:QA'] }).data, { tag: 'env:qa' });
@@ -30,18 +30,17 @@ test('readFilters refuses the same key twice, even when one value is empty', () 
 test('filterSql binds each value as a parameter and joins filters with AND', () => {
   const params = ['workspace'];
   const sql = filterSql({ tag: "x'; DROP TABLE browser_instances; --" }, params);
-  assert.equal(sql, ' AND tags @> ARRAY[$2]::text[]');
-  assert.deepEqual(params, ['workspace', "x'; DROP TABLE browser_instances; --"]);
+  assert.equal(sql, ' AND tags @> $2::text[]');
+  assert.deepEqual(params, ['workspace', ["x'; DROP TABLE browser_instances; --"]]);
   assert.equal(filterSql({}, params), '');
+});
+
+test('filterSql binds a list of tags as one array, so a browser needs every tag', () => {
+  const params = [];
+  assert.equal(filterSql({ tag: ['a', 'b'] }, params), ' AND tags @> $1::text[]');
+  assert.deepEqual(params, [['a', 'b']]);
 });
 
 test('filterSql throws for a key that is not in the registry', () => {
   assert.throws(() => filterSql({ 'tags) OR (1=1': 'x' }, []), /Unknown filter/);
-});
-
-test('filterControls takes the labels from the registry and keeps the current value', () => {
-  const [control] = filterControls({ tag: 'env:qa' });
-  assert.deepEqual([control.key, control.label, control.value], ['tag', 'Tag', 'env:qa']);
-  assert.ok(control.pattern && control.hint);
-  assert.equal(filterControls({})[0].value, '');
 });

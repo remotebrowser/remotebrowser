@@ -13,6 +13,9 @@ const readTags = (value) => {
   const tags = new Set();
   for (const tag of value) {
     const parsed = parseTag(tag);
+    if (parsed?.startsWith('status:')) {
+      return { error: { status: 400, message: 'A tag cannot start with status:.' } };
+    }
     if (parsed === null) {
       return {
         error: {

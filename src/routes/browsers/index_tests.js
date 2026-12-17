@@ -25,6 +25,8 @@ const makeSessionCookie = (over = {}) =>
 
 // Seeds the signed-in user and its personal workspace, and returns the
 // generated workspace id.
+let activeWorkspaceId;
+
 const makeUser = async () => {
   const created = await findOrCreateUser({ email: 'user@example.com' });
   userId = created.data.id;
@@ -34,7 +36,8 @@ const makeUser = async () => {
     email: 'user@example.com',
     personalWorkspaceId: null
   });
-  return workspace.data.workspaceId;
+  activeWorkspaceId = workspace.data.workspaceId;
+  return activeWorkspaceId;
 };
 
 const makeSharedWorkspace = async ({ workspaceId, role = 'User' } = {}) => {
@@ -172,7 +175,7 @@ test('GET /browsers polls itself every few seconds to pick up a status change', 
   assert.match(body, /<script src="\/htmx\.min\.js"><\/script>/);
   assert.match(
     body,
-    /<div\s+id="browser-view"\s+hx-get="\/browsers"\s+hx-trigger="every 3s"\s+hx-select="#browser-view"\s+hx-swap="outerHTML"\s*>/
+    /<div id="browser-results">\s*<div\s+id="browser-view"\s+hx-get="\/browsers"\s+hx-trigger="every 3s"\s+hx-target="#browser-results"\s+hx-select="#browser-view"\s+hx-swap="innerHTML"\s+hx-sync="#browser-toolbar:abort"\s*>/
   );
 });
 
@@ -196,46 +199,55 @@ test('the list keeps the tag filter in its links and filter row', async () => {
     new RegExp(`hx-get="/browsers/grid\\?${filters.replaceAll('&', '&amp;')}"[^>]*aria-pressed="false"`)
   );
   assert.match(list, new RegExp(`hx-get="/browsers\\?${filters.replaceAll('&', '&amp;')}"`));
-  assert.match(list, /id="filter-tag"\s+type="text"\s+name="tag"\s+value="env:qa"/);
+  assert.match(list, /<span class="filter-pill-text">status:suspended<\/span>/);
+  assert.match(list, /<span class="filter-pill-text">env:qa<\/span>/);
+  assert.match(list, /<input type="hidden" name="tag" value="env:qa"/);
   const plain = await get('/browsers');
   assert.match(plain, /hx-get="\/browsers"[^>]*aria-pressed="true"/);
-  assert.doesNotMatch(plain, /class="filter-clear"/);
+  assert.doesNotMatch(plain, /filter-pill/);
 });
 
-test('GET /browsers filters the list by tag, with a clear link that removes the filter', async () => {
+test('GET /browsers filters the list by tag, with a pill that removes the filter', async () => {
   const workspaceId = await makeUser();
   const make = (browserName, tags) => launchBrowserInstance({ workspaceId, userId, browserName, tags });
   await make('qa-one', ['env:qa']);
   await make('qa-two', ['env:qa', 'team:a']);
   await make('dev-one', ['env:dev']);
   const cookie = makeSessionCookie();
-  const names = async (query) => {
+  const names = async (query, htmx) => {
     const body = await (
-      await setupApp().request(`/browsers${query}`, { headers: { cookie: `session=${cookie}` } })
+      await setupApp().request(`/browsers${query}`, {
+        headers: { cookie: `session=${cookie}`, ...(htmx && { 'hx-request': 'true' }) }
+      })
     ).text();
     return { body, names: [...body.matchAll(/id="browser-link-[^"]+"\s*>([^<]+)</g)].map((m) => m[1]) };
   };
   const hit = await names('?tag=ENV%3AQA');
   assert.deepEqual(hit.names, ['qa-two', 'qa-one']);
-  assert.match(hit.body, /<a\s+class="filter-clear"\s+href="\/browsers"/);
+  assert.match(hit.body, /<a\s+class="filter-pill-remove"\s+href="\/browsers"/);
   assert.deepEqual((await names('?tag=team%3Aa')).names, ['qa-two']);
   assert.deepEqual((await names('?tag=nothing')).names, []);
   assert.match((await names('?tag=nothing')).body, /No browsers match the filters\./);
   assert.deepEqual((await names('?tag=')).names, ['dev-one', 'qa-two', 'qa-one']);
+  assert.deepEqual((await names('?tag=env%3Aqa&tag=team%3Aa')).names, ['qa-two']);
+  assert.deepEqual((await names('?filter=ENV%3AQA%2C%20team%3Aa', true)).names, ['qa-two']);
 });
 
-test('GET /browsers answers 400 for a bad filter value or a repeated key, and ignores other keys', async () => {
+test('GET /browsers answers 400 for a bad filter entry, and redirects typed entries to the address', async () => {
   await makeUser();
   const cookie = makeSessionCookie();
   const get = (path) => setupApp().request(path, { headers: { cookie: `session=${cookie}` } });
   const bad = await get('/browsers?tag=two%20words');
   assert.equal(bad.status, 400);
   assert.doesNotMatch(await bad.text(), /undefined/);
-  assert.equal((await get('/browsers?tag=a&tag=b')).status, 400);
+  assert.equal((await get('/browsers?filter=status%3Abogus')).status, 400);
+  const typed = await get('/browsers?status=error&filter=status%3Arunning%20QA');
+  assert.equal(typed.status, 303);
+  assert.equal(typed.headers.get('location'), '/browsers?status=running&tag=qa');
   assert.equal((await get('/browsers?utm_source=mail&os=debian-13')).status, 200);
 });
 
-test('the list shows a browser\u2019s tags in brackets after its name, and nothing for an untagged browser', async () => {
+test('the list shows a browser\u2019s tags as chips after its name, and nothing for an untagged browser', async () => {
   const workspaceId = await makeUser();
   const tagged = await launchBrowserInstance({
     workspaceId,
@@ -249,9 +261,9 @@ test('the list shows a browser\u2019s tags in brackets after its name, and nothi
   const cell = (publicId) => body.match(new RegExp(`id="browser-link-${publicId}"[\\s\\S]*?</td>`))[0];
   assert.match(
     cell(tagged.data.publicId),
-    /tagged-one<\/a\s*>\s*<span class="browser-grid-tags" title="env:qa, team:a">\(env:qa, team:a\)<\/span>/
+    /tagged-one<\/a\s*>\s*<span class="browser-tags" title="env:qa, team:a">\s*<span class="browser-tag">env:qa<\/span>\s*<span class="browser-tag">team:a<\/span>/
   );
-  assert.doesNotMatch(cell(plain.data.publicId), /browser-grid-tags|\(/);
+  assert.doesNotMatch(cell(plain.data.publicId), /browser-tags/);
 });
 
 test('GET /browsers keeps the move link when a filter hides every movable browser', async () => {
@@ -305,13 +317,23 @@ const fetchBrowsers = async (path) => {
   return res.text();
 };
 
+test('the list and the grid set the htmx history config in the head, with indicator styles still off', async () => {
+  await makeMixedBrowsers();
+  const expected = { includeIndicatorStyles: false, historyCacheSize: 0, refreshOnHistoryMiss: true };
+  for (const path of ['/browsers', '/browsers?status=all']) {
+    const body = await fetchBrowsers(path);
+    const content = body.match(/<head>[\s\S]*<meta name="htmx-config" content="([^"]*)"[\s\S]*<\/head>/)[1];
+    assert.deepEqual(JSON.parse(content.replaceAll('&quot;', '"').replaceAll('&amp;', '&')), expected);
+  }
+});
+
 test('GET /browsers leaves out terminated browsers by default', async () => {
   await makeMixedBrowsers();
   const body = await fetchBrowsers('/browsers');
   assert.match(body, /brave-fox/);
   assert.match(body, /calm-otter/);
   assert.doesNotMatch(body, /gone-lynx/);
-  assert.match(body, /<option value="active" selected>Active<\/option>/);
+  assert.doesNotMatch(body, /filter-pill/);
 });
 
 test('GET /browsers?status=all shows every browser, terminated ones included', async () => {
@@ -328,7 +350,7 @@ test('GET /browsers?status=terminated shows only terminated browsers and keeps t
   assert.match(body, /gone-lynx/);
   assert.doesNotMatch(body, /brave-fox/);
   assert.doesNotMatch(body, /calm-otter/);
-  assert.match(body, /<option value="terminated" selected>Terminated<\/option>/);
+  assert.match(body, /<span class="filter-pill-text">status:terminated<\/span>/);
   assert.match(body, /<div\s+id="browser-view"\s+hx-get="\/browsers\?status=terminated"\s+hx-trigger="every 3s"/);
   assert.match(body, /hx-get="\/browsers\/grid\?status=terminated"/);
 });
@@ -338,7 +360,7 @@ test('GET /browsers with an unknown status falls back to the active filter', asy
   const body = await fetchBrowsers('/browsers?status=bogus');
   assert.match(body, /brave-fox/);
   assert.doesNotMatch(body, /gone-lynx/);
-  assert.match(body, /<option value="active" selected>/);
+  assert.doesNotMatch(body, /filter-pill/);
 });
 
 test('GET /browsers says no browsers match when the filter leaves none', async () => {
@@ -426,4 +448,123 @@ test('GET /browsers ignores a moved count that is not a positive number, or in t
     headers: { cookie: `session=${makeSessionCookie()}` }
   });
   assert.doesNotMatch(await personal.text(), /Moved /);
+});
+
+const suggestions = async (query, cookie = makeSessionCookie()) => {
+  const joined = query.includes('w=') ? query : `${query}${query ? '&' : '?'}w=${activeWorkspaceId}`;
+  const res = await setupApp().request(`/browsers/filter-suggestions${joined}`, {
+    headers: { cookie: `session=${cookie}` }
+  });
+  return { res, list: await res.json() };
+};
+
+const launchTagged = async (workspaceId, uid, tags, count = 1) => {
+  for (let i = 0; i < count; i++) {
+    await launchBrowserInstance({ workspaceId, userId: uid, browserName: `s-${tags.join('-')}-${i}`, tags });
+  }
+};
+
+test('filter suggestions answer an unauthenticated visitor with a redirect to /signin', async () => {
+  const res = await setupApp().request('/browsers/filter-suggestions?q=a');
+  assert.equal(res.status, 303);
+});
+
+test('filter suggestions list the tags of the active workspace only, matching the prefix, most used first', async () => {
+  const workspaceId = await makeUser();
+  const other = await findOrCreateUser({ email: 'other@example.com' });
+  const otherWorkspace = await ensurePersonalWorkspace({
+    userId: other.data.id,
+    email: 'other@example.com',
+    personalWorkspaceId: null
+  });
+  await launchTagged(workspaceId, userId, ['env:qa', 'team:a'], 2);
+  await launchTagged(workspaceId, userId, ['env:dev'], 1);
+  await launchTagged(workspaceId, userId, ['env:prod', 'ci'], 3);
+  await launchTagged(otherWorkspace.data.workspaceId, other.data.id, ['env:secret', 'envy'], 5);
+  const { res, list } = await suggestions('?q=env');
+  assert.equal(res.status, 200);
+  assert.deepEqual(list, ['env:prod', 'env:qa', 'env:dev']);
+  assert.deepEqual((await suggestions('?q=ENV:Q')).list, ['env:qa']);
+  assert.deepEqual((await suggestions('?q=team')).list, ['team:a']);
+  assert.deepEqual((await suggestions('?q=secret')).list, []);
+  assert.deepEqual((await suggestions('?q=envy')).list, []);
+});
+
+test('filter suggestions count the tags of terminated browsers and leave out a tag that starts with status:', async () => {
+  const workspaceId = await makeUser();
+  const made = await launchBrowserInstance({ workspaceId, userId, browserName: 'gone', tags: ['old'] });
+  await updateBrowserInstanceStatus({
+    workspaceId,
+    browserInstanceId: made.data.browserInstanceId,
+    toStatus: 'terminated'
+  });
+  await launchBrowserInstance({ workspaceId, userId, browserName: 'x', tags: ['status:qa', 'stable'] });
+  assert.deepEqual((await suggestions('?q=old')).list, ['old']);
+  assert.deepEqual((await suggestions('?q=st')).list, ['stable']);
+});
+
+test('filter suggestions treat _ as a plain character and never as a wildcard', async () => {
+  const workspaceId = await makeUser();
+  await launchTagged(workspaceId, userId, ['a_b', 'axb', 'a-b']);
+  assert.deepEqual((await suggestions('?q=a_')).list, ['a_b']);
+  const { listFilterTags } = await import('../../models/browsers.js');
+  await launchTagged(workspaceId, userId, ['100%', 'back\\slash']);
+  assert.deepEqual(await listFilterTags({ workspaceId, prefix: '%' }), []);
+  assert.deepEqual(await listFilterTags({ workspaceId, prefix: 'back\\' }), ['back\\slash']);
+  assert.deepEqual(await listFilterTags({ workspaceId, prefix: 'bac_' }), []);
+});
+
+test('filter suggestions return at most 20 tags, ordered by use and then by name', async () => {
+  const workspaceId = await makeUser();
+  for (let i = 0; i < 22; i++)
+    await launchTagged(workspaceId, userId, [`t${String(i).padStart(2, '0')}`], i < 2 ? 2 : 1);
+  const { list } = await suggestions('?q=t');
+  assert.equal(list.length, 20);
+  assert.deepEqual(list.slice(0, 3), ['t00', 't01', 't02']);
+});
+
+test('filter suggestions answer an empty list when the page workspace is not the active workspace', async () => {
+  const workspaceId = await makeUser();
+  await launchTagged(workspaceId, userId, ['abc']);
+  assert.deepEqual((await suggestions(`?q=abc&w=${workspaceId}`)).list, ['abc']);
+  for (const w of ['w=', `w=${workspaceId + 1}`, `w=${workspaceId}0`]) {
+    const { res, list } = await suggestions(`?q=abc&${w}`);
+    assert.equal(res.status, 200);
+    assert.deepEqual(list, []);
+  }
+});
+
+test('filter suggestions read only the newest browsers of the workspace', async () => {
+  const workspaceId = await makeUser();
+  await launchTagged(workspaceId, userId, ['oldest']);
+  await launchTagged(workspaceId, userId, ['middle']);
+  await launchTagged(workspaceId, userId, ['newest']);
+  const { listFilterTags } = await import('../../models/browsers.js');
+  assert.deepEqual(await listFilterTags({ workspaceId, prefix: '', scan: 2 }), ['middle', 'newest']);
+  assert.deepEqual(await listFilterTags({ workspaceId, prefix: '', scan: 1 }), ['newest']);
+  assert.deepEqual((await listFilterTags({ workspaceId, prefix: '' })).sort(), ['middle', 'newest', 'oldest']);
+});
+
+test('filter suggestions answer an empty list with 200 for an empty or invalid q', async () => {
+  const workspaceId = await makeUser();
+  await launchTagged(workspaceId, userId, ['abc']);
+  for (const query of ['', '?q=', '?q=a%20b', '?q=a%25', `?q=${'a'.repeat(41)}`, '?q=%E2%84%AA', '?q=a%00']) {
+    const { res, list } = await suggestions(query);
+    assert.equal(res.status, 200, query);
+    assert.deepEqual(list, [], query);
+  }
+  assert.deepEqual((await suggestions(`?q=${'a'.repeat(40)}`)).list, []);
+});
+
+test('the filter field offers the statuses it accepts, without the default one', async () => {
+  await makeUser();
+  const body = await fetchBrowsers('/browsers');
+  const input = body.match(/<input\s+id="filter-entry"[\s\S]*?\/>/)[0];
+  assert.match(input, /data-statuses="all starting running suspended error terminated"/);
+  assert.match(input, new RegExp(`data-workspace="${activeWorkspaceId}"`));
+  assert.match(
+    input,
+    /role="combobox"\s+aria-expanded="false"\s+aria-controls="filter-suggestions"\s+aria-autocomplete="list"/
+  );
+  assert.match(body, /<ul id="filter-suggestions" class="suggestions" role="listbox" aria-label="Suggestions" hidden>/);
 });

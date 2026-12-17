@@ -165,7 +165,7 @@ Only a running browser can be configured; any other gets HTTP 409, with its `bro
 
 ## Tags
 
-A tag is 1 to 32 characters: ASCII letters, digits, and `-`, `_`, `.`, `:`. It starts with a letter or digit. A browser has up to 10 tags. The server changes capital letters to small ones and removes repeats. A tag with a space, or any other character, gets HTTP 400, and no browser is launched.
+A tag is 1 to 32 characters: ASCII letters, digits, and `-`, `_`, `.`, `:`. It starts with a letter or digit, and it does not start with `status:`. A browser has up to 10 tags. The server changes capital letters to small ones and removes repeats. A tag with a space, or any other character, gets HTTP 400, and no browser is launched.
 
 Set the tags when you launch the browser, with the `tags` setting. They cannot be changed later. `GET /api/v1/browsers/{browser_id}` returns them, and a suspended or terminated browser keeps them.
 
