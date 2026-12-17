@@ -67,7 +67,7 @@ after(() => new Promise((resolve) => cdpStub.close(resolve)));
 
 const { createSessionCookie } = await import('../../auth/session.js');
 const { routes, PLAYGROUND_TEMPLATES } = await import('./show.js');
-const { checkLlm, stopChecker } = await import('../../llm/harness.js');
+const { checkLlm, warmUpChecker, stopChecker } = await import('../../llm/harness.js');
 const { findOrCreateUser, revokeSessions } = await import('../../models/users.js');
 const { createWorkspace, createCollaborator, ensurePersonalWorkspace } = await import('../../models/workspaces.js');
 const { launchBrowserInstance, recordProvisionedBrowser, updateBrowserInstanceStatus } =
@@ -295,6 +295,7 @@ test('GET /browsers/:browserId offers natural language too, once the LLM check p
     await checkLlm({ chat: answer(null) });
     await stopChecker();
   });
+  assert.deepEqual(await warmUpChecker(), { data: true });
   assert.deepEqual(await checkLlm({ chat: answer("await page.goto('https://example.com');") }), { data: true });
 
   const workspaceId = await makeUser();
