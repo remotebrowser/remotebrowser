@@ -9,7 +9,7 @@ import { MAX_SOCKET_PATH } from './qemu.js';
 //                                 never changed once written (image.js)
 //   snapshots/<os>/               the VM that new VMs of that OS start from
 //                                 (snapshot.js)
-//   machines/<browser-id>/        one VM per browser (client.js)
+//   machines/<browser-id>/        one VM per browser and its tab videos (client.js, recording.js)
 //   run/                          the VM that vm/scripts/run.js starts
 //                                 (local.js)
 const vmLayout = (dataDir) => {

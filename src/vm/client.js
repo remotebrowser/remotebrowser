@@ -12,7 +12,7 @@ import { continueIncoming, setGuestClock } from './incoming.js';
 import { osLayout, vmLayout } from './layout.js';
 import { DEFAULT_OS, OSES, isOs, machineOs } from './os.js';
 import { ARCHES, buildQemuArgs, detectAccel, hostArch, machineVersion } from './qemu.js';
-import { writeGuestRecording } from './recording.js';
+import { createRecorder, writeGuestRecording } from './recording.js';
 import {
   DEFAULT_SCREEN_RESOLUTION,
   normalizeScreenResolution,
@@ -87,6 +87,7 @@ const createVmClient = ({
   const { binary } = ARCHES[arch];
   const { machines: machinesDir } = vmLayout(dataDir);
   const cdpLog = createCdpLogForwarder({ machinesDir });
+  const recorder = createRecorder({ machinesDir, runImpl: runCommand });
   const snapshotDirOf = (os) => osLayout(dataDir, os).snapshot;
   const vmDir = (browserId) => path.join(machinesDir, browserId);
   let accelPromise = accel ? Promise.resolve(accel) : null;
@@ -457,7 +458,7 @@ const createVmClient = ({
     return pid !== null && isAlive(pid, dir);
   };
 
-  // Ends QEMU, then removes the overlay, so nothing of the session survives.
+  // Ends QEMU, then removes the dir, so nothing of the session survives, tab videos included.
   const stopBrowser = async (browserId) => {
     const dir = vmDir(browserId);
     const pid = await readPid(dir);
@@ -467,7 +468,7 @@ const createVmClient = ({
     }
     // Send the last events before the dir is removed.
     await cdpLog.forward(browserId);
-    await rm(dir, { recursive: true, force: true });
+    await recorder.forget(browserId, () => rm(dir, { recursive: true, force: true }));
   };
 
   // The guest keeps the upstream proxy on its disk, so it stays across a
@@ -781,7 +782,9 @@ const createVmClient = ({
     resolveCdpUrl,
     setRecording,
     startCdpLog: cdpLog.start,
-    stopCdpLog: cdpLog.stop
+    stopCdpLog: cdpLog.stop,
+    startRecorder: recorder.start,
+    stopRecorder: recorder.stop
   };
 };
 
