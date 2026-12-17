@@ -54,6 +54,10 @@ const CHUNK_BYTES = 16 << 20;
 const LOG_CHUNK_BYTES = 1 << 20;
 // Freeing disk spawns fallocate, so it waits for this much.
 const PUNCH_BYTES = 8 << 20;
+// macOS has no fallocate, so the built-in perl calls F_PUNCHHOLE (99 in <sys/fcntl.h>), in whole blocks.
+const MACOS_PUNCH_SCRIPT =
+  'open(my $f, "+<", $ARGV[0]) or die "$!\\n"; ' + 'fcntl($f, 99, pack("LLqq", 0, 0, 0, $ARGV[1])) or die "$!\\n";';
+const MACOS_BLOCK_BYTES = 4096;
 
 /**
  * The command that frees the first bytes of a file, or null where none can.
@@ -64,6 +68,10 @@ const PUNCH_BYTES = 8 << 20;
 const punchArgs = (platform, file, length) => {
   if (platform === 'linux') {
     return ['fallocate', '--punch-hole', '--offset', '0', '--length', String(length), file];
+  }
+  if (platform === 'darwin') {
+    const blocks = length - (length % MACOS_BLOCK_BYTES);
+    return blocks > 0 ? ['perl', '-e', MACOS_PUNCH_SCRIPT, file, String(blocks)] : null;
   }
   return null;
 };
