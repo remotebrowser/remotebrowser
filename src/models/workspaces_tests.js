@@ -287,9 +287,12 @@ test('a new invitation link stops the older one, and both still find the invitat
   const firstExpires = Date.now() + 60_000;
   const secondExpires = Date.now() + 120_000;
 
-  assert.deepEqual(await inviteWithLink({ workspaceId, email: 'pat@example.com', token: 'first', expires: firstExpires }), {
-    data: true
-  });
+  assert.deepEqual(
+    await inviteWithLink({ workspaceId, email: 'pat@example.com', token: 'first', expires: firstExpires }),
+    {
+      data: true
+    }
+  );
   assert.deepEqual(
     await inviteWithLink({
       workspaceId,
@@ -317,7 +320,12 @@ test('a new invitation link stops the older one, and both still find the invitat
 test('replaceInvitationLink refuses a link for an invitation that is gone', async () => {
   const ownerId = await makeUser('owner1@example.com');
   const { workspaceId } = (await createWorkspace({ name: 'Team', ownerId })).data;
-  const result = await inviteWithLink({ workspaceId, email: 'pat@example.com', token: 't', expires: Date.now() + 1000 });
+  const result = await inviteWithLink({
+    workspaceId,
+    email: 'pat@example.com',
+    token: 't',
+    expires: Date.now() + 1000
+  });
   assert.equal(result.error, 'NOT_FOUND');
   assert.equal((await getInvitation({ workspaceId, email: 'pat@example.com' })).data, null);
 });

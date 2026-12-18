@@ -814,6 +814,43 @@ a:is(.btn-primary, .btn-secondary, .btn-danger) {
   margin: 1rem 0;
 }
 
+.roster-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  max-width: 40rem;
+  margin-bottom: 1rem;
+  padding: 0.75rem 1rem;
+  background-color: var(--fill-soft);
+  border-left: 3px solid var(--success);
+}
+
+.roster-notice p {
+  margin: 0;
+}
+
+.invite-tag {
+  display: inline-block;
+  margin-left: 0.5rem;
+  padding: 0 0.5rem;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  background-color: var(--fill-soft);
+  border-radius: 999px;
+}
+
+.invite-tag-expired {
+  color: var(--danger-text);
+  background-color: var(--danger-bg);
+}
+
+.invite-detail {
+  margin: 0.25rem 0 0;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
 .roster-table-actions {
   display: flex;
   justify-content: flex-end;

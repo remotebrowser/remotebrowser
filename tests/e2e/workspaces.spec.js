@@ -59,11 +59,9 @@ test.describe('workspaces', () => {
     await expect(page).toHaveURL(/\/workspace\/invite$/);
     await page.getByLabel('Email', { exact: true }).fill(COLLABORATOR_EMAIL);
     await page.getByRole('button', { name: 'Send invite' }).click();
-    await expect(page).toHaveURL(/\/workspace\/invite\/sent\?email=/);
-    await expect(page.getByText(COLLABORATOR_EMAIL)).toBeVisible();
-    await page.getByLabel('Breadcrumb').getByRole('link', { name: 'Collaborators' }).click();
-    await expect(page).toHaveURL(/\/workspace$/);
-    await expect(page.getByText(COLLABORATOR_EMAIL)).toBeVisible();
+    await expect(page).toHaveURL(/\/workspace\?invited=/);
+    await expect(page.getByRole('status')).toContainText('Invited 1 person as User. The link works until');
+    await expect(page.getByRole('row').filter({ hasText: COLLABORATOR_EMAIL })).toContainText('Pending invite');
 
     await signOut(page);
     await expect(page).toHaveURL(/\/signin$/);
