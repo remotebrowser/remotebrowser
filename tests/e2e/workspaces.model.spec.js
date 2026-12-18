@@ -115,14 +115,14 @@ const fetchLatestNonce = async (email) => {
   return nonce;
 };
 
-const signIn = async (page, email) => {
+const signIn = async (page, email, landing = '/') => {
   await page.goto('/signin');
   await page.getByLabel('Email').fill(email);
   await page.getByRole('button', { name: 'Continue' }).click();
   await expect(page.getByText('To sign in, click the link sent to')).toBeVisible();
   await page.goto(`/continue?nonce=${await fetchLatestNonce(email)}`);
   await page.getByRole('button', { name: 'Sign In' }).click();
-  await expect(page).toHaveURL('/');
+  await expect(page).toHaveURL(landing);
 };
 
 const noBrowserSut = { create: () => ({ send: () => {} }) };
@@ -223,7 +223,9 @@ const pageSut = (page, testInfo) => {
       CANCEL: (page) => page.getByRole('link', { name: 'Cancel' }).click(),
       BACK_TO_ROSTER: (page) => page.getByLabel('Breadcrumb').getByRole('link', { name: 'Collaborators' }).click(),
       COLLABORATOR_JOINS: async (page) => {
-        await signIn(await collaboratorPage(), collaboratorEmail);
+        const collaborator = await collaboratorPage();
+        await signIn(collaborator, collaboratorEmail, '/workspaces');
+        await expect(rowOf(collaborator, currentName)).toContainText('Active');
         await page.reload();
       },
       PROMOTE: async (page) => {
@@ -242,8 +244,6 @@ const pageSut = (page, testInfo) => {
       },
       COLLABORATOR_LEAVES: async (page) => {
         const collaborator = await collaboratorPage();
-        await collaborator.goto('/workspaces');
-        await rowOf(collaborator, currentName).getByRole('button', { name: 'Switch' }).click();
         await collaborator.goto('/workspace');
         await collaborator.getByRole('link', { name: 'Leave workspace' }).click();
         await collaborator.getByRole('button', { name: 'Leave workspace' }).click();

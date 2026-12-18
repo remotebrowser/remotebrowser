@@ -231,6 +231,27 @@ test('POST /continue claims pending invitations for the signed-in email into a c
   assert.deepEqual(invitations.data, [], 'the claimed invitation should be deleted');
 });
 
+test('POST /continue makes the newest joined workspace active and lands on /workspaces', async () => {
+  const inviter = await findOrCreateUser({ email: 'inviter@example.com' });
+  await createWorkspace({ name: 'Older', ownerId: inviter.data.id, workspaceId: 2003 });
+  await createWorkspace({ name: 'Acme Corp', ownerId: inviter.data.id, workspaceId: 2002 });
+  await createInvitation({ workspaceId: 2003, email: 'user@example.com', role: 'User', workspaceName: 'Older' });
+  await createInvitation({ workspaceId: 2002, email: 'user@example.com', role: 'User', workspaceName: 'Acme Corp' });
+
+  const nonce = await makeNonce('user@example.com');
+  const res = await postContinue(setupApp(), 'a'.repeat(32), { nonce });
+  assert.equal(res.status, 303);
+  assert.equal(res.headers.get('location'), '/workspaces');
+  assert.equal(sessionFromResponse(res).activeWorkspaceId, 2002);
+});
+
+test('POST /continue without an invite keeps the personal workspace active', async () => {
+  const nonce = await makeNonce('user@example.com');
+  const res = await postContinue(setupApp(), 'a'.repeat(32), { nonce });
+  assert.equal(res.headers.get('location'), '/');
+  assert.equal(sessionFromResponse(res).activeWorkspaceId, undefined);
+});
+
 test('POST /continue still signs the user in when the invitations cannot be read', async (t) => {
   const logged = t.mock.method(consola, 'error', () => {});
   const nonce = await makeNonce('user@example.com');
