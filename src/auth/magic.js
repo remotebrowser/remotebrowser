@@ -54,7 +54,7 @@ const sendLink = async (email, continueUrl, buildMessage) => {
     devCodes.set(normalized, nonce);
     consola.info(`Email to ${normalized} ("${message.subject}"), follow this link: ${link}`);
   }
-  return { data: { link, delivered } };
+  return { data: { link, delivered, token, expires } };
 };
 
 const sendSignInLink = (email, continueUrl) => sendLink(email, continueUrl, signInMessage);
