@@ -5,7 +5,7 @@ import { consola } from 'consola/basic';
 
 process.env.PGLITE_DATA_DIR = 'memory://';
 
-const { generateBrowserName, startBrowser, INITIAL_URLS } = await import('./launch.js');
+const { generateBrowserName, startBrowser, INITIAL_URL } = await import('./launch.js');
 
 test('generateBrowserName produces an "adjective-animal" name', () => {
   const name = generateBrowserName();
@@ -164,10 +164,7 @@ test('startBrowser navigates the new browser to the initial URL', async () => {
   await startBrowser({ workspaceId, browserInstanceId, userId, navigate });
   assert.equal(navigateCalls.length, 1);
   assert.equal(navigateCalls[0].browserId, 'foobar');
-  assert.ok(
-    INITIAL_URLS.includes(navigateCalls[0].url),
-    `expected one of ${INITIAL_URLS.join(', ')}, got ${navigateCalls[0].url}`
-  );
+  assert.equal(navigateCalls[0].url, INITIAL_URL);
 });
 
 // The page shows the VM screen while the browser starts, so it needs the id

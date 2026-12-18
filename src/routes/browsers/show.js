@@ -28,14 +28,14 @@ const PLAYGROUND_TEMPLATES = [
   {
     key: 'title',
     label: 'Get the page title',
-    text: 'Go to phys.org and print the page title',
-    code: `await page.goto('https://phys.org');
+    text: 'Go to NPR and print the page title',
+    code: `await page.goto('https://text.npr.org/');
 console.log('Title:', await page.title());`
   },
   {
     key: 'headlines',
     label: 'Extract headlines',
-    text: 'Print the first 7 headlines from text.npr.org',
+    text: 'Print the first 7 headlines from NPR',
     code: `await page.goto('https://text.npr.org/');
 const headlines = await page.$$eval('.topic-container a.topic-title', (links) =>
   links.map((link) => link.textContent.trim())
@@ -45,15 +45,22 @@ headlines.slice(0, 7).map((headline, index) => console.log(\`\${index + 1}. \${h
   {
     key: 'search',
     label: 'Fill and submit a form',
-    text: 'Search Wikipedia for "headless browser" and show the top 5 results',
-    code: `await page.goto('https://en.wikipedia.org/wiki/Special:Search');
-await page.fill('#ooui-php-1', 'headless browser');
-await page.press('#ooui-php-1', 'Enter');
-await page.waitForSelector('.mw-search-result-heading a');
-const results = await page.$$eval('.mw-search-result-heading a', (links) =>
-  links.slice(0, 5).map((link) => ({ title: link.textContent, href: link.href }))
+    text: 'Search for "headless browser" and show the top 5 results',
+    code: `await page.goto('https://html.duckduckgo.com/html/');
+await page.fill('#search_form_input_homepage', 'headless browser');
+await page.click('#search_button_homepage');
+await page.waitForSelector('.result');
+// Links may be wrapped as //duckduckgo.com/l/?uddg=<real url>.
+const results = await page.$$eval('.result:not(.result--ad) .result__a', (links) =>
+  links.slice(0, 5).map((link) => ({
+    title: link.textContent.trim(),
+    href: new URL(link.href).searchParams.get('uddg') ?? link.href
+  }))
 );
-console.log(results);`
+for (const { title, href } of results) {
+  console.log(title);
+  console.log(href);
+}`
   },
   {
     key: 'cdp',
