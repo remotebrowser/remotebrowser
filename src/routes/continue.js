@@ -43,6 +43,20 @@ const linkMayBeUsable = async (nonce) => {
   return exists.data;
 };
 
+const joinInvitedWorkspaces = async ({ userId, email }) => {
+  const result = await claimInvitationsForUser({ userId, email });
+  if (result.error) {
+    consola.error('claimInvitationsForUser (listInvitationsByEmail) failed:', result.error);
+    return null;
+  }
+  for (const failure of result.data.failed) {
+    consola.error(`claimInvitationsForUser (${failure.step}) failed:`, failure.error);
+  }
+  return result.data.newestWorkspaceId;
+};
+
+const afterJoin = (joinedWorkspaceId) => (joinedWorkspaceId ? '/workspaces' : '/');
+
 routes.get('/', requireGuest, async (c) => {
   const nonce = c.req.query('nonce') || '';
   const email = readSigninEmailCookie(c) || '';
@@ -105,21 +119,18 @@ routes.post('/', async (c) => {
       consola.error('ensurePersonalWorkspace failed:', workspace.error);
     }
   }
-  const claimResult = await claimInvitationsForUser({ userId: id, email: claimEmail });
-  if (claimResult.error) {
-    consola.error('claimInvitationsForUser (listInvitationsByEmail) failed:', claimResult.error);
-  } else {
-    for (const failure of claimResult.data.failed) {
-      consola.error(`claimInvitationsForUser (${failure.step}) failed:`, failure.error);
-    }
-  }
+  const joinedWorkspaceId = await joinInvitedWorkspaces({ userId: id, email: claimEmail });
   clearSigninEmailCookie(c);
   // CSRF token was for anonymous visitor; rotate before auth session.
   rotateCsrfId(c);
-  setSessionCookie(c, { publicId, email: claimEmail, issuedAt: Date.now(), lastActiveAt: Date.now() });
+  const session = { publicId, email: claimEmail, issuedAt: Date.now(), lastActiveAt: Date.now() };
+  if (joinedWorkspaceId) {
+    session.activeWorkspaceId = joinedWorkspaceId;
+  }
+  setSessionCookie(c, session);
   consola.info('SIGNIN', { 'event.domain': 'user', 'user.id': id, 'user.email': claimEmail });
   // Back to the page that asked for sign-in, e.g. the CLI's approval page.
   const returnTo = readReturnToCookie(c);
   clearReturnToCookie(c);
-  return c.redirect(returnTo || '/', 303);
+  return c.redirect(returnTo || afterJoin(joinedWorkspaceId), 303);
 });
