@@ -3,7 +3,7 @@ import { consola } from 'consola/basic';
 import { eta } from '../render.js';
 import { createCsrfToken, verifyCsrfToken, rotateCsrfId } from '../auth/csrf.js';
 import { signInWithEmailLink } from '../auth/magic.js';
-import { readUnverifiedNonce } from '../auth/nonce.js';
+import { readUnverifiedNonce, identifyNonceEvenIfExpired } from '../auth/nonce.js';
 import {
   readSigninEmailCookie,
   clearSigninEmailCookie,
@@ -14,7 +14,7 @@ import {
 } from '../auth/session.js';
 import { currentUser } from '../middleware/auth.js';
 import { findOrCreateUser, signinCodeExists } from '../models/users.js';
-import { claimInvitationsForUser, ensurePersonalWorkspace } from '../models/workspaces.js';
+import { claimInvitationsForUser, ensurePersonalWorkspace, findInvitationByLinkToken } from '../models/workspaces.js';
 import { formString } from '../form.js';
 import { isEmailAddress } from '../email.js';
 
@@ -27,6 +27,8 @@ const renderContinue = (c, data = {}) =>
     // replaced by a link back to /signin for a fresh one.
     linkInvalid: false,
     wrongAccountEmail: '',
+    invitation: null,
+    inviteLinkDead: false,
     csrfToken: createCsrfToken(c),
     nonce: '',
     email: '',
@@ -43,6 +45,17 @@ const linkMayBeUsable = async (nonce) => {
     return true;
   }
   return exists.data;
+};
+
+const invitationForLink = async (nonce) => {
+  const link = identifyNonceEvenIfExpired(nonce);
+  if (!link) return null;
+  const found = await findInvitationByLinkToken({ token: link.token });
+  if (found.error) {
+    consola.error('findInvitationByLinkToken failed:', found.error);
+    return null;
+  }
+  return found.data && link.isSignedFor(found.data.email) ? found.data : null;
 };
 
 const joinInvitedWorkspaces = async ({ userId, email }) => {
@@ -81,7 +94,11 @@ routes.get('/', async (c) => {
     return openLinkSignedIn(c, user, nonce);
   }
   const email = readSigninEmailCookie(c) || '';
-  if (!(await linkMayBeUsable(nonce))) {
+  const [invitation, usable] = await Promise.all([invitationForLink(nonce), linkMayBeUsable(nonce)]);
+  if (!usable) {
+    if (invitation) {
+      return c.html(renderContinue(c, { invitation, inviteLinkDead: true }));
+    }
     return c.html(
       renderContinue(c, {
         email,
@@ -91,7 +108,7 @@ routes.get('/', async (c) => {
       })
     );
   }
-  return c.html(renderContinue(c, { nonce, email }));
+  return c.html(renderContinue(c, { nonce, email, invitation }));
 });
 
 routes.post('/', async (c) => {

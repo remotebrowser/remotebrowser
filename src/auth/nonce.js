@@ -27,13 +27,18 @@ const createNonce = (email) => {
   return { token, expires, nonce: `${token}.${expires}.${signNonce(payload(token, expires, email))}` };
 };
 
-const splitLiveNonce = (nonce) => {
+const splitNonce = (nonce) => {
   if (typeof nonce !== 'string') return null;
   const parts = nonce.split('.');
   if (parts.length !== 3) return null;
   const [token, expires, signature] = parts;
-  if (!/^\d+$/.test(expires) || Number(expires) <= Date.now()) return null;
+  if (!/^\d+$/.test(expires)) return null;
   return { token, expires, signature };
+};
+
+const splitLiveNonce = (nonce) => {
+  const parts = splitNonce(nonce);
+  return parts && Number(parts.expires) > Date.now() ? parts : null;
 };
 
 // Returns { token, expires } for a nonce that is well-formed, unexpired, and
@@ -51,4 +56,11 @@ const readUnverifiedNonce = (nonce) => {
   return parts ? { token: parts.token, expires: Number(parts.expires) } : null;
 };
 
-export { NONCE_TTL_MS, createNonce, parseNonce, readUnverifiedNonce };
+const identifyNonceEvenIfExpired = (nonce) => {
+  const parts = splitNonce(nonce);
+  if (!parts) return null;
+  const { token, expires, signature } = parts;
+  return { token, isSignedFor: (email) => nonceMatches(payload(token, expires, email), signature) };
+};
+
+export { NONCE_TTL_MS, createNonce, parseNonce, readUnverifiedNonce, identifyNonceEvenIfExpired };
