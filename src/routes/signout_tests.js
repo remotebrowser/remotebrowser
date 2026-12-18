@@ -80,3 +80,25 @@ test('POST /signout writes the revocation marker so other copies of the cookie s
     'signing out must revoke, not just drop the cookie in this browser'
   );
 });
+
+const signOutWith = (next) => {
+  const csrfId = 'a'.repeat(32);
+  return setupApp().request('/signout', {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded', 'cookie': `csrf_id=${csrfId}` },
+    body: new URLSearchParams({ csrf: makeCsrfToken(csrfId), next }).toString()
+  });
+};
+
+test('POST /signout goes to the local path in next', async () => {
+  const res = await signOutWith('/continue?nonce=abc.123.def');
+  assert.equal(res.status, 303);
+  assert.equal(res.headers.get('location'), '/continue?nonce=abc.123.def');
+});
+
+for (const next of ['//evil.example/x', 'https://evil.example/', '/\\evil.example']) {
+  test(`POST /signout ignores a next that leaves the site: ${next}`, async () => {
+    const res = await signOutWith(next);
+    assert.equal(res.headers.get('location'), '/');
+  });
+}
