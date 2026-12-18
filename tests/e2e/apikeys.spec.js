@@ -9,7 +9,7 @@ const signIn = async (page, email) => {
   await page.getByLabel('Email').fill(email);
   await page.getByRole('button', { name: 'Continue' }).click();
   await expect(page.getByText('To sign in, click the link sent to')).toBeVisible();
-  const response = await fetch(`http://localhost:3000/dev/nonces?email=${encodeURIComponent(email)}`);
+  const response = await fetch(`${process.env.E2E_BASE_URL}/dev/nonces?email=${encodeURIComponent(email)}`);
   const { nonce } = await response.json();
   await page.goto(`/continue?nonce=${nonce}`);
   await page.getByRole('button', { name: 'Sign In' }).click();

@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 
 // Its own address, since the specs run in parallel (see apikeys.spec.js).
 const EMAIL = 'e2e-cli-login@example.com';
-const BASE = 'http://localhost:3000';
+const BASE = process.env.E2E_BASE_URL;
 const GRANT = 'urn:ietf:params:oauth:grant-type:device_code';
 
 const postJson = (path, body, headers = {}) =>
@@ -35,7 +35,9 @@ test('the CLI logs in through the browser, and the session can be revoked', asyn
   await page.getByRole('button', { name: 'Approve' }).click();
   await expect(page.getByRole('heading', { name: 'CLI login approved' })).toBeVisible();
 
-  const issued = await (await postJson('/api/v1/auth/token', { grant_type: GRANT, device_code: started.device_code })).json();
+  const issued = await (
+    await postJson('/api/v1/auth/token', { grant_type: GRANT, device_code: started.device_code })
+  ).json();
   expect(issued.access_token).toMatch(/^rb-cli-/);
   const auth = { Authorization: `Bearer ${issued.access_token}` };
   expect((await fetch(`${BASE}/api/v1/browsers`, { headers: auth })).status).toBe(200);
