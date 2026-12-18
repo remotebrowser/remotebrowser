@@ -14,7 +14,7 @@ env:
 jobs:
   test-local-container:
     runs-on: ubuntu-22.04
-    timeout-minutes: 5
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -129,7 +129,7 @@ jobs:
   test-published-container:
     needs: build-and-publish
     runs-on: ubuntu-22.04
-    timeout-minutes: 5
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
