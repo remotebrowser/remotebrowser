@@ -8,10 +8,11 @@ process.env.PGLITE_DATA_DIR = 'memory://';
 const { sign } = await import('../../../auth/signing.js');
 const { createSessionCookie } = await import('../../../auth/session.js');
 const { latestSignInCode } = await import('../../../auth/magic.js');
+const { readUnverifiedNonce } = await import('../../../auth/nonce.js');
 const { routes } = await import('./index.js');
 const { failOn } = await import('../../../db/test-database.js');
-const { findOrCreateUser } = await import('../../../models/users.js');
-const { createWorkspace, createCollaborator, createInvitation, listInvitationsByWorkspace } =
+const { findOrCreateUser, signinCodeExists } = await import('../../../models/users.js');
+const { createWorkspace, createCollaborator, createInvitation, listInvitationsByWorkspace, getInvitation } =
   await import('../../../models/workspaces.js');
 
 const setupApp = () => {
@@ -87,7 +88,7 @@ test('POST /workspace/invite requires Admin or Owner', async () => {
   assert.equal(res.status, 403);
 });
 
-test('POST /workspace/invite creates a User invitation, issues an invite link, and redirects to the sent page', async (t) => {
+test('POST /workspace/invite creates a User invitation, issues an invite link, and goes back to Collaborators', async (t) => {
   const info = t.mock.method(consola, 'info', () => {});
   await makeCollaborator({ role: 'Owner' });
   const csrfId = 'a'.repeat(32);
@@ -104,13 +105,15 @@ test('POST /workspace/invite creates a User invitation, issues an invite link, a
     }).toString()
   });
   assert.equal(res.status, 303);
-  assert.equal(res.headers.get('location'), '/workspace/invite/sent?email=new%40example.com');
+  assert.equal(res.headers.get('location'), '/workspace?invited=new%40example.com');
 
   const invitations = await listInvitationsByWorkspace({ workspaceId: SHARED_WORKSPACE_ID });
   const created = invitations.data.find((i) => i.email === 'new@example.com');
   assert.ok(created, 'the invitation must be persisted, lowercased');
   assert.equal(created.role, 'User');
   assert.equal(created.workspaceName, 'Acme Corp');
+  assert.equal(created.invitedByEmail, 'user@example.com');
+  assert.ok(created.linkExpiresAt > Date.now(), 'the roster needs the time the link stops working');
   assert.ok(latestSignInCode('new@example.com'), 'a sign-in link must be issued for the invited email');
   const logged = info.mock.calls.map((call) => String(call.arguments[0]));
   assert.ok(
@@ -273,5 +276,129 @@ test('POST /workspace/invite keeps an earlier invite when sending it again fails
     await res.text(),
     /We could not send a new invite email to new@example.com\. The earlier invite is still pending\./
   );
+  assert.equal((await listInvitationsByWorkspace({ workspaceId: SHARED_WORKSPACE_ID })).data.length, 1);
+});
+
+const tokenOf = (nonce) => readUnverifiedNonce(nonce).token;
+
+const invitePat = () =>
+  createInvitation({
+    workspaceId: SHARED_WORKSPACE_ID,
+    email: 'pat@example.com',
+    role: 'User',
+    workspaceName: 'Acme Corp'
+  });
+
+const postManage = (action, email, { session = ownerSession(), csrf } = {}) => {
+  const csrfId = 'a'.repeat(32);
+  return setupApp().request(`/workspace/invite/${action}`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/x-www-form-urlencoded',
+      'cookie': `session=${session}; csrf_id=${csrfId}`
+    },
+    body: new URLSearchParams({ email, workspace: SHARED_WORKSPACE_ID, csrf: csrf ?? makeCsrfToken(csrfId) }).toString()
+  });
+};
+
+test('POST /workspace/invite to a pending address sends a new link and stops the old one', async () => {
+  await makeCollaborator({ role: 'Owner' });
+  await postInvite('pat@example.com');
+  const oldNonce = latestSignInCode('pat@example.com');
+
+  const res = await postInvite('pat@example.com');
+
+  assert.equal(res.status, 303);
+  assert.equal(res.headers.get('location'), '/workspace?resent=pat%40example.com');
+  const newNonce = latestSignInCode('pat@example.com');
+  assert.notEqual(newNonce, oldNonce);
+  assert.equal((await signinCodeExists({ token: tokenOf(oldNonce) })).data, false);
+  assert.equal((await signinCodeExists({ token: tokenOf(newNonce) })).data, true);
+});
+
+test('GET /workspace/invite fills in the address to invite again', async () => {
+  await makeCollaborator({ role: 'Owner' });
+  const res = await setupApp().request('/workspace/invite?email=Pat%40Example.com', {
+    headers: { cookie: `session=${ownerSession()}` }
+  });
+  assert.equal(res.status, 200);
+  assert.match(await res.text(), /name="email" value="pat@example.com"/);
+});
+
+test('GET /workspace/invite ignores an email query that is not an address', async () => {
+  await makeCollaborator({ role: 'Owner' });
+  const res = await setupApp().request('/workspace/invite?email=not-an-address', {
+    headers: { cookie: `session=${ownerSession()}` }
+  });
+  assert.match(await res.text(), /name="email" value=""/);
+});
+
+test('POST /workspace/invite/resend sends a new link, stops the old one and goes back to Collaborators', async () => {
+  await makeCollaborator({ role: 'Owner' });
+  await postInvite('pat@example.com');
+  const oldNonce = latestSignInCode('pat@example.com');
+
+  const res = await postManage('resend', 'pat@example.com');
+
+  assert.equal(res.status, 303);
+  assert.equal(res.headers.get('location'), '/workspace?resent=pat%40example.com');
+  const newNonce = latestSignInCode('pat@example.com');
+  assert.equal((await signinCodeExists({ token: tokenOf(oldNonce) })).data, false);
+  assert.equal((await signinCodeExists({ token: tokenOf(newNonce) })).data, true);
+  const invitation = (await getInvitation({ workspaceId: SHARED_WORKSPACE_ID, email: 'pat@example.com' })).data;
+  assert.equal(invitation.role, 'User');
+});
+
+test('POST /workspace/invite/resend keeps the old link when the new email fails', async (t) => {
+  t.mock.method(consola, 'error', () => {});
+  await makeCollaborator({ role: 'Owner' });
+  await postInvite('pat@example.com');
+  const oldNonce = latestSignInCode('pat@example.com');
+  const restore = await failOn('INSERT', 'signin_codes');
+  let res;
+  try {
+    res = await postManage('resend', 'pat@example.com');
+  } finally {
+    await restore();
+  }
+  assert.equal(res.status, 502);
+  assert.match(await res.text(), /We could not send a new link to pat@example.com\. Please try again\./);
+  assert.equal((await signinCodeExists({ token: tokenOf(oldNonce) })).data, true);
+});
+
+test('POST /workspace/invite/resend refuses an address with no pending invite', async () => {
+  await makeCollaborator({ role: 'Owner' });
+  const res = await postManage('resend', 'nobody@example.com');
+  assert.equal(res.status, 400);
+  assert.match(await res.text(), /There is no pending invite for nobody@example.com\./);
+  assert.equal(latestSignInCode('nobody@example.com'), null);
+});
+
+test('POST /workspace/invite/delete deletes the invite at once, and its link only signs in', async () => {
+  await makeCollaborator({ role: 'Owner' });
+  await postInvite('pat@example.com');
+  const nonce = latestSignInCode('pat@example.com');
+
+  const res = await postManage('delete', 'pat@example.com');
+
+  assert.equal(res.status, 303);
+  assert.equal(res.headers.get('location'), '/workspace?deleted=pat%40example.com');
+  assert.deepEqual((await listInvitationsByWorkspace({ workspaceId: SHARED_WORKSPACE_ID })).data, []);
+  assert.equal((await signinCodeExists({ token: tokenOf(nonce) })).data, true);
+});
+
+test('POST /workspace/invite/resend and /delete need Admin or Owner', async () => {
+  await makeCollaborator({ role: 'User' });
+  await invitePat();
+  assert.equal((await postManage('resend', 'pat@example.com')).status, 403);
+  assert.equal((await postManage('delete', 'pat@example.com')).status, 403);
+  assert.equal((await listInvitationsByWorkspace({ workspaceId: SHARED_WORKSPACE_ID })).data.length, 1);
+});
+
+test('POST /workspace/invite/delete refuses a stale CSRF token', async () => {
+  await makeCollaborator({ role: 'Owner' });
+  await invitePat();
+  const res = await postManage('delete', 'pat@example.com', { csrf: 'bogus' });
+  assert.equal(res.status, 403);
   assert.equal((await listInvitationsByWorkspace({ workspaceId: SHARED_WORKSPACE_ID })).data.length, 1);
 });
