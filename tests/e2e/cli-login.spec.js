@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 
 // Its own address, since the specs run in parallel (see apikeys.spec.js).
 const EMAIL = 'e2e-cli-login@example.com';
-const BASE = 'http://localhost:3000';
+const BASE = process.env.E2E_BASE_URL;
 const GRANT = 'urn:ietf:params:oauth:grant-type:device_code';
 
 const postJson = (path, body, headers = {}) =>

@@ -17,7 +17,7 @@ const requestSignInLink = async (page, email) => {
 };
 
 const fetchLatestNonce = async (email) => {
-  const response = await fetch(`http://localhost:3000/dev/nonces?email=${encodeURIComponent(email)}`);
+  const response = await fetch(`${process.env.E2E_BASE_URL}/dev/nonces?email=${encodeURIComponent(email)}`);
   const { nonce } = await response.json();
   return nonce;
 };
