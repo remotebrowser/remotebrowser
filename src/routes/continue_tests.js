@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Hono } from 'hono';
+import { consola } from 'consola/basic';
 
 process.env.PGLITE_DATA_DIR = 'memory://';
 
@@ -8,6 +9,7 @@ const { sign } = await import('../auth/signing.js');
 const { createSessionCookie, readSessionCookie } = await import('../auth/session.js');
 const { createNonce } = await import('../auth/nonce.js');
 const { client } = await import('../middleware/client.js');
+const { withoutTable } = await import('../db/test-database.js');
 const { routes } = await import('./continue.js');
 const { getUser, getUserByPublicId, findOrCreateUser, recordSigninCode } = await import('../models/users.js');
 const { getCollaborator, ensurePersonalWorkspace, createInvitation, listInvitationsByEmail, createWorkspace } =
@@ -229,11 +231,15 @@ test('POST /continue claims pending invitations for the signed-in email into a c
   assert.deepEqual(invitations.data, [], 'the claimed invitation should be deleted');
 });
 
-// The fail-open behavior for a claim/write error (src/routes/continue.js
-// logs and continues rather than blocking sign-in) can't be reproduced
-// against a real, healthy embedded PGlite instance, so it is not covered by
-// a live test here anymore - it is visible directly in the route's source
-// instead.
+test('POST /continue still signs the user in when the invitations cannot be read', async (t) => {
+  const logged = t.mock.method(consola, 'error', () => {});
+  const nonce = await makeNonce('user@example.com');
+  const res = await withoutTable('invitations', () => postContinue(setupApp(), 'a'.repeat(32), { nonce }));
+  assert.equal(res.status, 303);
+  assert.equal(res.headers.get('location'), '/');
+  assert.equal(typeof sessionFromResponse(res).publicId, 'string');
+  assert.ok(logged.mock.calls.some((call) => String(call.arguments[0]).startsWith('claimInvitationsForUser')));
+});
 
 test('POST /continue reports an error when the sign-in link is invalid', async () => {
   const app = setupApp();
