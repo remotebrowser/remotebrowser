@@ -3,23 +3,22 @@ import { consola } from 'consola/basic';
 import { eta } from '../render.js';
 import { createCsrfToken } from '../auth/csrf.js';
 import { requireUser } from '../middleware/auth.js';
-import { requireWorkspaceRole, buildBreadcrumbs, loadWorkspaceSwitcherItems } from '../middleware/workspace.js';
+import { requireWorkspaceRole, loadWorkspaceSwitcherItems } from '../middleware/workspace.js';
 import { listBrowserInstancesByWorkspace } from '../models/browsers.js';
 import { countApiKeysByUser } from '../models/apikeys.js';
 import { seesAllApiKeys, atApiKeyLimit } from './apikeys/index.js';
 import { loadCliSessions, seesAllCliSessions } from './cli/show.js';
+import { summarizeBrowserInstance } from './browsers/grid.js';
 
 export const routes = new Hono();
 
 // Dashboard shows only live browsers; the /browsers list covers stopped ones.
 const CURRENT_STATUSES = new Set(['starting', 'running']);
 
-const summarizeBrowserInstance = (instance) => ({
-  browserInstanceId: instance.browserInstanceId,
-  publicId: instance.publicId,
-  browserName: instance.browserName,
-  status: instance.status
-});
+const DASHBOARD_GRID_SLOTS = 6;
+
+const browsersBesideMoreTile = (browsers) =>
+  browsers.length > DASHBOARD_GRID_SLOTS ? browsers.slice(0, DASHBOARD_GRID_SLOTS - 1) : browsers;
 
 const renderDashboard = async (c) => {
   const user = c.get('user');
@@ -34,24 +33,29 @@ const renderDashboard = async (c) => {
   if (apiKeyCount.error) {
     consola.error('API could not count the keys', { 'event.domain': 'api', 'error.type': String(apiKeyCount.error) });
   }
-  const browsers = instances.filter((instance) => CURRENT_STATUSES.has(instance.status)).map(summarizeBrowserInstance);
+  const liveBrowsers = instances.filter((instance) => CURRENT_STATUSES.has(instance.status));
+  const shown = browsersBesideMoreTile(liveBrowsers);
+  const browsers = shown.map(summarizeBrowserInstance);
+  const cliSessions = await loadCliSessions(c);
   return eta.render('workspace/index', {
     email: user.email,
     csrfToken: createCsrfToken(c),
     workspace,
     workspaces: await loadWorkspaceSwitcherItems(c),
-    breadcrumbs: buildBreadcrumbs(workspace),
     browsers,
-    // Counts stopped browsers too, so 'Show all browsers' has a target.
-    hasAnyBrowsers: instances.length > 0,
+    moreBrowserCount: liveBrowsers.length - shown.length,
+    browserCount: instances.length,
     // Null when the count failed, which leaves the sentence out.
     apiKeyCount: apiKeyCount.error ? null : apiKeyCount.data,
     // An Admin with no keys of their own has no link to /api-keys, so they get a button.
     canManageAllApiKeys: seesAllApiKeys(workspace),
     // Offered too when the count failed: the generate page checks again.
     canGenerateApiKey: Boolean(apiKeyCount.error) || !atApiKeyLimit(workspace, apiKeyCount.data),
-    cliSessions: await loadCliSessions(c),
-    showCliSessionCreator: seesAllCliSessions(workspace)
+    cliSessions,
+    showClients: browsers.length > 0 || cliSessions.length > 0,
+    showCliSessionCreator: seesAllCliSessions(workspace),
+    scriptNonce: c.get('secureHeadersNonce'),
+    screenshotCacheBust: Math.floor(Date.now() / 1000)
   });
 };
 

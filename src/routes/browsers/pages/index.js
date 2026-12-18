@@ -44,7 +44,7 @@ const renderPages = async (c) => {
     csrfToken: createCsrfToken(c),
     workspace,
     workspaces: await loadWorkspaceSwitcherItems(c),
-    breadcrumbs: buildBrowserPagesBreadcrumbs(workspace, result.data.publicId, result.data.browserName),
+    breadcrumbs: buildBrowserPagesBreadcrumbs(result.data.publicId, result.data.browserName),
     browser: result.data,
     pages,
     // Set by secureHeaders first; the inline script reads it back for CSP.

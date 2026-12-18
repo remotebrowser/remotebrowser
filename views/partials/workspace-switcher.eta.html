@@ -1,18 +1,38 @@
-<div class="breadcrumb-switcher">
-  <a href="/" class="breadcrumb-switcher-trigger"><%= it.workspace.name %></a>
-  <input type="checkbox" id="breadcrumb-switcher-toggle" class="breadcrumb-switcher-toggle-input" />
-  <label for="breadcrumb-switcher-toggle" aria-label="Toggle workspace menu" class="breadcrumb-switcher-toggle"></label>
-  <div class="breadcrumb-switcher-menu">
+<script src="/workspace-switcher.js" defer></script>
+<div class="workspace-switcher">
+  <a href="/" class="workspace-switcher-name"><%= it.workspace.name %></a>
+  <input
+    type="checkbox"
+    id="workspace-switcher-toggle"
+    class="workspace-switcher-toggle-input"
+    role="button"
+    aria-haspopup="true"
+    aria-expanded="false"
+    aria-label="Switch workspace"
+  />
+  <label for="workspace-switcher-toggle" class="workspace-switcher-trigger" title="Switch workspace">
+    <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+      <path
+        d="M5 6.5 8 3.5l3 3M5 9.5l3 3 3-3"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.5"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      />
+    </svg>
+  </label>
+  <div class="workspace-switcher-menu">
     <% const workspaces = it.workspaces; %> <% workspaces.forEach(function(option) { %> <% if (option.isActive) { %>
-    <span class="breadcrumb-switcher-active">▸ <%= option.name %></span>
+    <a href="/" class="workspace-switcher-item workspace-switcher-active" aria-current="true"><%= option.name %></a>
     <% } else { %>
     <form method="post" action="/workspaces/switch" class="inline-form">
       <%~ include('/partials/csrf', it) %>
       <input type="hidden" name="workspace" value="<%= option.id %>" />
-      <button type="submit" class="breadcrumb-switcher-item"><%= option.name %></button>
+      <button type="submit" class="workspace-switcher-item"><%= option.name %></button>
     </form>
     <% } %> <% }) %>
-    <hr class="breadcrumb-switcher-divider" />
-    <a href="/workspaces/create" class="breadcrumb-switcher-item">New workspace</a>
+    <hr class="workspace-switcher-divider" />
+    <a href="/workspaces/create" class="workspace-switcher-item">New workspace</a>
   </div>
 </div>

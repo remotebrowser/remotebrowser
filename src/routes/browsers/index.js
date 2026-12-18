@@ -54,7 +54,7 @@ const renderBrowsers = async (c, filters) => {
     csrfToken: createCsrfToken(c),
     workspace,
     workspaces: await loadWorkspaceSwitcherItems(c),
-    breadcrumbs: buildBreadcrumbs(workspace, 'Browsers'),
+    breadcrumbs: buildBreadcrumbs('Browsers'),
     browsers,
     statusFilter,
     statusFilters: STATUS_FILTERS,

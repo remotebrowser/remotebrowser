@@ -41,7 +41,7 @@ const gridQuery = (statusFilter, filters, cursor) => {
 // suspended.
 const THUMBNAIL_STATUSES = new Set(['starting', 'running', 'suspended']);
 
-const summarizeBrowserInstance = (instance) => ({
+export const summarizeBrowserInstance = (instance) => ({
   publicId: instance.publicId,
   browserName: instance.browserName,
   status: instance.status,
@@ -85,7 +85,7 @@ const renderGrid = async (c) => {
     csrfToken: createCsrfToken(c),
     workspace,
     workspaces: await loadWorkspaceSwitcherItems(c),
-    breadcrumbs: buildBrowsersBreadcrumbs(workspace, 'Grid'),
+    breadcrumbs: buildBrowsersBreadcrumbs('Grid'),
     statusFilter,
     statusFilters: STATUS_FILTERS,
     statusQuery: statusFilterQuery(statusFilter),

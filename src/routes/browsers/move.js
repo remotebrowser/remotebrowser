@@ -44,7 +44,7 @@ const renderMove = async (c, data = {}) => {
     csrfToken: createCsrfToken(c),
     workspace,
     workspaces,
-    breadcrumbs: buildBrowsersBreadcrumbs(workspace, 'Move'),
+    breadcrumbs: buildBrowsersBreadcrumbs('Move'),
     browsers,
     targets,
     error: null,

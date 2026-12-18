@@ -185,7 +185,8 @@ a {
   cursor: pointer;
 }
 
-.theme-toggle:has(.theme-input:focus-visible) {
+.theme-toggle:has(.theme-input:focus-visible),
+.workspace-switcher-toggle-input:focus-visible ~ .workspace-switcher-trigger {
   outline: 2px solid var(--link);
   outline-offset: 2px;
 }
@@ -309,6 +310,21 @@ input[type='radio'] {
 button {
   grid-column: 2;
   justify-self: start;
+}
+
+body:not(.auth) {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+
+.page-content {
+  flex: 1;
+}
+
+/* Inside the wrapper this margin can no longer merge with the footer's, so it would add to it. */
+.page-content > :last-child {
+  margin-bottom: 0;
 }
 
 footer {
@@ -759,7 +775,7 @@ a:is(.btn-primary, .btn-secondary, .btn-danger) {
   justify-content: space-between;
   gap: 1rem;
   flex-wrap: wrap;
-  margin-bottom: 1.5rem;
+  margin-bottom: 2rem;
   padding-bottom: 0.75rem;
   border-bottom: 1px solid var(--border);
 }
@@ -767,6 +783,8 @@ a:is(.btn-primary, .btn-secondary, .btn-danger) {
 .topnav-brand {
   font-weight: 600;
   font-size: 1.125rem;
+  color: var(--text);
+  text-decoration: none;
 }
 
 .topnav-account {
@@ -796,13 +814,13 @@ a:is(.btn-primary, .btn-secondary, .btn-danger) {
 }
 
 .topnav-account .link-button,
-.breadcrumbs a {
+.breadcrumbs > a {
   color: var(--text-muted);
   text-decoration: none;
 }
 
 .topnav-account .link-button:hover,
-.breadcrumbs a:hover {
+.breadcrumbs > a:hover {
   color: var(--text);
   text-decoration: underline;
 }
@@ -885,9 +903,8 @@ a:is(.btn-primary, .btn-secondary, .btn-danger) {
   margin-bottom: 1rem;
 }
 
-/* The API key count with the button to make one, on the workspace page and on
-   the list. */
-.api-key-summary {
+.api-key-summary,
+.dashboard-card-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -940,10 +957,8 @@ a:is(.btn-primary, .btn-secondary, .btn-danger) {
   }
 }
 
-/* Four or five columns do not fit a phone, so each key becomes a card: the
-   name on top, its key preview under it, then one labelled line per detail. */
 @media (max-width: 40rem) {
-  .api-keys-table thead {
+  .stacked-table thead {
     position: absolute;
     width: 1px;
     height: 1px;
@@ -952,29 +967,29 @@ a:is(.btn-primary, .btn-secondary, .btn-danger) {
     white-space: nowrap;
   }
 
-  .api-keys-table,
-  .api-keys-table tbody,
-  .api-keys-table tr,
-  .api-keys-table td {
+  .stacked-table,
+  .stacked-table tbody,
+  .stacked-table tr,
+  .stacked-table td {
     display: block;
   }
 
-  .api-keys-table tr {
+  .stacked-table tr {
     padding: 0.75rem 0;
     border-bottom: 1px solid var(--border);
   }
 
-  .api-keys-table td {
+  .stacked-table td {
     padding: 0.125rem 0;
     border-bottom: none;
   }
 
-  .api-keys-table td[data-label] {
+  .stacked-table td[data-label] {
     display: flex;
     gap: 0.5rem;
   }
 
-  .api-keys-table td[data-label]::before {
+  .stacked-table td[data-label]::before {
     content: attr(data-label);
     flex: 0 0 6rem;
     color: var(--text-muted);
@@ -985,7 +1000,7 @@ a:is(.btn-primary, .btn-secondary, .btn-danger) {
   }
 
   /* An email can be long; let it wrap rather than push the card wider. */
-  .api-keys-table td[data-label='Created by'] {
+  .stacked-table td[data-label='Created by'] {
     overflow-wrap: anywhere;
   }
 }
@@ -1082,114 +1097,110 @@ a:is(.btn-primary, .btn-secondary, .btn-danger) {
   font-weight: bold;
 }
 
-.breadcrumb-switcher {
+.workspace-switcher {
+  --menu-pad: 0.25rem;
+  --item-pad: 0.625rem;
   position: relative;
   display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
 }
 
-.breadcrumb-switcher-trigger {
-  background: none;
-  border: none;
-  padding: 0;
-  margin: 0;
-  font: inherit;
-  color: var(--text-muted);
-  text-decoration: none;
-  cursor: pointer;
-}
-
-.breadcrumb-switcher-trigger:hover {
+.workspace-switcher-name {
+  overflow: hidden;
+  min-width: 0;
+  padding: 0.25rem 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   color: var(--text);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.workspace-switcher-name:hover {
   text-decoration: underline;
 }
 
-.breadcrumb-switcher-menu {
+.workspace-switcher-trigger {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: var(--radius);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.workspace-switcher-trigger:hover,
+.workspace-switcher-toggle-input:checked ~ .workspace-switcher-trigger {
+  background-color: var(--fill-soft);
+  color: var(--text);
+}
+
+.workspace-switcher-menu {
   visibility: hidden;
-  transition: visibility 0s linear 0s;
   display: flex;
   flex-direction: column;
   position: absolute;
   top: 100%;
-  left: 0;
-  min-width: 20rem;
+  left: calc(-1px - var(--menu-pad) - var(--item-pad));
+  margin-top: 0.25rem;
+  min-width: 14rem;
   background: var(--surface);
-  border: 1px solid var(--border-strong);
-  padding: 0.25rem 0;
-  font-size: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.08);
+  padding: var(--menu-pad);
+  font-size: 0.9rem;
   z-index: 10;
 }
 
-/* Scoped to hover-capable pointers only: touch has no real "unhover", so a tap
-   would otherwise leave this stuck open regardless of the checkbox below.
-   Delayed so brushing past the trigger on the way to click it doesn't pop the
-   menu open. */
-@media (hover: hover) {
-  .breadcrumb-switcher:hover .breadcrumb-switcher-menu {
-    visibility: visible;
-    transition-delay: 0.3s;
-  }
-}
-
-/* Hover has no touch equivalent, and tapping the trigger navigates instead of
-   opening the menu - this checkbox hack gives every input a tap/click/keyboard
-   target of its own, with no JS. Also the only way keyboard users open the
-   menu: Tab focuses the trigger link then this checkbox, Space toggles it.
-   Visually hidden but still focusable/toggleable via its label. */
-.breadcrumb-switcher-toggle-input {
+.workspace-switcher-toggle-input {
   position: absolute;
   opacity: 0;
   pointer-events: none;
 }
 
-.breadcrumb-switcher-toggle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  margin-left: 0.25rem;
-  padding: 0 0.25rem;
-  font-size: 0.7em;
-  color: var(--text-muted);
-  cursor: pointer;
-}
-
-.breadcrumb-switcher-toggle::before {
-  content: '▼';
-}
-
-.breadcrumb-switcher-toggle-input:checked ~ .breadcrumb-switcher-toggle::before {
-  content: '▲';
-}
-
-.breadcrumb-switcher-toggle-input:checked ~ .breadcrumb-switcher-menu {
+.workspace-switcher-toggle-input:checked ~ .workspace-switcher-menu {
   visibility: visible;
-  transition-delay: 0s;
 }
 
-.breadcrumb-switcher-item {
+.workspace-switcher-item {
   display: block;
   width: 100%;
-  padding: 0.4rem 0.75rem;
-  color: var(--link);
-  text-decoration: underline;
+  padding: 0.375rem var(--item-pad);
+  color: var(--text);
+  text-decoration: none;
   text-align: left;
+  border-radius: var(--radius);
   background: none;
   border: none;
   font: inherit;
   cursor: pointer;
 }
 
-.breadcrumb-switcher-active {
-  display: block;
-  width: 100%;
-  padding: 0.4rem 0.75rem;
-  color: var(--text-muted);
-  text-align: left;
+.workspace-switcher-item:hover {
+  background-color: var(--fill-soft);
 }
 
-.breadcrumb-switcher-divider {
+.workspace-switcher-active {
+  display: flex;
+  justify-content: space-between;
+  font-weight: 600;
+}
+
+.workspace-switcher-active::after {
+  content: '✓';
+  color: var(--link);
+}
+
+.workspace-switcher-divider {
   border: none;
   border-top: 1px solid var(--border);
-  margin: 0.25rem 0;
+  margin: var(--menu-pad) calc(-1 * var(--menu-pad));
 }
 
 /* Two columns of the same width - the playground and the coding assistant on
@@ -1678,12 +1689,10 @@ pre {
 }
 
 /* The boxes in a browser's connection panel, stacked one under another. */
+.browser-panel,
 .browser-panel {
   margin-bottom: 1.5rem;
   padding: 1rem 1.25rem;
-  background-color: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
   /* Holds a floated action inside the panel when the text is short. */
   display: flow-root;
 }
@@ -1972,13 +1981,16 @@ footer {
 
 @media (min-width: 64rem) and (orientation: landscape) {
   body.auth {
-    display: grid;
-    grid-template-columns: 3fr 2fr;
     max-width: none;
-    min-height: 100dvh;
     margin: 0;
     padding: 0;
     background-color: var(--bg);
+  }
+
+  body.auth .page-content {
+    display: grid;
+    grid-template-columns: 3fr 2fr;
+    min-height: 100dvh;
   }
 
   body.auth .auth-aside {
@@ -2783,4 +2795,390 @@ footer {
   color: var(--text-muted);
   font-size: 0.75em;
   vertical-align: middle;
+}
+
+.dashboard-grid {
+  display: grid;
+  align-items: start;
+  gap: 1.25rem;
+}
+
+.dashboard-main {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  gap: 1.25rem;
+}
+
+.dashboard-rail {
+  display: grid;
+  align-content: start;
+  gap: 1.25rem;
+}
+
+@media (min-width: 56rem) {
+  .dashboard-grid {
+    grid-template-columns: minmax(0, 1fr) 22rem;
+  }
+}
+
+@media (min-width: 40rem) and (max-width: 56rem) {
+  .dashboard-rail {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .dashboard-rail > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
+
+.dashboard-panel,
+.dashboard-card {
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.dashboard-panel {
+  overflow: hidden;
+}
+
+.dashboard-browser-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+  gap: 1rem;
+  padding: 1.25rem 1.5rem 1.5rem;
+}
+
+.dashboard-browser-card,
+.dashboard-browser-more {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background-color: var(--surface);
+  text-decoration: none;
+}
+
+.dashboard-browser-card:hover,
+.dashboard-browser-more:hover {
+  border-color: var(--border-strong);
+}
+
+.dashboard-browser-more {
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  background-color: var(--surface-2);
+}
+
+.dashboard-browser-more-count {
+  font-size: 1.125rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.dashboard-browser-more-link {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--link);
+}
+
+.dashboard-count {
+  margin-left: 0.25rem;
+  padding: 0.0625rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background-color: var(--surface-2);
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  vertical-align: middle;
+}
+
+.dashboard-browser-card:focus-visible,
+.dashboard-browser-more:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: -1px;
+}
+
+.dashboard-browser-starting {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  aspect-ratio: 16 / 9;
+  border-top: 1px solid var(--border);
+  background-color: var(--surface-2);
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.dashboard-browser-starting::before {
+  content: '';
+  width: 0.625rem;
+  height: 0.625rem;
+  border: 2px solid var(--link);
+  border-radius: 50%;
+}
+
+.dashboard-browser-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.625rem 0.75rem;
+}
+
+.dashboard-browser-card-name {
+  overflow: hidden;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--text);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.dashboard-browser-card .browser-status {
+  flex-shrink: 0;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.dashboard-browser-card :is(.browser-screenshot, .browser-preview-placeholder) {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.dashboard-panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  padding: 1rem 1.5rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.dashboard-panel-head h2 {
+  margin: 0;
+}
+
+.dashboard-panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+}
+
+.dashboard-panel-actions a:not([class]),
+.dashboard-card a:not([class]),
+.dashboard-empty-hint a,
+.dashboard-clients-empty a {
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.dashboard-panel .roster-table {
+  max-width: none;
+  margin: 0;
+}
+
+.dashboard-panel .roster-table th {
+  background-color: var(--surface-2);
+}
+
+.dashboard-panel .roster-table :is(th, td) {
+  padding: 0.75rem 1.5rem;
+}
+
+.dashboard-panel .roster-table tr:last-child td {
+  border-bottom: none;
+}
+
+.dashboard-panel:has(.dashboard-empty) {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+
+.dashboard-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  padding: 2.5rem 1.5rem;
+  text-align: center;
+}
+
+.dashboard-empty h3 {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.dashboard-empty p {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.dashboard-empty :is(.btn-primary, .dashboard-empty-hint) {
+  margin-top: 0.5rem;
+}
+
+.dashboard-empty-hint {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.25rem 0.75rem;
+  font-size: 0.9rem;
+}
+
+.dashboard-empty-browser-icon {
+  position: relative;
+  width: 3.5rem;
+  height: 2.75rem;
+  border: 2px solid var(--border-strong);
+  border-radius: 0.5rem;
+  background: linear-gradient(var(--border-strong), var(--border-strong)) 0 0.625rem / 100% 2px no-repeat;
+}
+
+.dashboard-empty-browser-icon::before {
+  content: '';
+  position: absolute;
+  top: 0.25rem;
+  left: 0.5rem;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background-color: var(--border-strong);
+  box-shadow:
+    7px 0 var(--border-strong),
+    14px 0 var(--border-strong);
+}
+
+.dashboard-card {
+  padding: 1.25rem 1.5rem;
+}
+
+.dashboard-card h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+.dashboard-card p {
+  margin: 0 0 1rem;
+  font-size: 0.9rem;
+  color: var(--text-muted);
+}
+
+.dashboard-card > :last-child {
+  margin-bottom: 0;
+}
+
+.dashboard-clients-empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+  padding: 1rem 1.5rem;
+  font-size: 0.9rem;
+}
+
+.dashboard-clients-empty p {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.dashboard-clients-empty strong {
+  font-weight: 500;
+  color: var(--text);
+}
+
+.dashboard-clients-empty-links {
+  display: flex;
+  gap: 1.25rem;
+}
+
+@media (max-width: 40rem) {
+  .dashboard-panel-head,
+  .dashboard-card,
+  .dashboard-clients-empty {
+    padding: 1rem;
+  }
+
+  .dashboard-panel .roster-table :is(th, td) {
+    padding: 0.75rem 1rem;
+  }
+
+  .dashboard-panel .stacked-table tr {
+    padding: 0.75rem 1rem;
+  }
+
+  .dashboard-panel .stacked-table td {
+    padding: 0.125rem 0;
+  }
+
+  .topnav-email,
+  .launch-browser-extra {
+    display: none;
+  }
+
+  .dashboard-browser-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+    padding: 0.875rem;
+  }
+
+  .dashboard-browser-card-top {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.125rem;
+    padding: 0.5rem 0.625rem;
+  }
+
+  .dashboard-browser-card-name {
+    max-width: 100%;
+    font-size: 0.8125rem;
+  }
+
+  .dashboard-browser-card .browser-status {
+    font-size: 0.75rem;
+  }
+
+  .dashboard-browser-starting-label {
+    display: none;
+  }
+
+  .dashboard-clients .stacked-table td[data-label] {
+    display: inline;
+    font-size: 0.8125rem;
+    color: var(--text-muted);
+  }
+
+  .dashboard-clients .stacked-table td[data-label]::before {
+    content: attr(data-label) ' ';
+    text-transform: lowercase;
+  }
+
+  .dashboard-clients .stacked-table td[data-label] + td[data-label]::before {
+    content: ' · ' attr(data-label) ' ';
+  }
+
+  .dashboard-clients .stacked-table td[data-label='Created by']::before {
+    content: none;
+  }
+
+  .dashboard-clients .stacked-table td[data-label='Last used'] {
+    text-transform: lowercase;
+  }
 }

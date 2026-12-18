@@ -50,7 +50,7 @@ test('GET /workspace/invite/sent shows the invited address for the active worksp
   // The breadcrumb is the only way back, so the page carries no back-link.
   assert.doesNotMatch(body, /Back to/);
   assert.match(body, /href="\/workspace">\s*Collaborators/);
-  assert.match(body, /class="breadcrumb-switcher-trigger">Acme Corp</);
+  assert.match(body, /class="workspace-switcher-name">Acme Corp</);
 });
 
 test('GET /workspace/invite/sent sends a personal workspace back to /', async () => {

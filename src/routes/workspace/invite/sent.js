@@ -22,7 +22,7 @@ routes.get('/sent', requireUser, requireWorkspaceRole('Admin'), requireSharedWor
       workspace,
       workspaces: await loadWorkspaceSwitcherItems(c),
       invitedEmail: formString(c.req.query('email')).trim().toLowerCase(),
-      breadcrumbs: buildCollaboratorsBreadcrumbs(workspace, 'Invite')
+      breadcrumbs: buildCollaboratorsBreadcrumbs('Invite')
     })
   );
 });

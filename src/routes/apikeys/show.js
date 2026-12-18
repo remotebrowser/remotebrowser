@@ -52,7 +52,7 @@ const renderPage = async (c, template, apiKey, data = {}) => {
     error: null,
     workspace,
     workspaces: await loadWorkspaceSwitcherItems(c),
-    breadcrumbs: buildApiKeysBreadcrumbs(workspace, apiKey.name),
+    breadcrumbs: buildApiKeysBreadcrumbs(apiKey.name),
     apiKey: {
       publicId: apiKey.publicId,
       name: apiKey.name,

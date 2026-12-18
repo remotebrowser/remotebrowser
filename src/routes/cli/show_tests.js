@@ -7,7 +7,7 @@ process.env.PGLITE_DATA_DIR = 'memory://';
 const { createSessionCookie } = await import('../../auth/session.js');
 const { sign } = await import('../../auth/signing.js');
 const { routes } = await import('./show.js');
-const { routes: homepage } = await import('../homepage.js');
+const { routes: dashboard } = await import('../dashboard.js');
 const { createDeviceAuthorization, decideDeviceAuthorization, pollDeviceAuthorization, findCliSessionByToken } =
   await import('../../models/cli.js');
 const { authenticateApiKey } = await import('../../middleware/apikey.js');
@@ -19,7 +19,7 @@ const { ensurePersonalWorkspace } = await import('../../models/workspaces.js');
 const setupApp = () => {
   const app = new Hono();
   app.route('/cli', routes);
-  app.route('/', homepage);
+  app.route('/', dashboard);
   return app;
 };
 
@@ -59,7 +59,7 @@ test('the workspace page lists the active CLI sessions as connected clients', as
   const user = await makeUser();
   const { session } = await login(user);
   const body = await (await get('/', user)).text();
-  assert.match(body, /<h2>Connected Clients<\/h2>/);
+  assert.match(body, /<h2 id="dashboard-clients-title">Connected clients<\/h2>/);
   assert.match(body, /<span class="client-kind">CLI<\/span>/);
   assert.match(
     body,
@@ -100,14 +100,6 @@ test('the workspace page marks an MCP client apart from the CLI', async () => {
   const body = await (await get('/', user)).text();
   assert.match(body, />Claude Code<\/a\s*>\s*<span class="client-kind">MCP<\/span>/);
   assert.match(body, />CLI on my-laptop<\/a\s*>\s*<span class="client-kind">CLI<\/span>/);
-});
-
-test('the workspace page links to the CLI and MCP guides when no client is connected', async () => {
-  const user = await makeUser();
-  const body = await (await get('/', user)).text();
-  assert.match(body, /No clients are connected/);
-  assert.match(body, /<a href="https:\/\/remotebrowser.ai\/cli\/" id="cli-docs-link">CLI<\/a>/);
-  assert.match(body, /<a href="https:\/\/remotebrowser.ai\/mcp\/" id="mcp-docs-link">MCP<\/a>/);
 });
 
 test('GET /cli/:id shows what is known about the session and a Revoke button', async () => {

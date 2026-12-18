@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-test.describe('homepage', () => {
+test.describe('dashboard', () => {
   test('redirects to /signin without JavaScript', async ({ browser }) => {
     const context = await browser.newContext({ javaScriptEnabled: false });
     const page = await context.newPage();

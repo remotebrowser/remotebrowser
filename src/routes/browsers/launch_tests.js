@@ -347,7 +347,7 @@ test("GET /browsers/launch renders the form in the visitor's own workspace", asy
     /id="description"\s+name="description"\s+value=""\s+maxlength="140"\s+placeholder="Optional, but helps you tell browsers apart"/
   );
   assert.match(body, />Launch<\/button>/);
-  assert.match(body, /class="breadcrumb-switcher-trigger">Personal workspace</);
+  assert.match(body, /class="workspace-switcher-name">Personal workspace</);
   assert.match(body, /<a href="\/browsers">Browsers<\/a>/);
   assert.match(body, /<span aria-current="page">Launch<\/span>/);
   assert.match(body, new RegExp(`name="workspace" value="${workspaceId}"`));
@@ -371,7 +371,7 @@ test('GET /browsers/launch renders the active shared workspace', async () => {
   assert.equal(res.status, 200);
   const body = await res.text();
   assert.match(body, /Launch a browser/);
-  assert.match(body, /class="breadcrumb-switcher-trigger">Acme Corp</);
+  assert.match(body, /class="workspace-switcher-name">Acme Corp</);
   assert.match(body, /<a href="\/browsers">Browsers<\/a>/);
   assert.match(body, /<span aria-current="page">Launch<\/span>/);
   assert.match(body, /name="workspace" value="3333"/);

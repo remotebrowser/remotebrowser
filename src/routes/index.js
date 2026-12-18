@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { routes as home } from './homepage.js';
+import { routes as dashboard } from './dashboard.js';
 import { routes as signin } from './signin.js';
 import { routes as sent } from './sent.js';
 import { routes as continueRoutes } from './continue.js';
@@ -43,7 +43,7 @@ import { routes as staticRoutes } from './static.js';
 
 export const routes = new Hono();
 
-routes.route('/', home);
+routes.route('/', dashboard);
 routes.route('/signin', signin);
 routes.route('/sent', sent);
 routes.route('/continue', continueRoutes);

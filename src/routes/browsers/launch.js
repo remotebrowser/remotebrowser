@@ -129,7 +129,7 @@ const renderBrowserLaunch = async (c, data = {}) => {
     csrfToken: createCsrfToken(c),
     workspace,
     workspaces: await loadWorkspaceSwitcherItems(c),
-    breadcrumbs: buildBrowsersBreadcrumbs(workspace, 'Launch'),
+    breadcrumbs: buildBrowsersBreadcrumbs('Launch'),
     suggestedName: generateBrowserName(),
     error: null,
     description: '',

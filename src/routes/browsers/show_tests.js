@@ -191,7 +191,7 @@ test("GET /browsers/:browserId renders the status in the visitor's own workspace
   );
   assert.doesNotMatch(body, /worker1/);
   assert.match(body, /class="breadcrumbs"/);
-  assert.match(body, /class="breadcrumb-switcher-trigger">Personal workspace</);
+  assert.match(body, /class="workspace-switcher-name">Personal workspace</);
   assert.match(body, /href="\/browsers">Browsers/);
   assert.match(body, /aria-current="page">calm-otter/);
   assert.match(body, /id="browser-connection-info"/);
@@ -513,9 +513,11 @@ test('GET /browsers/:browserId renders for the active shared workspace with unpr
   assert.equal(res.status, 200);
   const body = await res.text();
   assert.match(body, /id="browser-status"[^>]*>\s*<strong>Status:<\/strong>\s*starting/);
-  assert.match(body, /class="breadcrumb-switcher-trigger">Acme Corp</);
-  assert.match(body, /<a href="\/browsers">Browsers<\/a>/);
-  assert.match(body, /aria-current="page">calm-otter/);
+  assert.match(body, /class="workspace-switcher-name">Acme Corp</);
+  assert.match(
+    body,
+    /<nav class="breadcrumbs" aria-label="Breadcrumb">[\s\S]*?class="workspace-switcher-name">Acme Corp<[\s\S]*?<\/div>\s*<\/div>\s*<span class="breadcrumb-separator" aria-hidden="true">\/<\/span>\s*<a href="\/browsers">Browsers<\/a>\s*<span class="breadcrumb-separator" aria-hidden="true">\/<\/span>\s*<span aria-current="page">calm-otter<\/span>\s*<\/nav>/
+  );
   // Like a suspended browser: a notice, then the panels to come, dimmed.
   assert.match(body, /<div id="browser-connection-info">[\s\S]*This browser is starting\./);
   assert.match(body, /<div class="browser-panels-disabled" inert>[\s\S]*id="playground-panel"[\s\S]*Copy instructions/);

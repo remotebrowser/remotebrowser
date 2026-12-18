@@ -10,6 +10,7 @@
     <meta name="htmx-config" content='{"includeIndicatorStyles": false}' />
   </head>
   <body class="<%= it.bodyClass || '' %>">
-    <%~ it.body %> <%~ include('footer', it) %>
+    <div class="page-content"><%~ it.body %></div>
+    <%~ include('footer', it) %>
   </body>
 </html>

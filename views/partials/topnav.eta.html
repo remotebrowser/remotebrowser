@@ -1,8 +1,8 @@
-<nav class="topnav">
-  <div class="topnav-brand">Remote Browser</div>
+<nav class="topnav" aria-label="Main">
+  <a href="/" class="topnav-brand">Remote Browser</a>
   <div class="topnav-account">
     <%~ include('theme-toggle') %>
-    <span><%= it.email %></span>
+    <span class="topnav-email"><%= it.email %></span>
     <form method="post" action="/signout" class="inline-form">
       <%~ include('csrf', it) %>
       <button type="submit" class="link-button">Sign out</button>

@@ -1,50 +1,127 @@
 <% layout('/layout', { title: 'Remote Browser - ' + it.workspace.name }) %> <%~ include('/partials/topnav', it) %> <%~
 include('/partials/breadcrumbs', it) %>
 <script src="/htmx.min.js"></script>
-<% /* Every link here needs a stable id: htmx puts focus back after the swap only on an element with the same id. */ %>
+<%~ include('/partials/screenshot-refresh', it) %> <% /* Every link here needs a stable id: htmx puts focus back after
+the swap only on an element with the same id. */ %>
 <main hx-get="/" hx-trigger="every 3s" hx-select="main" hx-swap="outerHTML">
-  <article>
-    <h2>Browser</h2>
-    <%~ include('/partials/browser-instances-table', it) %>
-    <div class="browser-table-actions">
-      <a href="/browsers/launch" class="btn-primary" id="launch-browser-link">Launch a browser</a>
-      <% if (it.hasAnyBrowsers) { %>
-      <a href="/browsers" id="all-browsers-link">Show all browsers</a>
+  <div class="dashboard-grid">
+    <div class="dashboard-main">
+      <section class="dashboard-panel" aria-labelledby="dashboard-browsers-title">
+        <div class="dashboard-panel-head">
+          <h2 id="dashboard-browsers-title">
+            Browsers <% if (it.browsers.length > 0) { %>
+            <span class="dashboard-count"><%= it.browserCount %></span>
+            <% } %>
+          </h2>
+          <div class="dashboard-panel-actions">
+            <% if (it.browserCount > 0) { %>
+            <a href="/browsers" id="all-browsers-link">View all</a>
+            <% } %> <% if (it.browsers.length > 0) { %>
+            <a href="/browsers/launch" class="btn-primary" id="launch-browser-link"
+              >Launch<span class="launch-browser-extra"> a browser</span></a
+            >
+            <% } %>
+          </div>
+        </div>
+        <% if (it.browsers.length > 0) { %> <%~ include('/partials/dashboard-browser-grid', it) %> <% } else { %>
+        <div class="dashboard-empty">
+          <span class="dashboard-empty-browser-icon" aria-hidden="true"></span>
+          <h3>No browsers yet</h3>
+          <p>Launch one to watch it live and drive it from your code.</p>
+          <a href="/browsers/launch" class="btn-primary" id="launch-browser-link">Launch a browser</a>
+          <% if (!it.showClients) { %>
+          <p class="dashboard-empty-hint">Or drive it from your tools: <%~ include('/partials/client-guides') %></p>
+          <% } %>
+        </div>
+        <% } %>
+      </section>
+      <% if (it.showClients) { %>
+      <section class="dashboard-panel dashboard-clients" aria-labelledby="dashboard-clients-title">
+        <div class="dashboard-panel-head">
+          <h2 id="dashboard-clients-title">Connected clients</h2>
+        </div>
+        <% if (it.cliSessions.length > 0) { %> <% /* The roles keep it a table for screen readers once a phone stacks
+        the rows. */ %>
+        <table class="roster-table stacked-table" role="table">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th role="columnheader">Name</th>
+              <% if (it.showCliSessionCreator) { %>
+              <th role="columnheader">Created by</th>
+              <% } %>
+              <th role="columnheader">Last used</th>
+              <th role="columnheader">Expires</th>
+            </tr>
+          </thead>
+          <tbody role="rowgroup">
+            <% it.cliSessions.forEach(function(cliSession) { %>
+            <tr role="row">
+              <td role="cell">
+                <a href="/cli/<%= cliSession.publicId %>" id="cli-session-link-<%= cliSession.publicId %>"
+                  ><%= cliSession.name %></a
+                >
+                <span class="client-kind"><%= cliSession.kind %></span>
+              </td>
+              <% if (it.showCliSessionCreator) { %>
+              <td role="cell" data-label="Created by"><%= cliSession.isMine ? 'you' : cliSession.creatorEmail %></td>
+              <% } %>
+              <td role="cell" data-label="Last used">
+                <% if (cliSession.lastUsedAt) { %>
+                <time datetime="<%= cliSession.lastUsedAt %>" title="<%= cliSession.lastUsedAt %>"
+                  ><%= cliSession.lastUsedAgo %></time
+                >
+                <% } else { %>Never<% } %>
+              </td>
+              <td role="cell" data-label="Expires">
+                <time datetime="<%= cliSession.expiresAt %>" title="<%= cliSession.expiresAt %>"
+                  ><%= cliSession.expiresIn %></time
+                >
+              </td>
+            </tr>
+            <% }) %>
+          </tbody>
+        </table>
+        <% } else { %>
+        <div class="dashboard-clients-empty">
+          <p><strong>No clients connected</strong><br />Log in with the CLI, or connect an AI agent over MCP.</p>
+          <div class="dashboard-clients-empty-links"><%~ include('/partials/client-guides') %></div>
+        </div>
+        <% } %>
+      </section>
       <% } %>
     </div>
-
-    <h2>API Keys</h2>
-    <% if (it.apiKeyCount !== null) { %>
-    <div class="api-key-summary">
-      <% if (it.apiKeyCount === 0) { %>
-      <p>You have no API keys.</p>
-      <% } else { %>
-      <p>
-        You have
-        <a href="/api-keys" id="api-keys-link"><%= it.apiKeyCount %> API key<%= it.apiKeyCount === 1 ? '' : 's' %></a>.
-      </p>
-      <% } %> <% if (it.canGenerateApiKey) { %>
-      <a href="/api-keys/generate" class="btn-secondary" id="new-api-key-link">New API key</a>
-      <% } else { %>
-      <span class="api-key-limit-note">You've reached the limit.</span>
-      <% } %> <% if (it.apiKeyCount === 0 && it.canManageAllApiKeys) { %>
-      <a href="/api-keys" class="btn-secondary" id="manage-api-keys-link">Manage API keys</a>
+    <aside class="dashboard-rail">
+      <section class="dashboard-card" aria-labelledby="dashboard-api-keys-title">
+        <h2 id="dashboard-api-keys-title">API keys</h2>
+        <% if (it.apiKeyCount === 0) { %>
+        <p>You have no API keys.</p>
+        <% } else if (it.apiKeyCount !== null) { %>
+        <p>
+          You have
+          <a href="/api-keys" id="api-keys-link"
+            ><%= it.apiKeyCount %> API <%= it.apiKeyCount === 1 ? 'key' : 'keys' %></a
+          >.
+        </p>
+        <% } %>
+        <div class="dashboard-card-actions">
+          <% if (it.canGenerateApiKey) { %>
+          <a href="/api-keys/generate" class="btn-secondary" id="new-api-key-link">New API key</a>
+          <% } else { %>
+          <span class="api-key-limit-note">You've reached the limit.</span>
+          <% } %> <% if (it.apiKeyCount === 0 && it.canManageAllApiKeys) { %>
+          <a href="/api-keys" class="btn-secondary" id="manage-api-keys-link">Manage API keys</a>
+          <% } %>
+        </div>
+      </section>
+      <% if (!it.workspace.isPersonal) { %>
+      <section class="dashboard-card" aria-labelledby="dashboard-workspace-title">
+        <h2 id="dashboard-workspace-title">Collaborators</h2>
+        <p>Invite people to share browsers and API keys in <%= it.workspace.name %>.</p>
+        <div class="dashboard-card-actions">
+          <a href="/workspace" id="collaborators-link">Manage collaborators →</a>
+        </div>
+      </section>
       <% } %>
-    </div>
-    <% } else { %>
-    <div class="api-key-summary">
-      <a href="/api-keys/generate" class="btn-secondary" id="new-api-key-link">New API key</a>
-    </div>
-    <% } %>
-    <h2>Connected Clients</h2>
-    <% if (it.cliSessions.length > 0) { %> <%~ include('/partials/cli-table', it) %> <% } else { %>
-    <p>
-      No clients are connected. Log in with the <a href="https://remotebrowser.ai/cli/" id="cli-docs-link">CLI</a>, or
-      connect a client over <a href="https://remotebrowser.ai/mcp/" id="mcp-docs-link">MCP</a>.
-    </p>
-    <% } %> <% if (!it.workspace.isPersonal) { %>
-    <h2>Workspace Management</h2>
-    <p><a href="/workspace" id="collaborators-link">Manage collaborators</a></p>
-    <% } %>
-  </article>
+    </aside>
+  </div>
 </main>

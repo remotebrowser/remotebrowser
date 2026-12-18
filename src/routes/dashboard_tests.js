@@ -5,10 +5,11 @@ import { Hono } from 'hono';
 process.env.PGLITE_DATA_DIR = 'memory://';
 
 const { createSessionCookie } = await import('../auth/session.js');
-const { routes } = await import('./homepage.js');
+const { routes } = await import('./dashboard.js');
 const { findOrCreateUser } = await import('../models/users.js');
 const { createWorkspace, createCollaborator, ensurePersonalWorkspace } = await import('../models/workspaces.js');
-const { launchBrowserInstance, updateBrowserInstanceStatus } = await import('../models/browsers.js');
+const { launchBrowserInstance, updateBrowserInstanceStatus, recordProvisionedBrowser } =
+  await import('../models/browsers.js');
 const { createApiKey } = await import('../models/apikeys.js');
 const { createDeviceAuthorization, decideDeviceAuthorization, pollDeviceAuthorization } =
   await import('../models/cli.js');
@@ -69,7 +70,7 @@ test('GET / builds a workspace for an account that has none yet, then renders it
   const res = await setupApp().request('/', { headers: { cookie: sessionCookie() } });
   assert.equal(res.status, 200);
   const body = await res.text();
-  assert.match(body, /No browsers yet\./);
+  assert.match(body, /<h3>No browsers yet<\/h3>/);
 });
 
 test("GET / renders the visitor's own workspace, with no roster to manage", async () => {
@@ -81,10 +82,16 @@ test("GET / renders the visitor's own workspace, with no roster to manage", asyn
   assert.match(body, /href="\/browsers\/launch"/);
   assert.doesNotMatch(body, /Workspace Management/);
   assert.doesNotMatch(body, /href="\/workspace"/);
-  assert.match(body, /class="breadcrumb-switcher-trigger">Personal workspace</);
-  assert.match(body, /class="breadcrumb-switcher-item">New workspace</);
-  assert.match(body, /No browsers yet\./);
-  assert.doesNotMatch(body, /Show all browsers/, 'nothing to show all of, when there are no browsers at all');
+  const topnav = body.match(/<nav class="topnav" aria-label="Main">[\s\S]*?<\/nav>/)[0];
+  assert.doesNotMatch(topnav, /workspace-switcher/, 'the top bar holds only the brand and the account');
+  const trail = body.match(/<nav class="breadcrumbs" aria-label="Breadcrumb">[\s\S]*?<\/nav>/)?.[0] ?? '';
+  assert.match(
+    trail,
+    /<a href="\/" class="workspace-switcher-name">Personal workspace<\/a>\s*<input\s+type="checkbox"\s+id="workspace-switcher-toggle"\s+class="workspace-switcher-toggle-input"\s+role="button"\s+aria-haspopup="true"\s+aria-expanded="false"\s+aria-label="Switch workspace"\s*\/>\s*<label for="workspace-switcher-toggle" class="workspace-switcher-trigger"/
+  );
+  assert.match(body, /class="workspace-switcher-item">New workspace</);
+  assert.match(body, /<h3>No browsers yet<\/h3>/);
+  assert.doesNotMatch(body, /all-browsers-link/, 'nothing to view, when there are no browsers at all');
 });
 
 // A stale active workspace heals to / without looping (via the user pointer).
@@ -111,7 +118,7 @@ test('GET / polls itself every few seconds to pick up a status change', async ()
 // repair codepath itself (src/models/browsers.js's ensureWorkspaceForRepair)
 // is still covered directly in src/models/browsers_tests.js.
 
-test('GET / renders a dashboard scoped to the active shared workspace, with unprefixed links and its browsers table', async () => {
+test('GET / renders a dashboard scoped to the active shared workspace, with unprefixed links and its browser grid', async () => {
   await makeUser();
   await makeSharedWorkspace({ workspaceId: 2222 });
   const launched = await launchBrowserInstance({
@@ -128,17 +135,27 @@ test('GET / renders a dashboard scoped to the active shared workspace, with unpr
   assert.match(
     body,
     new RegExp(
-      `<a href="/browsers/${launched.data.publicId}" id="browser-link-${launched.data.publicId}"\\s*>calm-otter</a\\s*>`
+      `<div class="dashboard-browser-grid">\\s*<a class="dashboard-browser-card" href="/browsers/${launched.data.publicId}" id="browser-card-${launched.data.publicId}">\\s*<span class="dashboard-browser-card-top">\\s*<span class="dashboard-browser-card-name" title="calm-otter">calm-otter</span>\\s*<span class="browser-status" data-status="starting">starting</span>\\s*</span>\\s*<span class="dashboard-browser-starting">\\s*<span class="dashboard-browser-starting-label">Starting…</span>\\s*</span>`
     )
   );
-  assert.match(body, /href="\/browsers" id="all-browsers-link">Show all browsers/);
+  assert.match(body, /<script nonce="[^"]+">\s*\/\/ A poll's swap recreates each screenshot/);
+  assert.match(
+    body,
+    /<h2 id="dashboard-browsers-title">\s*Browsers\s*<span class="dashboard-count">1<\/span>\s*<\/h2>/,
+    'the title counts every browser'
+  );
+  assert.match(body, /<a href="\/browsers" id="all-browsers-link">View all<\/a>/);
+  assert.doesNotMatch(body, /dashboard-browser-more/, 'every browser fits, so there is no "more" tile');
   assert.match(body, /href="\/workspace"/);
-  assert.match(body, /class="breadcrumb-switcher-trigger">Acme Corp</);
-  assert.match(body, /class="breadcrumb-switcher-active">▸ Acme Corp</);
-  assert.match(body, /class="breadcrumb-switcher-item">Personal workspace</);
+  assert.match(body, /class="workspace-switcher-name">Acme Corp</);
+  assert.match(
+    body,
+    /<a href="\/" class="workspace-switcher-item workspace-switcher-active" aria-current="true">Acme Corp<\/a>/,
+    'the current workspace goes to its dashboard'
+  );
+  assert.match(body, /class="workspace-switcher-item">Personal workspace</);
 });
 
-// Dashboard shows live browsers; 'Show all browsers' reaches the rest.
 test('GET / shows only starting or running browsers in its table', async () => {
   const workspaceId = await makeUser();
   const launchAs = (browserName) => launchBrowserInstance({ workspaceId, userId, browserName, browserDescription: '' });
@@ -163,11 +180,75 @@ test('GET / shows only starting or running browsers in its table', async () => {
   assert.match(body, /brave-fox/, 'starting belongs on the dashboard');
   assert.doesNotMatch(body, /quiet-owl/, 'error does not belong on the dashboard');
   assert.doesNotMatch(body, /gone-lynx/, 'terminated does not belong on the dashboard');
-  assert.match(body, /href="\/browsers" id="all-browsers-link">Show all browsers/, 'the full list still has all four');
+  assert.match(body, /<span class="dashboard-count">4<\/span>/, 'the count still has all four');
+  assert.match(body, /<a href="\/browsers" id="all-browsers-link">View all<\/a>/);
+});
+
+test('GET / shows a running browser with its live thumbnail, not the grey placeholder', async () => {
+  const workspaceId = await makeUser();
+  const launched = await launchBrowserInstance({
+    workspaceId,
+    userId,
+    browserName: 'calm-otter',
+    browserDescription: ''
+  });
+  const { browserInstanceId, publicId } = launched.data;
+  await recordProvisionedBrowser({ workspaceId, browserInstanceId, internalBrowserId: 'Qabc12345', userId });
+  await updateBrowserInstanceStatus({ workspaceId, browserInstanceId, toStatus: 'running' });
+
+  const body = await (await setupApp().request('/', { headers: { cookie: sessionCookie() } })).text();
+  assert.match(
+    body,
+    new RegExp(
+      `<img\\s+class="browser-screenshot"\\s+id="screenshot-${publicId}"\\s+src="/browsers/${publicId}/view\\?t=\\d+"`
+    )
+  );
+  assert.doesNotMatch(body, /browser-preview-placeholder/);
+});
+
+test('GET / shows the 5 newest live browsers and a "+3 more" tile when 8 do not fit', async () => {
+  const workspaceId = await makeUser();
+  for (let i = 1; i <= 8; i++) {
+    await launchBrowserInstance({ workspaceId, userId, browserName: `browser-${i}`, browserDescription: '' });
+  }
+
+  const body = await (await setupApp().request('/', { headers: { cookie: sessionCookie() } })).text();
+  assert.equal(body.match(/class="dashboard-browser-card"/g).length, 5);
+  assert.match(body, /browser-8/, 'the newest is shown');
+  assert.doesNotMatch(body, /title="browser-3"/, 'the oldest three are left for the full list');
+  assert.match(
+    body,
+    /<a class="dashboard-browser-more" href="\/browsers">\s*<span class="dashboard-browser-more-count">\+3 more<\/span>\s*<span class="dashboard-browser-more-link">View all →<\/span>\s*<\/a>\s*<\/div>/,
+    'the last slot of the grid'
+  );
+  assert.match(body, /<span class="dashboard-count">8<\/span>/);
+});
+
+test('GET / shows 6 live browsers without a "more" tile', async () => {
+  const workspaceId = await makeUser();
+  for (let i = 1; i <= 6; i++) {
+    await launchBrowserInstance({ workspaceId, userId, browserName: `browser-${i}`, browserDescription: '' });
+  }
+
+  const body = await (await setupApp().request('/', { headers: { cookie: sessionCookie() } })).text();
+  assert.equal(body.match(/class="dashboard-browser-card"/g).length, 6);
+  assert.doesNotMatch(body, /dashboard-browser-more/);
+});
+
+test('GET / marks the parts a phone leaves out: the email, and "a browser" on Launch', async () => {
+  const workspaceId = await makeUser();
+  await launchBrowserInstance({ workspaceId, userId, browserName: 'calm-otter', browserDescription: '' });
+
+  const body = await (await setupApp().request('/', { headers: { cookie: sessionCookie() } })).text();
+  assert.match(body, /<span class="topnav-email">user@example\.com<\/span>/);
+  assert.match(
+    body,
+    /<a href="\/browsers\/launch" class="btn-primary" id="launch-browser-link"\s*>Launch<span class="launch-browser-extra"> a browser<\/span><\/a\s*>/
+  );
 });
 
 // Zero active browsers differs from zero total; still show the "all" link.
-test('GET / still offers "Show all browsers" when every browser has been filtered out of the table', async () => {
+test('GET / still offers "View all" when every browser has been filtered out of the grid', async () => {
   const workspaceId = await makeUser();
   const launched = await launchBrowserInstance({
     workspaceId,
@@ -184,19 +265,78 @@ test('GET / still offers "Show all browsers" when every browser has been filtere
   const res = await setupApp().request('/', { headers: { cookie: sessionCookie() } });
   assert.equal(res.status, 200);
   const body = await res.text();
-  assert.match(body, /No browsers yet\./);
-  assert.match(body, /href="\/browsers" id="all-browsers-link">Show all browsers/);
+  assert.match(body, /<h3>No browsers yet<\/h3>/);
+  assert.match(body, /<a href="\/browsers" id="all-browsers-link">View all<\/a>/);
 });
 
-test('GET / says there are no API keys, and offers to generate one', async () => {
+test('GET / shows a new workspace only the browsers empty state, with the client guides under Launch', async () => {
   await makeUser();
   const body = await (await setupApp().request('/', { headers: { cookie: sessionCookie() } })).text();
-  assert.match(body, /<h2>API Keys<\/h2>\s*<div class="api-key-summary">\s*<p>You have no API keys\.<\/p>/);
+  assert.match(body, /<h2 id="dashboard-browsers-title">\s*Browsers\s*<\/h2>/);
   assert.match(
     body,
-    /You have no API keys\.<\/p>\s*<a href="\/api-keys\/generate" class="btn-secondary" id="new-api-key-link">New API key<\/a>/
+    /<div class="dashboard-empty">[\s\S]*<h3>No browsers yet<\/h3>\s*<p>Launch one to watch it live and drive it from your code\.<\/p>\s*<a href="\/browsers\/launch" class="btn-primary" id="launch-browser-link">Launch a browser<\/a>/
+  );
+  assert.equal(body.match(/id="launch-browser-link"/g).length, 1, 'one launch button, in the empty state');
+  assert.match(
+    body,
+    /<p class="dashboard-empty-hint">\s*Or drive it from your tools:\s*<a href="https:\/\/remotebrowser.ai\/cli\/" id="cli-docs-link">CLI guide →<\/a>\s*<a href="https:\/\/remotebrowser.ai\/mcp\/" id="mcp-docs-link">MCP guide →<\/a>\s*<\/p>/
+  );
+  assert.doesNotMatch(body, /dashboard-clients-title/, 'no clients panel until there is something to show');
+  assert.match(
+    body,
+    /<h2 id="dashboard-api-keys-title">API keys<\/h2>\s*<p>You have no API keys\.<\/p>\s*<div class="dashboard-card-actions">\s*<a href="\/api-keys\/generate" class="btn-secondary" id="new-api-key-link">New API key<\/a\s*>/
   );
   assert.doesNotMatch(body, /<a href="\/api-keys"[ >]/);
+});
+
+test('GET / shows a compact clients row once the workspace has a browser but no client', async () => {
+  const workspaceId = await makeUser();
+  await launchBrowserInstance({ workspaceId, userId, browserName: 'calm-otter', browserDescription: '' });
+  const body = await (await setupApp().request('/', { headers: { cookie: sessionCookie() } })).text();
+  assert.match(body, /<h2 id="dashboard-clients-title">Connected clients<\/h2>/);
+  assert.match(
+    body,
+    /<div class="dashboard-clients-empty">\s*<p><strong>No clients connected<\/strong><br \/>Log in with the CLI, or connect an AI agent over MCP\.<\/p>\s*<div class="dashboard-clients-empty-links">\s*<a href="https:\/\/remotebrowser.ai\/cli\/" id="cli-docs-link">CLI guide →<\/a>\s*<a href="https:\/\/remotebrowser.ai\/mcp\/" id="mcp-docs-link">MCP guide →<\/a>/
+  );
+  assert.doesNotMatch(body, /dashboard-empty-hint/);
+});
+
+const connectCli = async ({ workspaceId, userId: owner, deviceName }) => {
+  const started = await createDeviceAuthorization({ deviceName });
+  await decideDeviceAuthorization({ userCode: started.data.userCode, approve: true, userId: owner, workspaceId });
+  await pollDeviceAuthorization({ deviceCode: started.data.deviceCode });
+};
+
+test('GET / lists the clients with who connected them, when they were last used and when they expire', async () => {
+  await makeUser();
+  await makeSharedWorkspace({ workspaceId: 4444, role: 'Admin' });
+  await connectCli({ workspaceId: 4444, userId, deviceName: 'laptop' });
+  const body = await (await setupApp().request('/', { headers: { cookie: sessionCookie(4444) } })).text();
+  assert.match(body, /<h2 id="dashboard-clients-title">Connected clients<\/h2>/);
+  assert.match(
+    body,
+    /<th role="columnheader">Name<\/th>\s*<th role="columnheader">Created by<\/th>\s*<th role="columnheader">Last used<\/th>\s*<th role="columnheader">Expires<\/th>/
+  );
+  assert.match(body, /<td role="cell" data-label="Created by">you<\/td>/, 'your own client says you, not your email');
+  assert.match(body, /<td role="cell" data-label="Last used">\s*Never\s*<\/td>/);
+  assert.match(
+    body,
+    /<td role="cell" data-label="Expires">\s*<time datetime="[^"]+" title="[^"]+"\s*>in 30 days<\/time\s*>/
+  );
+  assert.doesNotMatch(body, /dashboard-clients-empty|dashboard-empty-hint/);
+});
+
+test('GET / leaves out Created by for someone who sees only their own clients', async () => {
+  await makeUser();
+  await makeSharedWorkspace({ workspaceId: 4444, role: 'User' });
+  await connectCli({ workspaceId: 4444, userId, deviceName: 'laptop' });
+  const body = await (await setupApp().request('/', { headers: { cookie: sessionCookie(4444) } })).text();
+  assert.match(
+    body,
+    /<th role="columnheader">Name<\/th>\s*<th role="columnheader">Last used<\/th>\s*<th role="columnheader">Expires<\/th>/
+  );
+  assert.doesNotMatch(body, /Created by/);
 });
 
 test("GET / counts the caller's valid API keys in the active workspace, and links to them", async () => {
@@ -217,7 +357,7 @@ test("GET / counts the caller's valid API keys in the active workspace, and link
   // Two: the expired key and the one in another workspace do not count.
   assert.match(
     body,
-    /<p>\s*You have\s*<a href="\/api-keys" id="api-keys-link"\s*>2 API keys<\/a>\.\s*<\/p>\s*<a href="\/api-keys\/generate" class="btn-secondary" id="new-api-key-link">New API key<\/a>/
+    /<p>\s*You have\s*<a href="\/api-keys" id="api-keys-link"\s*>2 API keys<\/a\s*>\.\s*<\/p>\s*<div class="dashboard-card-actions">\s*<a href="\/api-keys\/generate" class="btn-secondary" id="new-api-key-link">New API key<\/a\s*>/
   );
   // A count only: no list, and never the key.
   assert.doesNotMatch(body, /ci-runner|api-keys-table|Show all API keys/);
@@ -228,7 +368,7 @@ test('GET / says "1 API key" for a single key', async () => {
   const workspaceId = await makeUser();
   await createApiKey({ workspaceId, userId, name: 'only', expiration: '1d' });
   const body = await (await setupApp().request('/', { headers: { cookie: sessionCookie() } })).text();
-  assert.match(body, /<p>\s*You have\s*<a href="\/api-keys" id="api-keys-link"\s*>1 API key<\/a>\.\s*<\/p>/);
+  assert.match(body, /<p>\s*You have\s*<a href="\/api-keys" id="api-keys-link"\s*>1 API key<\/a\s*>\.\s*<\/p>/);
 });
 
 // Otherwise an Admin with no keys of their own would have no way to the list of
@@ -239,7 +379,7 @@ test('GET / offers Manage API keys to an Admin of a shared workspace with no key
   const body = await (await setupApp().request('/', { headers: { cookie: sessionCookie(3333) } })).text();
   assert.match(
     body,
-    /You have no API keys\.<\/p>\s*<a href="\/api-keys\/generate" class="btn-secondary" id="new-api-key-link">New API key<\/a>\s*<a href="\/api-keys" class="btn-secondary" id="manage-api-keys-link">Manage API keys<\/a>/
+    /id="new-api-key-link">New API key<\/a\s*>\s*<a href="\/api-keys" class="btn-secondary" id="manage-api-keys-link">Manage API keys<\/a\s*>/
   );
 });
 
@@ -257,7 +397,7 @@ test('GET / leaves out Manage API keys for a User, for an Admin with keys, and i
   await createApiKey({ workspaceId: 4444, userId, name: 'mine', expiration: '1d' });
   body = await (await setupApp().request('/', { headers: { cookie: sessionCookie(4444) } })).text();
   assert.doesNotMatch(body, /Manage API keys/, 'the count already links there');
-  assert.match(body, /<a href="\/api-keys" id="api-keys-link"\s*>1 API key<\/a>/);
+  assert.match(body, /<a href="\/api-keys" id="api-keys-link"\s*>1 API key<\/a\s*>/);
 });
 
 test('GET / hides New API key once a personal workspace has 10 keys, and offers it below that', async () => {
@@ -266,12 +406,12 @@ test('GET / hides New API key once a personal workspace has 10 keys, and offers 
     await createApiKey({ workspaceId, userId, name: `key-${i}`, expiration: '1d' });
   }
   let body = await (await setupApp().request('/', { headers: { cookie: sessionCookie() } })).text();
-  assert.match(body, /class="btn-secondary" id="new-api-key-link">New API key<\/a>/);
+  assert.match(body, /class="btn-secondary" id="new-api-key-link">New API key<\/a\s*>/);
   assert.doesNotMatch(body, /api-key-limit-note/);
 
   await createApiKey({ workspaceId, userId, name: 'key-9', expiration: '1d' });
   body = await (await setupApp().request('/', { headers: { cookie: sessionCookie() } })).text();
-  assert.match(body, /<a href="\/api-keys" id="api-keys-link"\s*>10 API keys<\/a>/);
+  assert.match(body, /<a href="\/api-keys" id="api-keys-link"\s*>10 API keys<\/a\s*>/);
   assert.doesNotMatch(body, /New API key/);
   assert.match(body, /<span class="api-key-limit-note">You've reached the limit\.<\/span>/);
 });
@@ -283,7 +423,7 @@ test('GET / hides New API key once a member has 5 keys in a shared workspace', a
     await createApiKey({ workspaceId: 3333, userId, name: `key-${i}`, expiration: '1d' });
   }
   const body = await (await setupApp().request('/', { headers: { cookie: sessionCookie(3333) } })).text();
-  assert.match(body, /<a href="\/api-keys" id="api-keys-link"\s*>5 API keys<\/a>/);
+  assert.match(body, /<a href="\/api-keys" id="api-keys-link"\s*>5 API keys<\/a\s*>/);
   assert.doesNotMatch(body, /New API key/);
   assert.match(body, /You've reached the limit\./);
 });
@@ -309,7 +449,7 @@ test('GET / gives every link in the polled <main> a stable id, so focus survives
   await pollDeviceAuthorization({ deviceCode: started.data.deviceCode });
 
   const body = await (await setupApp().request('/', { headers: { cookie: sessionCookie(4444) } })).text();
-  assert.match(body, new RegExp(`id="browser-link-${launched.data.publicId}"`));
+  assert.match(body, new RegExp(`id="browser-card-${launched.data.publicId}"`));
   assert.match(body, /href="\/cli\/[^"]+" id="cli-session-link-/);
   assertFocusablesKeepIds(body.match(/<main[\s\S]*<\/main>/)[0]);
 });

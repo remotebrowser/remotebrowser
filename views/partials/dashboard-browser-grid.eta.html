@@ -1,0 +1,29 @@
+<div class="dashboard-browser-grid">
+  <% it.browsers.forEach(function(browser) { %>
+  <a class="dashboard-browser-card" href="/browsers/<%= browser.publicId %>" id="browser-card-<%= browser.publicId %>">
+    <span class="dashboard-browser-card-top">
+      <span class="dashboard-browser-card-name" title="<%= browser.browserName %>"><%= browser.browserName %></span>
+      <span class="browser-status" data-status="<%= browser.status %>"><%= browser.status %></span>
+    </span>
+    <% if (browser.status === 'starting') { %>
+    <span class="dashboard-browser-starting"><span class="dashboard-browser-starting-label">Starting…</span></span>
+    <% } else if (browser.hasThumbnail) { %>
+    <img
+      class="browser-screenshot"
+      id="screenshot-<%= browser.publicId %>"
+      src="/browsers/<%= browser.publicId %>/view?t=<%= it.screenshotCacheBust %>"
+      alt=""
+      loading="lazy"
+      decoding="async"
+    />
+    <% } else { %>
+    <div class="browser-preview-placeholder"></div>
+    <% } %>
+  </a>
+  <% }) %> <% if (it.moreBrowserCount > 0) { %>
+  <a class="dashboard-browser-more" href="/browsers">
+    <span class="dashboard-browser-more-count">+<%= it.moreBrowserCount %> more</span>
+    <span class="dashboard-browser-more-link">View all →</span>
+  </a>
+  <% } %>
+</div>

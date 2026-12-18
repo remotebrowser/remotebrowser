@@ -24,7 +24,7 @@ const renderWorkspaceRename = async (c, data = {}) => {
     error: null,
     workspace,
     workspaces: await loadWorkspaceSwitcherItems(c),
-    breadcrumbs: buildCollaboratorsBreadcrumbs(workspace, 'Rename'),
+    breadcrumbs: buildCollaboratorsBreadcrumbs('Rename'),
     name: workspace.name,
     ...data
   });
