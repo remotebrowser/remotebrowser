@@ -91,7 +91,7 @@ test("GET / renders the visitor's own workspace, with no roster to manage", asyn
   );
   assert.match(body, /class="workspace-switcher-item">New workspace</);
   assert.match(body, /<h3>No browsers yet<\/h3>/);
-  assert.doesNotMatch(body, /Show all browsers/, 'nothing to show all of, when there are no browsers at all');
+  assert.doesNotMatch(body, /all-browsers-link/, 'nothing to view, when there are no browsers at all');
 });
 
 // A stale active workspace heals to / without looping (via the user pointer).
@@ -139,7 +139,13 @@ test('GET / renders a dashboard scoped to the active shared workspace, with unpr
     )
   );
   assert.match(body, /<script nonce="[^"]+">\s*\/\/ A poll's swap recreates each screenshot/);
-  assert.match(body, /href="\/browsers\/grid" id="all-browsers-link">Show all browsers/);
+  assert.match(
+    body,
+    /<h2 id="dashboard-browsers-title">\s*Browsers\s*<span class="dashboard-count">1<\/span>\s*<\/h2>/,
+    'the title counts every browser'
+  );
+  assert.match(body, /<a href="\/browsers" id="all-browsers-link">View all<\/a>/);
+  assert.doesNotMatch(body, /dashboard-browser-more/, 'every browser fits, so there is no "more" tile');
   assert.match(body, /href="\/workspace"/);
   assert.match(body, /class="workspace-switcher-name">Acme Corp</);
   assert.match(
@@ -150,7 +156,6 @@ test('GET / renders a dashboard scoped to the active shared workspace, with unpr
   assert.match(body, /class="workspace-switcher-item">Personal workspace</);
 });
 
-// Dashboard shows live browsers; 'Show all browsers' reaches the rest.
 test('GET / shows only starting or running browsers in its table', async () => {
   const workspaceId = await makeUser();
   const launchAs = (browserName) => launchBrowserInstance({ workspaceId, userId, browserName, browserDescription: '' });
@@ -175,11 +180,8 @@ test('GET / shows only starting or running browsers in its table', async () => {
   assert.match(body, /brave-fox/, 'starting belongs on the dashboard');
   assert.doesNotMatch(body, /quiet-owl/, 'error does not belong on the dashboard');
   assert.doesNotMatch(body, /gone-lynx/, 'terminated does not belong on the dashboard');
-  assert.match(
-    body,
-    /href="\/browsers\/grid" id="all-browsers-link">Show all browsers/,
-    'the full list still has all four'
-  );
+  assert.match(body, /<span class="dashboard-count">4<\/span>/, 'the count still has all four');
+  assert.match(body, /<a href="\/browsers" id="all-browsers-link">View all<\/a>/);
 });
 
 test('GET / shows a running browser with its live thumbnail, not the grey placeholder', async () => {
@@ -204,17 +206,33 @@ test('GET / shows a running browser with its live thumbnail, not the grey placeh
   assert.doesNotMatch(body, /browser-preview-placeholder/);
 });
 
-test('GET / shows the 6 newest live browsers, and the link counts them all', async () => {
+test('GET / shows the 5 newest live browsers and a "+3 more" tile when 8 do not fit', async () => {
   const workspaceId = await makeUser();
   for (let i = 1; i <= 8; i++) {
     await launchBrowserInstance({ workspaceId, userId, browserName: `browser-${i}`, browserDescription: '' });
   }
 
   const body = await (await setupApp().request('/', { headers: { cookie: sessionCookie() } })).text();
-  assert.equal(body.match(/class="dashboard-browser-card"/g).length, 6);
+  assert.equal(body.match(/class="dashboard-browser-card"/g).length, 5);
   assert.match(body, /browser-8/, 'the newest is shown');
-  assert.doesNotMatch(body, /title="browser-2"/, 'the oldest two are left for the grid');
-  assert.match(body, /href="\/browsers\/grid" id="all-browsers-link">Show all 8 browsers<\/a>/);
+  assert.doesNotMatch(body, /title="browser-3"/, 'the oldest three are left for the full list');
+  assert.match(
+    body,
+    /<a class="dashboard-browser-more" href="\/browsers">\s*<span class="dashboard-browser-more-count">\+3 more<\/span>\s*<span class="dashboard-browser-more-link">View all →<\/span>\s*<\/a>\s*<\/div>/,
+    'the last slot of the grid'
+  );
+  assert.match(body, /<span class="dashboard-count">8<\/span>/);
+});
+
+test('GET / shows 6 live browsers without a "more" tile', async () => {
+  const workspaceId = await makeUser();
+  for (let i = 1; i <= 6; i++) {
+    await launchBrowserInstance({ workspaceId, userId, browserName: `browser-${i}`, browserDescription: '' });
+  }
+
+  const body = await (await setupApp().request('/', { headers: { cookie: sessionCookie() } })).text();
+  assert.equal(body.match(/class="dashboard-browser-card"/g).length, 6);
+  assert.doesNotMatch(body, /dashboard-browser-more/);
 });
 
 test('GET / marks the parts a phone leaves out: the email, and "a browser" on Launch', async () => {
@@ -230,7 +248,7 @@ test('GET / marks the parts a phone leaves out: the email, and "a browser" on La
 });
 
 // Zero active browsers differs from zero total; still show the "all" link.
-test('GET / still offers "Show all browsers" when every browser has been filtered out of the table', async () => {
+test('GET / still offers "View all" when every browser has been filtered out of the grid', async () => {
   const workspaceId = await makeUser();
   const launched = await launchBrowserInstance({
     workspaceId,
@@ -248,13 +266,13 @@ test('GET / still offers "Show all browsers" when every browser has been filtere
   assert.equal(res.status, 200);
   const body = await res.text();
   assert.match(body, /<h3>No browsers yet<\/h3>/);
-  assert.match(body, /href="\/browsers\/grid" id="all-browsers-link">Show all browsers/);
+  assert.match(body, /<a href="\/browsers" id="all-browsers-link">View all<\/a>/);
 });
 
 test('GET / shows a new workspace only the browsers empty state, with the client guides under Launch', async () => {
   await makeUser();
   const body = await (await setupApp().request('/', { headers: { cookie: sessionCookie() } })).text();
-  assert.match(body, /<h2 id="dashboard-browsers-title">Browsers<\/h2>/);
+  assert.match(body, /<h2 id="dashboard-browsers-title">\s*Browsers\s*<\/h2>/);
   assert.match(
     body,
     /<div class="dashboard-empty">[\s\S]*<h3>No browsers yet<\/h3>\s*<p>Launch one to watch it live and drive it from your code\.<\/p>\s*<a href="\/browsers\/launch" class="btn-primary" id="launch-browser-link">Launch a browser<\/a>/

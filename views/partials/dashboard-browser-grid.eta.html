@@ -20,5 +20,10 @@
     <div class="browser-preview-placeholder"></div>
     <% } %>
   </a>
-  <% }) %>
+  <% }) %> <% if (it.moreBrowserCount > 0) { %>
+  <a class="dashboard-browser-more" href="/browsers">
+    <span class="dashboard-browser-more-count">+<%= it.moreBrowserCount %> more</span>
+    <span class="dashboard-browser-more-link">View all →</span>
+  </a>
+  <% } %>
 </div>
