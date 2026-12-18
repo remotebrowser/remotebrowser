@@ -13,9 +13,10 @@ hide:
 
 Give your autonomous assistants their own [sandboxed](isolation.md) web browsers.
 
-They can already write code, consult a knowledge base, speak, and more. Now give them a superpower: using thousands of web apps just as a person would, from signing in to clicking, typing, and filling out forms.
+These assistants can already write code, consult a knowledge base, speak, etc. Now give them a superpower: using thousands of web apps just as a person would, from signing in to clicking, typing, and filling out forms.
 
-**100% open-source**, ready to self-host on your own infrastructure.
+**100% open-source**, ready to self-host on your own infrastructure.<br>
+No sales call, no license key, no month-long POC.
 
 [Learn more](getting-started.md){ .md-button .md-button--primary }
 [Self-host](self-hosting.md){ .md-button }
@@ -32,9 +33,9 @@ They can already write code, consult a knowledge base, speak, and more. Now give
 <div class="rb-features" markdown>
 <div markdown>
 
-## :lucide-users: Designed for teams
+## :lucide-plug: Fits any workflow
 
-Give every team its own [workspace](workspaces.md) with owner, admin, and user roles. Browsers and API keys stay inside, and each browser runs in [isolation](isolation.md).
+Works with any [coding](integrations/coding-assistants/index.md) or [personal assistant](integrations/personal-assistants/index.md), such as Claude Code, Playwright, OpenClaw, etc. Drive browsers with [MCP](mcp.md), [API](api.md), [SDKs](sdk.md), or [CLI](cli.md).
 
 </div>
 <div markdown>
@@ -46,6 +47,20 @@ Automation is never perfect. Decide who can do what with [access control](worksp
 </div>
 <div markdown>
 
+## :lucide-shield-check: Critical by design
+
+Your web app automations are business-critical. Deploy the browser fleet within your [security perimeter](self-hosting.md), to stay compliant and avoid accidental exposure.
+
+</div>
+<div markdown>
+
+## :lucide-users: Designed for teams
+
+Give every team its own [workspace](workspaces.md) with owner, admin, and user roles. Browsers and API keys stay inside, and each browser runs in [isolation](isolation.md).
+
+</div>
+<div markdown>
+
 ## :lucide-history: Built to persist
 
 Suspend a browser, then resume it right where it left off. Sign-ins, tabs, and state stay for as long as you need. No more throwaway sessions.
@@ -53,23 +68,9 @@ Suspend a browser, then resume it right where it left off. Sign-ins, tabs, and s
 </div>
 <div markdown>
 
-## :lucide-plug: Fits any workflow
-
-Works with any [coding](integrations/coding-assistants/index.md) or [personal assistant](integrations/personal-assistants/index.md), such as Playwright, Claude Code, and Hermes. Drive browsers from the [API](api.md), [SDKs](sdk.md), or [CLI](cli.md).
-
-</div>
-<div markdown>
-
-## :lucide-shield-check: Critical by design
-
-Your web app automations are business-critical. [Deploy](self-hosting.md) the browser fleet within your security perimeter, to stay compliant and avoid accidental exposure.
-
-</div>
-<div markdown>
-
 ## :lucide-heart-handshake: Free and open source
 
-[Up and running](self-hosting.md) in 5 minutes, with no sales call, no month-long POC, and no vendor lock-in. [Audit the code](https://github.com/remotebrowser/remotebrowser) and adapt it to your needs.
+Up and running in [5 minutes](self-hosting.md). Adapt it, run it however you want. [Audit the code](https://github.com/remotebrowser/remotebrowser). No usage caps, no vendor lock-in, no per-seat pricing.
 
 </div>
 </div>
