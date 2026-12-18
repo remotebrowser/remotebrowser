@@ -6,7 +6,7 @@ import { testPaths, formatTestCoverage, assertTestCoverage } from '@xstate/test/
 import { createPlaywrightSut } from '@xstate/test/playwright';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 
-const BASE = 'http://localhost:3000';
+const BASE = process.env.E2E_BASE_URL;
 const RESOURCE = `${BASE}/mcp`;
 const RESOURCE_METADATA = `${BASE}/.well-known/oauth-protected-resource/mcp`;
 const STATE = 'e2e-state';
