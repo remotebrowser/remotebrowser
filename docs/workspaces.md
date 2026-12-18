@@ -44,13 +44,18 @@ An Admin can only act on Users. For example, an Admin can make a User an Admin, 
 
 Admins and Owners can invite people from the **Collaborators** page. Remote Browser emails the invite to that address. The person joins as a User; an Admin can change the role after they join.
 
-The link in the email works for 5 minutes, because it also signs the person in. The invite itself does not expire. If the link is too old, the person can sign in at `/signin` with the same email address, and they join the workspace then. Until they join, Admins and Owners see the invite as **Pending invite** on the Collaborators page.
+The link in the email works for 5 minutes, because it also signs the person in. The invite itself does not expire. If the link is too old, the person can sign in at `/signin` with the same email address, and they join the workspace then. An expired link says this too, and names the workspace and who sent the invite.
+
+Until they join, Admins and Owners see the invite on the Collaborators page, with its role and the time until which the link works. When the link has expired, the row shows **Link expired**. The time is shown in your own time zone.
 
 When the person joins, the new workspace becomes their active workspace, and they land on the **Workspaces** page. This also works if they are already signed in with the invited address. The link works only for the address it was sent to: opened while signed in to another account, it changes nothing and offers to sign out and open it again.
 
 If the email cannot be sent, the Invite page shows the error and no invite is kept, so you can try again. If the address already had a pending invite, that invite stays.
 
-There is no way to cancel a pending invite yet. Inviting the same address again sends a new email, but does not add a second invite.
+Each pending invite has two buttons:
+
+- **Resend** sends a new link. Only the newest link works: an older link then says that it expired, like a link that is too old. Inviting the same address again from the Invite page does the same, and does not add a second invite.
+- **Delete** removes the invite at once, without a confirm step. The message after it has an **Invite again** link that opens the Invite page with the address filled in. The link that was already sent still signs the person in, but they do not join the workspace.
 
 ## Leave or remove members
 
