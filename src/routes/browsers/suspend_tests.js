@@ -88,7 +88,7 @@ const makeBrowser = async (workspaceId, { status = 'running', creatorId = userId
     });
   }
   const statusNow = async () => (await getBrowserInstance({ workspaceId, browserInstanceId })).data.status;
-  return { publicId, statusNow };
+  return { publicId, browserInstanceId, statusNow };
 };
 
 const post = (app, path, workspaceId, { csrf = csrfToken(), htmx = false } = {}) =>
@@ -195,6 +195,22 @@ test('POST /browsers/:browserId/suspend from htmx redirects to the browser page'
   const res = await post(setupApp(), `/browsers/${publicId}/suspend`, workspaceId, { htmx: true });
   assert.equal(res.status, 204);
   assert.equal(res.headers.get('hx-redirect'), `/browsers/${publicId}`);
+  assert.equal(await statusNow(), 'suspended');
+});
+
+test('another server cannot mark a browser gone while its suspend stops the VM', async () => {
+  const workspaceId = await makeUser();
+  const { publicId, browserInstanceId, statusNow } = await makeBrowser(workspaceId);
+  const seen = [];
+  fakeVms({
+    suspendBrowser: async () => {
+      seen.push(await statusNow());
+      seen.push(await updateBrowserInstanceStatus({ workspaceId, browserInstanceId, toStatus: 'terminated' }));
+    }
+  });
+  const res = await post(setupApp(), `/browsers/${publicId}/suspend`, workspaceId);
+  assert.equal(res.status, 303);
+  assert.deepEqual(seen, ['suspended', { data: false }]);
   assert.equal(await statusNow(), 'suspended');
 });
 

@@ -44,6 +44,15 @@ const suspendBrowserInstance = async ({ workspaceId, browser }) => {
   }
   busy.add(internalBrowserId);
   try {
+    const claimed = await transitionBrowserInstanceStatus({
+      workspaceId,
+      browserInstanceId,
+      fromStatuses: ['running', 'error'],
+      toStatus: 'suspended'
+    });
+    if (!claimed.data) {
+      return { error: 'NOT_RUNNING' };
+    }
     const previews = await capturePreviews(internalBrowserId);
     // The monitor would take the VM going away for a crash, and mark the browser as failed.
     await browserMonitors.stopBrowserMonitor({ internalBrowserId });
@@ -51,18 +60,14 @@ const suspendBrowserInstance = async ({ workspaceId, browser }) => {
     if (suspended.error) {
       consola.error('suspendBrowser failed:', suspended.error);
       // A failed suspend leaves the VM running, so watch it again.
+      await transitionBrowserInstanceStatus({
+        workspaceId,
+        browserInstanceId,
+        fromStatuses: ['suspended'],
+        toStatus: 'running'
+      });
       void browserMonitors.startBrowserMonitor({ workspaceId, browserInstanceId, internalBrowserId });
       return { error: suspended.error };
-    }
-    // 'error' too: with the monitor gone, a failed screenshot may have written it meanwhile.
-    const marked = await transitionBrowserInstanceStatus({
-      workspaceId,
-      browserInstanceId,
-      fromStatuses: ['running', 'error'],
-      toStatus: 'suspended'
-    });
-    if (!marked.data) {
-      consola.error(`Browser ${browserInstanceId} was suspended, but its status could not be marked`);
     }
   } finally {
     busy.delete(internalBrowserId);
