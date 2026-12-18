@@ -151,6 +151,7 @@ const deleteExpiredSigninCodes = async ({ now = Date.now(), limit = 100 } = {}) 
 };
 
 export {
+  hashToken,
   getUser,
   getUserByPublicId,
   findOrCreateUser,
