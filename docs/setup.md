@@ -13,7 +13,8 @@ You need:
 - [Docker](https://www.docker.com), to build the VM image.
 - About 10 GB of free disk space, for building the VM image.
 - [Zstandard](https://facebook.github.io/zstd/), to compress the suspended virtual machines.
-- [FFmpeg](https://ffmpeg.org) with [libx264](https://www.videolan.org/developers/x264.html), to record the browser tabs as video.
+- [FFmpeg](https://ffmpeg.org), to record the browser tabs as video.
+- [libx264](https://www.videolan.org/developers/x264.html) for FFmpeg, or [OpenH264](https://www.openh264.org) as a fallback.
 - A C compiler.
 
 On Debian or Ubuntu, install them with:
@@ -26,8 +27,8 @@ sudo usermod -aG kvm "$USER"                                                    
 On Fedora, install them with:
 
 ```bash
-sudo dnf install qemu-system-x86-core qemu-img qemu-ui-dbus qemu-device-display-virtio-gpu-pci zstd gcc    # on Arm: qemu-system-aarch64-core
-sudo usermod -aG kvm "$USER"                                                                                # then log out and log back in
+sudo dnf install qemu-system-x86-core qemu-img qemu-ui-dbus qemu-device-display-virtio-gpu-pci zstd ffmpeg-free openh264 gcc    # on Arm: qemu-system-aarch64-core
+sudo usermod -aG kvm "$USER"                                                                                                     # then log out and log back in
 ```
 
 Get the source:
