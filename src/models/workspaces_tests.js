@@ -29,6 +29,7 @@ const { generateShortId } = await import('../id.js');
 const { createApiKey } = await import('./apikeys.js');
 const { authenticateApiKey } = await import('../middleware/apikey.js');
 const { getDatabase } = await import('../db/database.js');
+const { failOn, withoutTable } = await import('../db/test-database.js');
 const { startScheduler, drainScheduler, STOP_BROWSERS_QUEUE } = await import('../scheduler.js');
 
 // Workspaces, collaborators and invitations all FK back to users, so every
@@ -199,6 +200,68 @@ test('invitations can be created, listed and claimed into a collaborator seat', 
   });
   assert.deepEqual(secondInvite, { data: true });
   assert.deepEqual(await deleteInvitation({ workspaceId, email: 'other@example.com' }), { data: true });
+});
+
+test('claimInvitationsForUser returns an error when the invitations cannot be read', async () => {
+  const result = await withoutTable('invitations', () =>
+    claimInvitationsForUser({ userId: 1, email: 'invitee@example.com' })
+  );
+  assert.match(result.error, /invitations/);
+});
+
+test('claimInvitationsForUser reports a seat that could not be created and keeps that invite', async () => {
+  const ownerId = await makeUser('owner1@example.com');
+  const { workspaceId } = (await createWorkspace({ name: 'Team', ownerId })).data;
+  await createInvitation({ workspaceId, email: 'invitee@example.com', role: 'User', workspaceName: 'Team' });
+  const inviteeId = await makeUser('invitee@example.com');
+
+  const restore = await failOn('INSERT', 'collaborators');
+  try {
+    const result = await claimInvitationsForUser({ userId: inviteeId, email: 'invitee@example.com' });
+    assert.deepEqual(result.data.claimed, []);
+    assert.equal(result.data.failed.length, 1);
+    assert.equal(result.data.failed[0].step, 'createCollaborator');
+    assert.equal(result.data.failed[0].workspaceId, workspaceId);
+    assert.match(result.data.failed[0].error, /query failed/);
+  } finally {
+    await restore();
+  }
+  assert.equal((await listInvitationsByEmail({ email: 'invitee@example.com' })).data.length, 1);
+});
+
+test('claimInvitationsForUser keeps the seat and reports an invite it could not delete', async () => {
+  const ownerId = await makeUser('owner1@example.com');
+  const { workspaceId } = (await createWorkspace({ name: 'Team', ownerId })).data;
+  await createInvitation({ workspaceId, email: 'invitee@example.com', role: 'User', workspaceName: 'Team' });
+  const inviteeId = await makeUser('invitee@example.com');
+
+  const restore = await failOn('DELETE', 'invitations');
+  try {
+    const result = await claimInvitationsForUser({ userId: inviteeId, email: 'invitee@example.com' });
+    assert.equal(result.data.claimed.length, 1);
+    assert.equal(result.data.failed.length, 1);
+    assert.equal(result.data.failed[0].step, 'deleteInvitation');
+    assert.match(result.data.failed[0].error, /query failed/);
+  } finally {
+    await restore();
+  }
+  assert.equal((await getCollaborator({ workspaceId, userId: inviteeId })).data.role, 'User');
+});
+
+test('claimInvitationsForUser lists the newest invitation last', async () => {
+  const ownerId = await makeUser('owner1@example.com');
+  const first = (await createWorkspace({ name: 'First', ownerId })).data.workspaceId;
+  const second = (await createWorkspace({ name: 'Second', ownerId })).data.workspaceId;
+  await createInvitation({ workspaceId: second, email: 'invitee@example.com', role: 'User', workspaceName: 'Second' });
+  await createInvitation({ workspaceId: first, email: 'invitee@example.com', role: 'User', workspaceName: 'First' });
+  const inviteeId = await makeUser('invitee@example.com');
+
+  const result = await claimInvitationsForUser({ userId: inviteeId, email: 'invitee@example.com' });
+  assert.deepEqual(
+    result.data.claimed.map((invitation) => invitation.workspaceId),
+    [second, first]
+  );
+  assert.equal(result.data.newestWorkspaceId, first);
 });
 
 test('transferOwnership swaps roles and the workspace owner together, atomically', async () => {
