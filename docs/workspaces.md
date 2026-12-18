@@ -46,6 +46,10 @@ Admins and Owners can invite people from the **Collaborators** page. Remote Brow
 
 The link in the email works for 5 minutes, because it also signs the person in. The invite itself does not expire. If the link is too old, the person can sign in at `/signin` with the same email address, and they join the workspace then. Until they join, Admins and Owners see the invite as **Pending invite** on the Collaborators page.
 
+When the person joins, the new workspace becomes their active workspace, and they land on the **Workspaces** page. This also works if they are already signed in with the invited address. The link works only for the address it was sent to: opened while signed in to another account, it changes nothing and offers to sign out and open it again.
+
+If the email cannot be sent, the Invite page shows the error and no invite is kept, so you can try again. If the address already had a pending invite, that invite stays.
+
 There is no way to cancel a pending invite yet. Inviting the same address again sends a new email, but does not add a second invite.
 
 ## Leave or remove members
