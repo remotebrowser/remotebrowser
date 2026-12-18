@@ -10,13 +10,20 @@ import {
   buildCollaboratorsBreadcrumbs,
   loadWorkspaceSwitcherItems
 } from '../../../middleware/workspace.js';
-import { createInvitation, listCollaboratorsByWorkspace } from '../../../models/workspaces.js';
+import { createInvitation, deleteInvitation, listCollaboratorsByWorkspace } from '../../../models/workspaces.js';
 import { sendInviteLink } from '../../../auth/magic.js';
 import { formString } from '../../../form.js';
 import { isEmailAddress } from '../../../email.js';
 import { absoluteOrigin } from '../../../origin.js';
 
 export const routes = new Hono();
+
+const discardUnsentInvitation = async ({ workspaceId, email }) => {
+  const removed = await deleteInvitation({ workspaceId, email });
+  if (removed.error) {
+    consola.error('deleteInvitation failed:', removed.error);
+  }
+};
 
 // Invited collaborators always join as a User; an Admin can promote them from the
 // collaborators page once they have claimed the invite.
@@ -29,6 +36,7 @@ const renderWorkspaceInvite = async (c, data = {}) => {
     email: user.email,
     csrfToken: createCsrfToken(c),
     error: null,
+    invitedEmail: '',
     workspace,
     workspaces: await loadWorkspaceSwitcherItems(c),
     breadcrumbs: buildCollaboratorsBreadcrumbs(workspace, 'Invite'),
@@ -86,6 +94,14 @@ routes.post(
     });
     if (sent.error) {
       consola.error('sendInviteLink failed:', sent.error);
+      const isNewInvite = created.data.created;
+      if (isNewInvite) {
+        await discardUnsentInvitation({ workspaceId: workspace.id, email });
+      }
+      const error = isNewInvite
+        ? `We could not send the invite email to ${email}, so no invite was saved. Please try again.`
+        : `We could not send a new invite email to ${email}. The earlier invite is still pending.`;
+      return c.html(renderWorkspaceInvite(c, { error, invitedEmail: email }), 502);
     }
     // Confirmation URL so a reload never re-sends; email is in the query string.
     return c.redirect(`/workspace/invite/sent?email=${encodeURIComponent(email)}`, 303);

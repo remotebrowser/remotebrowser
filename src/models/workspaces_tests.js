@@ -178,7 +178,14 @@ test('invitations can be created, listed and claimed into a collaborator seat', 
     role: 'User',
     workspaceName: 'Team'
   });
-  assert.deepEqual(created, { data: true });
+  assert.deepEqual(created, { data: { created: true } });
+  const again = await createInvitation({
+    workspaceId,
+    email: 'invitee@example.com',
+    role: 'User',
+    workspaceName: 'Team'
+  });
+  assert.deepEqual(again, { data: { created: false } });
 
   assert.equal((await listInvitationsByEmail({ email: 'invitee@example.com' })).data.length, 1);
   assert.equal((await listInvitationsByWorkspace({ workspaceId })).data.length, 1);
@@ -198,7 +205,7 @@ test('invitations can be created, listed and claimed into a collaborator seat', 
     role: 'User',
     workspaceName: 'Team'
   });
-  assert.deepEqual(secondInvite, { data: true });
+  assert.deepEqual(secondInvite, { data: { created: true } });
   assert.deepEqual(await deleteInvitation({ workspaceId, email: 'other@example.com' }), { data: true });
 });
 
