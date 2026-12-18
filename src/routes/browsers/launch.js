@@ -39,8 +39,8 @@ import { navigateBrowserToUrl } from '../../cdp.js';
 import { formString } from '../../form.js';
 import { readTagField } from '../../tags.js';
 
-// Chosen randomly at launch, all privacy-respecting, to fill the first page.
-const INITIAL_URLS = ['https://duck.com', 'https://startpage.com', 'https://search.brave.com'];
+// Light and privacy-respecting, to fill the first page.
+const INITIAL_URL = 'https://html.duckduckgo.com';
 
 // Screen sizes in pixels. The default is the image's own, so a
 // launch with it sets nothing.
@@ -239,7 +239,7 @@ const startBrowser = async ({
     return;
   }
   // Fired once CDP exists, in parallel; best-effort, so nothing waits on it.
-  void navigate({ browserId: started.data.browserId, url: randomItem(INITIAL_URLS) }).then((navigated) => {
+  void navigate({ browserId: started.data.browserId, url: INITIAL_URL }).then((navigated) => {
     if (navigated.error) {
       consola.error(`Unable to navigate browser ${browserInstanceId} to the initial page: ${navigated.error}`);
     }
@@ -395,7 +395,7 @@ export {
   launchableOses,
   startBrowser,
   launchConfig,
-  INITIAL_URLS,
+  INITIAL_URL,
   SCREEN_RESOLUTIONS,
   DEFAULT_SCREEN_RESOLUTION_CHOICE,
   SCREEN_SCALES,
