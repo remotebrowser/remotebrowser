@@ -8,26 +8,26 @@ import { LOG_ATTRIBUTES, step } from './step.js';
 // It runs async on the main thread, not in a worker thread: the work is in
 // Docker and QEMU, and only the main thread sends logs to OTLP.
 //
+// One OS at a time, so the default one is ready to launch first.
+//
 // The returned promise never rejects; a failure is logged, and the server
 // keeps running without a fresh image or snapshot of that OS. It resolves to
 // whether every OS it tried is ready.
 const bootstrapVm = async ({ build = buildVm, oses = Object.keys(OSES) } = {}) => {
-  const results = await Promise.all(
-    oses.map((os) =>
-      step(`Preparing the ${OSES[os].label} image and snapshot`, () => build({ os })).then(
-        () => true,
-        (error) => {
-          consola.error(`QEMU unable to prepare the ${OSES[os].label} image and snapshot`, {
-            ...LOG_ATTRIBUTES,
-            'rb.vm_os': os,
-            'error.type': error instanceof Error ? error.message : String(error)
-          });
-          return false;
-        }
-      )
-    )
-  );
-  return results.every(Boolean);
+  let ready = true;
+  for (const os of oses) {
+    try {
+      await step(`Preparing the ${OSES[os].label} image and snapshot`, () => build({ os }));
+    } catch (error) {
+      consola.error(`QEMU unable to prepare the ${OSES[os].label} image and snapshot`, {
+        ...LOG_ATTRIBUTES,
+        'rb.vm_os': os,
+        'error.type': error instanceof Error ? error.message : String(error)
+      });
+      ready = false;
+    }
+  }
+  return ready;
 };
 
 export { bootstrapVm };
