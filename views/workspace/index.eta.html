@@ -6,14 +6,19 @@ the swap only on an element with the same id. */ %>
 <main hx-get="/" hx-trigger="every 3s" hx-select="main" hx-swap="outerHTML">
   <div class="dashboard-grid">
     <div class="dashboard-main">
-      <section class="dashboard-panel" aria-labelledby="dashboard-browsers-title">
+      <section
+        class="dashboard-panel<%= it.browsers.length > 0 ? ' dashboard-browsers' : '' %>"
+        aria-labelledby="dashboard-browsers-title"
+      >
         <div class="dashboard-panel-head">
           <h2 id="dashboard-browsers-title">Browsers</h2>
           <div class="dashboard-panel-actions">
             <% if (it.hasAnyBrowsers) { %>
             <a href="/browsers/grid" id="all-browsers-link"><%= it.allBrowsersLabel %></a>
             <% } %> <% if (it.browsers.length > 0) { %>
-            <a href="/browsers/launch" class="btn-primary" id="launch-browser-link">Launch a browser</a>
+            <a href="/browsers/launch" class="btn-primary" id="launch-browser-link"
+              >Launch<span class="launch-browser-extra"> a browser</span></a
+            >
             <% } %>
           </div>
         </div>

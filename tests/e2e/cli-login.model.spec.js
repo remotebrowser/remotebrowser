@@ -84,7 +84,8 @@ const pageSut = (page, testInfo) => {
   };
   const expectNoSession = async (page) => {
     await page.goto('/');
-    await expect(page.getByText('No clients are connected')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Browsers', exact: true })).toBeVisible();
+    await expect(page.locator('[id^="cli-session-link-"]')).toHaveCount(0);
     expect(await browsersStatus()).toBe(401);
   };
   return createPlaywrightSut(page, {

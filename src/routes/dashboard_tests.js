@@ -83,17 +83,12 @@ test("GET / renders the visitor's own workspace, with no roster to manage", asyn
   assert.doesNotMatch(body, /Workspace Management/);
   assert.doesNotMatch(body, /href="\/workspace"/);
   const topnav = body.match(/<nav class="topnav" aria-label="Main">[\s\S]*?<\/nav>/)[0];
+  assert.doesNotMatch(topnav, /workspace-switcher/, 'the top bar holds only the brand and the account');
+  const trail = body.match(/<nav class="breadcrumbs" aria-label="Breadcrumb">[\s\S]*?<\/nav>/)?.[0] ?? '';
   assert.match(
-    topnav,
-    /<a href="\/" class="topnav-brand">Remote Browser<\/a>\s*<span class="topnav-separator" aria-hidden="true">\/<\/span>/,
-    'the workspace sits in the top bar, after the brand'
+    trail,
+    /<a href="\/" class="workspace-switcher-name">Personal workspace<\/a>\s*<input\s+type="checkbox"\s+id="workspace-switcher-toggle"\s+class="workspace-switcher-toggle-input"\s+role="button"\s+aria-haspopup="true"\s+aria-expanded="false"\s+aria-label="Switch workspace"\s*\/>\s*<label for="workspace-switcher-toggle" class="workspace-switcher-trigger"/
   );
-  assert.match(
-    topnav,
-    /<input\s+type="checkbox"\s+id="workspace-switcher-toggle"\s+class="workspace-switcher-toggle-input"\s+role="button"\s+aria-haspopup="true"\s+aria-expanded="false"\s*\/>\s*<label for="workspace-switcher-toggle" class="workspace-switcher-trigger">Personal workspace<\/label>/,
-    'one control: the name opens the menu'
-  );
-  assert.doesNotMatch(body, /<nav class="breadcrumbs"/, 'the dashboard has no trail below the workspace');
   assert.match(body, /class="workspace-switcher-item">New workspace</);
   assert.match(body, /<h3>No browsers yet<\/h3>/);
   assert.doesNotMatch(body, /Show all browsers/, 'nothing to show all of, when there are no browsers at all');
@@ -140,13 +135,13 @@ test('GET / renders a dashboard scoped to the active shared workspace, with unpr
   assert.match(
     body,
     new RegExp(
-      `<div class="dashboard-browser-grid">\\s*<a class="dashboard-browser-card" href="/browsers/${launched.data.publicId}" id="browser-card-${launched.data.publicId}">\\s*<span class="dashboard-browser-card-top">\\s*<span class="dashboard-browser-card-name" title="calm-otter">calm-otter</span>\\s*<span class="browser-status" data-status="starting">starting</span>\\s*</span>\\s*<span class="dashboard-browser-starting">Starting…</span>`
+      `<div class="dashboard-browser-grid">\\s*<a class="dashboard-browser-card" href="/browsers/${launched.data.publicId}" id="browser-card-${launched.data.publicId}">\\s*<span class="dashboard-browser-card-top">\\s*<span class="dashboard-browser-card-name" title="calm-otter">calm-otter</span>\\s*<span class="browser-status" data-status="starting">starting</span>\\s*</span>\\s*<span class="dashboard-browser-starting">\\s*<span class="dashboard-browser-starting-label">Starting…</span>\\s*</span>`
     )
   );
   assert.match(body, /<script nonce="[^"]+">\s*\/\/ A poll's swap recreates each screenshot/);
   assert.match(body, /href="\/browsers\/grid" id="all-browsers-link">Show all browsers/);
   assert.match(body, /href="\/workspace"/);
-  assert.match(body, /class="workspace-switcher-trigger">Acme Corp</);
+  assert.match(body, /class="workspace-switcher-name">Acme Corp</);
   assert.match(
     body,
     /<a href="\/" class="workspace-switcher-item workspace-switcher-active" aria-current="true">Acme Corp<\/a>/,
@@ -220,6 +215,18 @@ test('GET / shows the 6 newest live browsers, and the link counts them all', asy
   assert.match(body, /browser-8/, 'the newest is shown');
   assert.doesNotMatch(body, /title="browser-2"/, 'the oldest two are left for the grid');
   assert.match(body, /href="\/browsers\/grid" id="all-browsers-link">Show all 8 browsers<\/a>/);
+});
+
+test('GET / marks the parts a phone leaves out: the email, and "a browser" on Launch', async () => {
+  const workspaceId = await makeUser();
+  await launchBrowserInstance({ workspaceId, userId, browserName: 'calm-otter', browserDescription: '' });
+
+  const body = await (await setupApp().request('/', { headers: { cookie: sessionCookie() } })).text();
+  assert.match(body, /<span class="topnav-email">user@example\.com<\/span>/);
+  assert.match(
+    body,
+    /<a href="\/browsers\/launch" class="btn-primary" id="launch-browser-link"\s*>Launch<span class="launch-browser-extra"> a browser<\/span><\/a\s*>/
+  );
 });
 
 // Zero active browsers differs from zero total; still show the "all" link.

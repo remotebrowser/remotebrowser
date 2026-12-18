@@ -1,13 +1,8 @@
 <nav class="topnav" aria-label="Main">
-  <div class="topnav-scope">
-    <a href="/" class="topnav-brand">Remote Browser</a>
-    <% if (it.workspace && it.workspaces) { %>
-    <span class="topnav-separator" aria-hidden="true">/</span>
-    <%~ include('/partials/workspace-switcher', it) %> <% } %>
-  </div>
+  <a href="/" class="topnav-brand">Remote Browser</a>
   <div class="topnav-account">
     <%~ include('theme-toggle') %>
-    <span><%= it.email %></span>
+    <span class="topnav-email"><%= it.email %></span>
     <form method="post" action="/signout" class="inline-form">
       <%~ include('csrf', it) %>
       <button type="submit" class="link-button">Sign out</button>

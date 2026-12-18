@@ -283,7 +283,7 @@ const pageSut = (page, testInfo) => {
       MANAGE_COLLABORATORS: (page) => page.getByRole('link', { name: 'Manage collaborators' }).click(),
       // Not from /workspaces: the switcher must work from any page.
       SWITCH_FROM_BREADCRUMB: async (page) => {
-        await page.getByLabel('Breadcrumb').getByRole('link', { name: currentName }).hover();
+        await page.getByLabel('Breadcrumb').getByTitle('Switch workspace').click();
         await page.getByRole('button', { name: 'Personal' }).click();
       },
       SWITCH_FROM_LIST: async (page) => {
@@ -296,7 +296,7 @@ const pageSut = (page, testInfo) => {
         lastStatus = (await page.goto('/Tabcd/browsers')).status();
       },
       NEW_FROM_BREADCRUMB: async (page) => {
-        await page.getByLabel('Breadcrumb').getByRole('link', { name: 'Personal' }).hover();
+        await page.getByLabel('Breadcrumb').getByTitle('Switch workspace').click();
         await page.getByLabel('Breadcrumb').getByRole('link', { name: 'New workspace' }).click();
       }
     },
@@ -305,8 +305,8 @@ const pageSut = (page, testInfo) => {
         await expect(page).toHaveURL('/');
         await expect(
           page
-            .getByRole('navigation', { name: 'Main' })
-            .getByRole('button', { name: 'Personal workspace', exact: true })
+            .getByRole('navigation', { name: 'Breadcrumb' })
+            .getByRole('link', { name: 'Personal workspace', exact: true })
         ).toBeVisible();
       },
       moveNeedsWorkspace: async (page) => {
@@ -335,7 +335,7 @@ const pageSut = (page, testInfo) => {
         );
         await expect(page.getByRole('link', { name: `Create an API key for ${workspaceName}` })).toBeVisible();
         await expect(
-          page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: workspaceName, exact: true })
+          page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: workspaceName, exact: true })
         ).toBeVisible();
         await expect(page.getByRole('link', { name: 'Move to a shared workspace' })).toHaveCount(0);
       },
@@ -343,8 +343,8 @@ const pageSut = (page, testInfo) => {
         await expect(page).toHaveURL('/browsers');
         await expect(
           page
-            .getByRole('navigation', { name: 'Main' })
-            .getByRole('button', { name: 'Personal workspace', exact: true })
+            .getByRole('navigation', { name: 'Breadcrumb' })
+            .getByRole('link', { name: 'Personal workspace', exact: true })
         ).toBeVisible();
         await expect(page.getByRole('link', { name: 'Move to a shared workspace' })).toBeVisible();
         const size = page.viewportSize();
@@ -366,7 +366,7 @@ const pageSut = (page, testInfo) => {
       roster: async (page, { context }) => {
         await expect(page).toHaveURL('/workspace');
         await expect(
-          page.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: currentName, exact: true })
+          page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: currentName, exact: true })
         ).toBeVisible();
         await expect(page.getByRole('alert')).toHaveCount(0);
         const row = rowOf(page, collaboratorEmail);

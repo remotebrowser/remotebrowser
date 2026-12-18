@@ -6,7 +6,7 @@
       <span class="browser-status" data-status="<%= browser.status %>"><%= browser.status %></span>
     </span>
     <% if (browser.status === 'starting') { %>
-    <span class="dashboard-browser-starting">Starting…</span>
+    <span class="dashboard-browser-starting"><span class="dashboard-browser-starting-label">Starting…</span></span>
     <% } else if (browser.hasThumbnail) { %>
     <img
       class="browser-screenshot"

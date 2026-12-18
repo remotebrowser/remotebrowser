@@ -1,7 +1,9 @@
-<% if (it.breadcrumbs && it.breadcrumbs.length > 0) { %>
+<% const hasSwitcher = it.workspace && it.workspaces; %> <% const crumbs = it.breadcrumbs || []; %> <% if (hasSwitcher
+|| crumbs.length > 0) { %>
 <nav class="breadcrumbs" aria-label="Breadcrumb">
-  <% it.breadcrumbs.forEach(function(crumb, index) { %> <% if (index > 0) { %>
-  <span class="breadcrumb-separator" aria-hidden="true">&rsaquo;</span>
+  <% if (hasSwitcher) { %> <%~ include('/partials/workspace-switcher', it) %> <% } %> <% crumbs.forEach(function(crumb,
+  index) { %> <% if (hasSwitcher || index > 0) { %>
+  <span class="breadcrumb-separator" aria-hidden="true">/</span>
   <% } %> <% if (crumb.href) { %>
   <a href="<%= crumb.href %>"><%= crumb.label %></a>
   <% } else { %>

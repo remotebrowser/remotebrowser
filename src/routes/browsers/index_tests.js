@@ -65,7 +65,7 @@ test("GET /browsers renders the visitor's own workspace with no workspace chosen
   assert.match(body, />user@example\.com</);
   assert.match(body, /class="browser-table-actions">\s*<a href="\/browsers\/launch"/);
   assert.match(body, /class="breadcrumbs"/);
-  assert.match(body, /class="workspace-switcher-trigger">Personal workspace</);
+  assert.match(body, /class="workspace-switcher-name">Personal workspace</);
   assert.match(body, /aria-current="page">Browsers/);
   assert.match(body, /No browsers yet\./);
 });
@@ -279,7 +279,7 @@ test('GET /browsers renders the active shared workspace with unprefixed links', 
   const body = await res.text();
   assert.match(body, /Acme Corp/);
   assert.match(body, /class="browser-table-actions">\s*<a href="\/browsers\/launch"/);
-  assert.match(body, /class="workspace-switcher-trigger">Acme Corp</);
+  assert.match(body, /class="workspace-switcher-name">Acme Corp</);
   assert.match(body, /aria-current="page">Browsers/);
   assert.match(body, /No browsers yet\./);
 });
