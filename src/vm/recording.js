@@ -824,9 +824,12 @@ const createRecorder = ({
     );
     const result = [];
     for (const { name: tab } of tabs) {
-      const { bytes, seconds } = await readVideo(path.join(dir, tab));
+      const tabDir = path.join(dir, tab);
+      const { bytes, seconds, mp4 } = await readVideo(tabDir);
       if (bytes === 0) continue;
-      result.push({ tab, seconds: Math.round(seconds * 1000) / 1000, bytes });
+      // The MP4 is what a download gets, but only its size while it holds all of video.ts.
+      const file = mp4 === bytes ? await stat(path.join(tabDir, MP4_FILE)).catch(() => null) : null;
+      result.push({ tab, seconds: Math.round(seconds * 1000) / 1000, bytes: file ? file.size : bytes });
     }
     return result;
   };

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { appendFile, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, mkdtemp, readdir, readFile, rm, stat, unlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
@@ -255,9 +255,15 @@ test('tabs keep their own segments, and a stop closes them all', async (t) => {
   assert.deepEqual(
     (await recorder.listRecordings(ID)).sort((a, b) => a.tab.localeCompare(b.tab)),
     [
-      { tab: OTHER, seconds: 2, bytes: 15 },
-      { tab: TAB, seconds: 3, bytes: 15 }
+      { tab: OTHER, seconds: 2, bytes: 16 },
+      { tab: TAB, seconds: 3, bytes: 16 }
     ]
+  );
+  // With no MP4 yet, the size is that of video.ts.
+  await unlink(path.join(tabDir(TAB), 'video.mp4'));
+  assert.deepEqual(
+    (await recorder.listRecordings(ID)).find((entry) => entry.tab === TAB),
+    { tab: TAB, seconds: 3, bytes: 15 }
   );
 });
 
@@ -667,8 +673,11 @@ test('exportRecording makes the MP4 again once more is appended', async (t) => {
   // The MP4 holds the first 2 bytes, and 2 more were appended since.
   await writeFile(path.join(tabDir(TAB), 'video.json'), JSON.stringify({ bytes: 4, seconds: 9, last: ms(T0), mp4: 2 }));
   const recorder = make();
+  // An out-of-date MP4 says nothing of the size, so it is that of video.ts.
+  assert.deepEqual(await recorder.listRecordings(ID), [{ tab: TAB, seconds: 9, bytes: 4 }]);
   assert.equal(await recorder.exportRecording(ID, TAB), path.join(tabDir(TAB), 'video.mp4'));
   assert.equal(mp4s(calls).length, 1);
+  assert.deepEqual(await recorder.listRecordings(ID), [{ tab: TAB, seconds: 9, bytes: 16 }]);
   assert.notEqual(await readFile(path.join(tabDir(TAB), 'video.mp4'), 'utf8'), 'old');
   assert.equal((await videoState(tabDir(TAB))).mp4, 4);
   // Now it holds them all, and is taken as it is.
