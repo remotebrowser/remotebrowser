@@ -6,7 +6,6 @@ import { testPaths, formatTestCoverage, assertTestCoverage } from '@xstate/test/
 import { createPlaywrightSut } from '@xstate/test/playwright';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 
-const EMAIL = 'e2e-model-mcp-login@example.com';
 const BASE = 'http://localhost:3000';
 const RESOURCE = `${BASE}/mcp`;
 const RESOURCE_METADATA = `${BASE}/.well-known/oauth-protected-resource/mcp`;
@@ -16,38 +15,51 @@ const FAIL_ONLY_ON_SERVER_ERRORS = { pageError: true, unhandledRejection: true, 
 const mcpLoginMachine = createMachine({
   id: 'mcpLogin',
   initial: 'signedOut',
+  context: { shared: false, chosen: 'personal' },
   states: {
     signedOut: { on: { SIGN_IN: { target: 'consent' } } },
     consent: {
       on: {
-        CONNECT: { target: 'codeReceived' },
-        DENY: { target: 'denied' }
+        ADD_WORKSPACE: ({ context }) =>
+          context.shared ? undefined : { target: 'consent', context: { ...context, shared: true } },
+        CONNECT: ({ context }) => ({
+          target: 'codeReceived',
+          context: { ...context, chosen: context.shared ? 'shared' : 'personal' }
+        }),
+        CONNECT_TO_PERSONAL: ({ context }) =>
+          context.shared ? { target: 'codeReceived', context: { ...context, chosen: 'personal' } } : undefined,
+        // With a shared workspace, only the steps where the chosen workspace shows.
+        DENY: ({ context }) => (context.shared ? undefined : { target: 'denied' })
       }
     },
     denied: { on: { START_AGAIN: { target: 'consent' } } },
     codeReceived: {
       on: {
         REDEEM: { target: 'connected' },
-        REDEEM_WITH_WRONG_VERIFIER: { target: 'codeBurned' },
-        REOPEN_CONSENT: { target: 'loginExpired' }
+        REDEEM_WITH_WRONG_VERIFIER: ({ context }) => (context.shared ? undefined : { target: 'codeBurned' }),
+        REOPEN_CONSENT: ({ context }) => (context.shared ? undefined : { target: 'loginExpired' })
       }
     },
     codeBurned: { on: { START_AGAIN: { target: 'consent' } } },
     loginExpired: {},
     connected: {
       on: {
-        REPLAY_CODE: { target: 'connected' },
-        VIEW_CLIENTS: { target: 'clientListed' }
+        REPLAY_CODE: ({ context }) => (context.shared ? undefined : { target: 'connected' }),
+        VIEW_CLIENTS: ({ context }) => {
+          if (context.shared && context.chosen === 'personal') return { target: 'clientInOtherWorkspace' };
+          return { target: 'clientListed' };
+        }
       }
     },
+    clientInOtherWorkspace: { on: { SWITCH_TO_PERSONAL: { target: 'clientListed' } } },
     clientListed: {
       on: {
         REVOKE: { target: 'revoked' },
-        USE_API_KEY: { target: 'keyRefused' }
+        USE_API_KEY: ({ context }) => (context.shared ? undefined : { target: 'keyRefused' })
       }
     },
     keyRefused: {},
-    revoked: { on: { START_AGAIN: { target: 'consent' } } }
+    revoked: { on: { START_AGAIN: ({ context }) => (context.shared ? undefined : { target: 'consent' }) } }
   }
 });
 
@@ -108,7 +120,11 @@ const walks = plan.results.map((result) => result.path);
 const routeOf = (path) =>
   ['signedOut', ...path.steps.map((step) => `${step.event.type} → ${step.state.value}`)].join(' → ');
 
+const SEEDED_BROWSERS = 2;
+
 const pageSut = (page, testInfo) => {
+  const email = `e2e-model-mcp-login-${randomBytes(4).toString('hex')}@example.com`;
+  const sharedName = `Team ${randomBytes(2).toString('hex')}`;
   let issuer;
   let verifier;
   let consentUrl;
@@ -147,6 +163,12 @@ const pageSut = (page, testInfo) => {
     expect((await response.json()).error).toBe('invalid_grant');
   };
   const callback = (page) => new URL(page.url()).searchParams;
+  const connect = async (page) => {
+    consentUrl = page.url();
+    await page.getByRole('button', { name: 'Connect' }).click();
+    await page.waitForURL(`${client.redirectUri}?**`);
+    code = callback(page).get('code');
+  };
   const clientRow = (page) => page.getByRole('row', { name: client.name });
   return createPlaywrightSut(page, {
     testInfo,
@@ -160,17 +182,26 @@ const pageSut = (page, testInfo) => {
     },
     events: {
       SIGN_IN: async (page) => {
-        await page.getByLabel('Email').fill(EMAIL);
+        await page.getByLabel('Email').fill(email);
         await page.getByRole('button', { name: 'Continue' }).click();
         await expect(page.getByText('To sign in, click the link sent to')).toBeVisible();
-        await page.goto(`/continue?nonce=${await fetchLatestNonce(EMAIL)}`);
+        await page.goto(`/continue?nonce=${await fetchLatestNonce(email)}`);
         await page.getByRole('button', { name: 'Sign In' }).click();
       },
-      CONNECT: async (page) => {
-        consentUrl = page.url();
-        await page.getByRole('button', { name: 'Connect' }).click();
-        await page.waitForURL(`${client.redirectUri}?**`);
-        code = callback(page).get('code');
+      ADD_WORKSPACE: async (page) => {
+        expect((await page.request.post('/dev/browsers?count=' + SEEDED_BROWSERS)).ok()).toBe(true);
+        const other = await page.context().newPage();
+        await other.goto('/workspaces/create');
+        await other.getByLabel('Workspace name').fill(sharedName);
+        await other.getByRole('button', { name: 'Create workspace' }).click();
+        await expect(other).toHaveURL('/workspace');
+        await other.close();
+        await page.reload();
+      },
+      CONNECT: (page) => connect(page),
+      CONNECT_TO_PERSONAL: async (page) => {
+        await page.getByLabel('Workspace').selectOption({ label: 'Personal workspace' });
+        await connect(page);
       },
       DENY: async (page) => {
         await page.getByRole('button', { name: 'Deny' }).click();
@@ -188,6 +219,10 @@ const pageSut = (page, testInfo) => {
       REOPEN_CONSENT: (page) => page.goto(consentUrl),
       REPLAY_CODE: () => expectCodeRejected(verifier),
       VIEW_CLIENTS: (page) => page.goto('/'),
+      SWITCH_TO_PERSONAL: async (page) => {
+        await page.goto('/workspaces');
+        await page.getByRole('row', { name: 'Personal' }).getByRole('button', { name: 'Switch' }).click();
+      },
       USE_API_KEY: async (page) => {
         await page.getByRole('link', { name: 'New API key' }).click();
         await page.getByRole('button', { name: 'Generate' }).click();
@@ -204,10 +239,18 @@ const pageSut = (page, testInfo) => {
         await expect(page).toHaveURL('/signin');
         await expect(page.getByLabel('Email')).toBeVisible();
       },
-      consent: async (page) => {
+      consent: async (page, { context }) => {
         await expect(page.getByRole('heading', { name: `Connect ${client.name}?` })).toBeVisible();
         await expect(page.getByText('30 days')).toBeVisible();
-        await expect(page.getByText(EMAIL)).toBeVisible();
+        await expect(page.getByText(email)).toBeVisible();
+        const workspace = page.getByLabel('Workspace');
+        if (!context.shared) {
+          await expect(workspace).toHaveCount(0);
+          return;
+        }
+        // Creating a workspace makes it the active one, so it comes preselected.
+        await expect(workspace.locator('option')).toHaveText(['Personal workspace', sharedName]);
+        await expect(workspace.locator('option:checked')).toHaveText(sharedName);
       },
       denied: async (page) => {
         expect(callback(page).get('error')).toBe('access_denied');
@@ -223,16 +266,25 @@ const pageSut = (page, testInfo) => {
         await expect(page.getByRole('heading', { name: 'Login expired' })).toBeVisible();
         await expect(page.getByRole('button', { name: 'Connect' })).toHaveCount(0);
       },
-      connected: async () => {
+      connected: async (page, { context }) => {
         const mcp = await connectMcp(token);
         const { tools } = await mcp.listTools();
         expect(tools.map((tool) => tool.name)).toContain('list_browsers');
+        const listed = await mcp.callTool({ name: 'list_browsers', arguments: {} });
+        const seeded = context.shared && context.chosen === 'personal' ? SEEDED_BROWSERS : 0;
+        expect(listed.structuredContent.browsers).toHaveLength(seeded);
         await mcp.close();
         const rest = await fetch(`${BASE}/api/v1/browsers`, { headers: { Authorization: `Bearer ${token}` } });
         expect(rest.status).toBe(401);
       },
       clientListed: async (page) => {
         await expect(clientRow(page)).toContainText('MCP');
+      },
+      // The dashboard lists only the active workspace's clients.
+      clientInOtherWorkspace: async (page) => {
+        await expect(page).toHaveURL('/');
+        await expect(page.getByLabel('Breadcrumb').getByRole('link', { name: sharedName })).toBeVisible();
+        await expect(clientRow(page)).toHaveCount(0);
       },
       keyRefused: async () => {
         const response = await fetch(RESOURCE, {
