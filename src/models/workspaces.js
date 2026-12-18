@@ -178,13 +178,13 @@ const listCollaboratorsByWorkspace = async ({ workspaceId }) => {
 // authorized caller.
 const createInvitation = async ({ workspaceId, email, role, workspaceName }) => {
   try {
-    await (
+    const r = await (
       await db()
     ).query(
       'INSERT INTO invitations(workspace_id,email,role,workspace_name) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING',
       [workspaceId, email, role, workspaceName]
     );
-    return { data: true };
+    return { data: { created: r.rowCount > 0 } };
   } catch (e) {
     return { error: e.message };
   }
