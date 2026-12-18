@@ -1,9 +1,24 @@
 <% layout('/layout', { title: 'Remote Browser - ' + it.workspace.name + ' collaborators' }) %> <%~
 include('/partials/topnav', it) %> <%~ include('/partials/breadcrumbs', it) %>
+<script src="/local-time.js" defer></script>
 <main>
   <article>
     <% if (it.error) { %>
     <div role="alert" class="danger"><%= it.error %></div>
+    <% } %> <% if (it.notice) { %>
+    <div role="status" class="roster-notice">
+      <% if (it.notice.kind === 'invited') { %>
+      <p>Invited 1 person as <%= it.notice.role %>. The link works until <%~ it.notice.linkTime %>.</p>
+      <% } else if (it.notice.kind === 'resent') { %>
+      <p>
+        Sent a new link to <%= it.notice.email %>. It works until <%~ it.notice.linkTime %>. The old link no longer
+        works.
+      </p>
+      <% } else { %>
+      <p>Deleted the invite for <%= it.notice.email %>.</p>
+      <a href="/workspace/invite?email=<%= encodeURIComponent(it.notice.email) %>">Invite again</a>
+      <% } %>
+    </div>
     <% } %> <% if (it.canManage) { %>
     <div class="roster-table-actions">
       <a href="/workspace/invite" class="btn-primary">Invite</a>
@@ -46,13 +61,43 @@ include('/partials/topnav', it) %> <%~ include('/partials/breadcrumbs', it) %>
             <% } %>
           </td>
         </tr>
-        <% }) %> <% if (it.canManage) { %> <% it.invitations.forEach(function(invitation) { %>
+        <% }) %> <% it.invitations.forEach(function(invitation) { %>
         <tr>
-          <td><%= invitation.email %></td>
-          <td>Pending invite</td>
-          <td></td>
+          <td>
+            <%= invitation.email %> <% if (invitation.linkExpired) { %>
+            <span class="invite-tag invite-tag-expired">Link expired</span>
+            <p class="invite-detail">
+              <% if (invitation.invitedBy) { %>Invited by <%= invitation.invitedBy %> · link expired<% } else { %>Link
+              expired<% } %><% if (invitation.linkTime) { %> at <%~ invitation.linkTime %><% } %>. The invite still
+              works: they can sign in with this address, or you can resend.
+            </p>
+            <% } else { %>
+            <span class="invite-tag">Pending invite</span>
+            <p class="invite-detail">
+              Link works until <%~ invitation.linkTime %><% if (invitation.invitedBy) { %> · Invited by <%=
+              invitation.invitedBy %><% } %>
+            </p>
+            <% } %>
+          </td>
+          <td><%= invitation.role %></td>
+          <td>
+            <form method="post" action="/workspace/invite/resend" class="inline-form">
+              <%~ include('/partials/csrf', it) %> <%~ include('/partials/active-workspace', it) %>
+              <input type="hidden" name="email" value="<%= invitation.email %>" />
+              <% if (invitation.linkExpired) { %>
+              <button type="submit" class="btn-primary">Resend invite</button>
+              <% } else { %>
+              <button type="submit" class="link-button">Resend</button>
+              <% } %>
+            </form>
+            <form method="post" action="/workspace/invite/delete" class="inline-form">
+              <%~ include('/partials/csrf', it) %> <%~ include('/partials/active-workspace', it) %>
+              <input type="hidden" name="email" value="<%= invitation.email %>" />
+              <button type="submit" class="link-button">Delete</button>
+            </form>
+          </td>
         </tr>
-        <% }) %> <% } %>
+        <% }) %>
       </tbody>
     </table>
 

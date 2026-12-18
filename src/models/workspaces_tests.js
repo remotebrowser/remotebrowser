@@ -20,11 +20,15 @@ const {
   listInvitationsByEmail,
   listInvitationsByWorkspace,
   claimInvitationsForUser,
+  getInvitation,
+  replaceInvitationLink,
+  findInvitationByLinkToken,
+  expireInvitationLinksForTests,
   transferOwnership,
   renameWorkspace,
   deleteWorkspaceCascade
 } = await import('./workspaces.js');
-const { findOrCreateUser } = await import('./users.js');
+const { findOrCreateUser, recordSigninCode, signinCodeExists } = await import('./users.js');
 const { generateShortId } = await import('../id.js');
 const { createApiKey } = await import('./apikeys.js');
 const { authenticateApiKey } = await import('../middleware/apikey.js');
@@ -269,6 +273,86 @@ test('claimInvitationsForUser lists the newest invitation last', async () => {
     [second, first]
   );
   assert.equal(result.data.newestWorkspaceId, first);
+});
+
+const inviteWithLink = async ({ workspaceId, email, token, expires, invitedByEmail = 'owner1@example.com' }) => {
+  await recordSigninCode({ token, email, expires });
+  return replaceInvitationLink({ workspaceId, email, token, expires, invitedByEmail });
+};
+
+test('a new invitation link stops the older one, and both still find the invitation', async () => {
+  const ownerId = await makeUser('owner1@example.com');
+  const { workspaceId } = (await createWorkspace({ name: 'Team', ownerId })).data;
+  await createInvitation({ workspaceId, email: 'pat@example.com', role: 'User', workspaceName: 'Team' });
+  const firstExpires = Date.now() + 60_000;
+  const secondExpires = Date.now() + 120_000;
+
+  assert.deepEqual(
+    await inviteWithLink({ workspaceId, email: 'pat@example.com', token: 'first', expires: firstExpires }),
+    {
+      data: true
+    }
+  );
+  assert.deepEqual(
+    await inviteWithLink({
+      workspaceId,
+      email: 'pat@example.com',
+      token: 'second',
+      expires: secondExpires,
+      invitedByEmail: 'admin@example.com'
+    }),
+    { data: true }
+  );
+
+  assert.equal((await signinCodeExists({ token: 'first' })).data, false);
+  assert.equal((await signinCodeExists({ token: 'second' })).data, true);
+  for (const token of ['first', 'second']) {
+    const found = (await findInvitationByLinkToken({ token })).data;
+    assert.equal(found.email, 'pat@example.com');
+    assert.equal(found.workspaceName, 'Team');
+  }
+  assert.equal((await findInvitationByLinkToken({ token: 'unknown' })).data, null);
+  const invitation = (await getInvitation({ workspaceId, email: 'pat@example.com' })).data;
+  assert.equal(invitation.linkExpiresAt, secondExpires);
+  assert.equal(invitation.invitedByEmail, 'admin@example.com');
+});
+
+test('replaceInvitationLink refuses a link for an invitation that is gone', async () => {
+  const ownerId = await makeUser('owner1@example.com');
+  const { workspaceId } = (await createWorkspace({ name: 'Team', ownerId })).data;
+  const result = await inviteWithLink({
+    workspaceId,
+    email: 'pat@example.com',
+    token: 't',
+    expires: Date.now() + 1000
+  });
+  assert.equal(result.error, 'NOT_FOUND');
+  assert.equal((await getInvitation({ workspaceId, email: 'pat@example.com' })).data, null);
+});
+
+test('a deleted invitation forgets its links, but the link still signs in', async () => {
+  const ownerId = await makeUser('owner1@example.com');
+  const { workspaceId } = (await createWorkspace({ name: 'Team', ownerId })).data;
+  await createInvitation({ workspaceId, email: 'pat@example.com', role: 'User', workspaceName: 'Team' });
+  await inviteWithLink({ workspaceId, email: 'pat@example.com', token: 't', expires: Date.now() + 60_000 });
+
+  await deleteInvitation({ workspaceId, email: 'pat@example.com' });
+
+  assert.equal((await findInvitationByLinkToken({ token: 't' })).data, null);
+  assert.equal((await signinCodeExists({ token: 't' })).data, true);
+});
+
+test('expireInvitationLinksForTests ends the current link of every invite to an address', async () => {
+  const ownerId = await makeUser('owner1@example.com');
+  const { workspaceId } = (await createWorkspace({ name: 'Team', ownerId })).data;
+  await createInvitation({ workspaceId, email: 'pat@example.com', role: 'User', workspaceName: 'Team' });
+  await inviteWithLink({ workspaceId, email: 'pat@example.com', token: 't', expires: Date.now() + 60_000 });
+
+  assert.deepEqual(await expireInvitationLinksForTests({ email: 'pat@example.com', now: 1000 }), { data: 1 });
+
+  assert.equal((await getInvitation({ workspaceId, email: 'pat@example.com' })).data.linkExpiresAt, 1000);
+  assert.equal((await signinCodeExists({ token: 't' })).data, false);
+  assert.equal((await findInvitationByLinkToken({ token: 't' })).data.email, 'pat@example.com');
 });
 
 test('transferOwnership swaps roles and the workspace owner together, atomically', async () => {
