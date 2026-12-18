@@ -9,9 +9,10 @@ import {
   clearSigninEmailCookie,
   setSessionCookie,
   readReturnToCookie,
-  clearReturnToCookie
+  clearReturnToCookie,
+  setActiveWorkspace
 } from '../auth/session.js';
-import { requireGuest } from '../middleware/auth.js';
+import { currentUser } from '../middleware/auth.js';
 import { findOrCreateUser, signinCodeExists } from '../models/users.js';
 import { claimInvitationsForUser, ensurePersonalWorkspace } from '../models/workspaces.js';
 import { formString } from '../form.js';
@@ -25,6 +26,7 @@ const renderContinue = (c, data = {}) =>
     // A dead link cannot be retried with the same nonce, so the form is
     // replaced by a link back to /signin for a fresh one.
     linkInvalid: false,
+    wrongAccountEmail: '',
     csrfToken: createCsrfToken(c),
     nonce: '',
     email: '',
@@ -57,8 +59,27 @@ const joinInvitedWorkspaces = async ({ userId, email }) => {
 
 const afterJoin = (joinedWorkspaceId) => (joinedWorkspaceId ? '/workspaces' : '/');
 
-routes.get('/', requireGuest, async (c) => {
+const openLinkSignedIn = async (c, user, nonce) => {
+  const linkUsedUp = await signInWithEmailLink(user.email, nonce);
+  if (linkUsedUp.error === 'INVALID_NONCE' && (await linkMayBeUsable(nonce))) {
+    return c.html(renderContinue(c, { nonce, wrongAccountEmail: user.email }), 403);
+  }
+  if (linkUsedUp.error) {
+    return c.redirect('/', 303);
+  }
+  const joinedWorkspaceId = await joinInvitedWorkspaces({ userId: user.id, email: user.email });
+  if (joinedWorkspaceId) {
+    setActiveWorkspace(c, joinedWorkspaceId);
+  }
+  return c.redirect(afterJoin(joinedWorkspaceId), 303);
+};
+
+routes.get('/', async (c) => {
   const nonce = c.req.query('nonce') || '';
+  const user = await currentUser(c);
+  if (user) {
+    return openLinkSignedIn(c, user, nonce);
+  }
   const email = readSigninEmailCookie(c) || '';
   if (!(await linkMayBeUsable(nonce))) {
     return c.html(
