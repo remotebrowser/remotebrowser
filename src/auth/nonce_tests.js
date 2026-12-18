@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createNonce, parseNonce, readUnverifiedNonce } from './nonce.js';
+import { createNonce, parseNonce, readUnverifiedNonce, identifyNonceEvenIfExpired } from './nonce.js';
 
 test('createNonce/parseNonce round-trip a nonce for the same email', () => {
   const { nonce, token, expires } = createNonce('user@example.com');
@@ -50,4 +50,19 @@ test('readUnverifiedNonce returns null for a malformed or expired nonce', () => 
   assert.equal(readUnverifiedNonce(undefined), null);
   assert.equal(readUnverifiedNonce('abc123'), null);
   assert.equal(readUnverifiedNonce(nonce.replace(String(expires), String(Date.now() - 1000))), null);
+});
+
+test('identifyNonceEvenIfExpired reads an expired nonce and checks who it was signed for', (t) => {
+  const realNow = Date.now();
+  t.mock.method(Date, 'now', () => realNow - 10 * 60_000);
+  const { nonce, token } = createNonce('pat@example.com');
+  t.mock.restoreAll();
+
+  assert.equal(parseNonce('pat@example.com', nonce), null);
+  const read = identifyNonceEvenIfExpired(nonce);
+  assert.equal(read.token, token);
+  assert.equal(read.isSignedFor('pat@example.com'), true);
+  assert.equal(read.isSignedFor('other@example.com'), false);
+  assert.equal(identifyNonceEvenIfExpired('abc'), null);
+  assert.equal(identifyNonceEvenIfExpired(undefined), null);
 });
