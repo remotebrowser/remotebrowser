@@ -23,6 +23,10 @@
     transition: none;
   }
 
+  .md-sidebar--primary[hidden] {
+    display: none;
+  }
+
   [data-md-toggle='drawer']:checked ~ .md-container .md-sidebar--primary {
     box-shadow: none;
     transform: none;
