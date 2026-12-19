@@ -1,0 +1,3 @@
+#!/bin/sh
+# Not npm, so there is no banner and Ctrl-C at the secret prompt reaches the CLI.
+exec node "$(dirname "$(readlink -f "$0")")/../src/settings/cli.js" "$@"

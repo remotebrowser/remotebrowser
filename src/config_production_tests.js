@@ -18,7 +18,8 @@ const BASE_ENV = {
   DATABASE_URL: 'postgres://user:pass@localhost:5432/test',
   SMTP_HOST: 'smtp.example.com',
   SMTP_USER: 'smtp-user',
-  SMTP_PASSWORD: 'smtp-pass'
+  SMTP_PASSWORD: 'smtp-pass',
+  DATABASE_SETTINGS_SECRET: 's'.repeat(32)
 };
 
 // Every message that would stop the boot, from the bootstrap and the settings.
@@ -33,6 +34,24 @@ const errorsFor = (overrides) => {
 describe('production', () => {
   test('starts with every required setting', () => {
     assert.deepEqual(errorsFor({}), []);
+  });
+
+  test('refuses to start without DATABASE_SETTINGS_SECRET, and says how to make one', () => {
+    assert.deepEqual(errorsFor({ DATABASE_SETTINGS_SECRET: '' }), [
+      'Missing required environment variable(s): DATABASE_SETTINGS_SECRET. Generate one with: openssl rand -base64 48'
+    ]);
+  });
+
+  test('refuses a DATABASE_SETTINGS_SECRET under 32 bytes, in either half of a pair', () => {
+    for (const secret of ['s'.repeat(31), `${'s'.repeat(32)},${'t'.repeat(31)}`]) {
+      assert.match(errorsFor({ DATABASE_SETTINGS_SECRET: secret })[0], /must be at least 32 bytes/);
+    }
+    assert.deepEqual(errorsFor({ DATABASE_SETTINGS_SECRET: `${'s'.repeat(32)},${'t'.repeat(32)}` }), []);
+  });
+
+  test('keeps a new,old pair of settings secrets in order', () => {
+    const { settingsSecrets } = buildBootstrap({ ...BASE_ENV, DATABASE_SETTINGS_SECRET: 'new-secret,old-secret' });
+    assert.deepEqual(settingsSecrets, ['new-secret', 'old-secret']);
   });
 
   for (const name of [

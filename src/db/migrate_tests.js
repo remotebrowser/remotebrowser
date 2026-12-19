@@ -37,6 +37,8 @@ test('migrate creates the application tables once', async () => {
         'invitations',
         'oauth_requests',
         'schema_migrations',
+        'settings',
+        'settings_audit',
         'signin_codes',
         'users',
         'workspaces'
@@ -65,7 +67,8 @@ test('migrate creates the application tables once', async () => {
         '017_mcp_login.sql',
         '018_browser_instances_workspace_idx.sql',
         '019_browser_instances_tags.sql',
-        '020_browser_network_usage.sql'
+        '020_browser_network_usage.sql',
+        '021_settings.sql'
       ]
     );
   });
