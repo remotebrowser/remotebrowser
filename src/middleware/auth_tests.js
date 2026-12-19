@@ -5,7 +5,7 @@ import { Hono } from 'hono';
 process.env.PGLITE_DATA_DIR = 'memory://';
 
 const { config } = await import('../config.js');
-const { currentUser, requireUser, requireGuest } = await import('./auth.js');
+const { currentUser, requireUser } = await import('./auth.js');
 const { createSessionCookie } = await import('../auth/session.js');
 const { findOrCreateUser, revokeSessions, setPersonalWorkspaceId } = await import('../models/users.js');
 const { createWorkspace } = await import('../models/workspaces.js');
@@ -113,21 +113,6 @@ test('requireUser exposes the user to downstream handlers and proceeds', async (
   const res = await app.request('/x', { headers: { cookie: `session=${makeSessionCookie({ publicId })}` } });
   assert.equal(res.status, 200);
   assert.deepEqual(await res.json(), { user: resolvedUser(userId, publicId, { personalWorkspaceId: 2345 }) });
-});
-
-test('requireGuest redirects authenticated users to /', async () => {
-  const { id: userId, publicId } = await makeUser();
-  const app = withAuth(requireGuest, (c) => c.text('open'));
-  const res = await app.request('/x', { headers: { cookie: `session=${makeSessionCookie({ publicId })}` } });
-  assert.equal(res.status, 303);
-  assert.equal(res.headers.get('location'), '/');
-});
-
-test('requireGuest lets unauthenticated requests through', async () => {
-  const app = withAuth(requireGuest, (c) => c.text('open'));
-  const res = await app.request('/x');
-  assert.equal(res.status, 200);
-  assert.equal(await res.text(), 'open');
 });
 
 test('currentUser clears a session issued before the revocation marker on the user document', async () => {

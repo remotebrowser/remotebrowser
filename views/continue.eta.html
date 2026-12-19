@@ -5,7 +5,19 @@
     <%~ include('partials/theme-toggle') %>
   </div>
   <div class="signin-panel">
-    <% if (it.linkInvalid) { %>
+    <% if (it.wrongAccountEmail) { %>
+    <h2>This link is not valid for this account</h2>
+    <p class="signin-intro">
+      You are signed in as <strong><%= it.wrongAccountEmail %></strong>, but the link was sent to another email address.
+      Nothing was changed.
+    </p>
+    <form method="post" action="/signout" class="signin-form">
+      <%~ include('partials/csrf', it) %>
+      <input type="hidden" name="next" value="/continue?nonce=<%= it.nonce %>" />
+      <button type="submit" class="btn-primary" autofocus>Sign out and open the link again</button>
+    </form>
+    <a href="/" class="signin-retry">Stay signed in as <%= it.wrongAccountEmail %></a>
+    <% } else if (it.linkInvalid) { %>
     <h2>Link expired</h2>
     <div role="alert" class="danger"><%= it.error %></div>
     <p class="signin-intro">A sign-in link works once, for 5 minutes.</p>

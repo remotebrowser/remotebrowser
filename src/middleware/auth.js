@@ -86,12 +86,4 @@ const requireUser = async (c, next) => {
   await next();
 };
 
-const requireGuest = async (c, next) => {
-  const user = await currentUser(c);
-  if (user) {
-    return c.redirect('/', 303);
-  }
-  await next();
-};
-
-export { userForSession, currentUser, redirectToSignin, requireUser, requireGuest };
+export { userForSession, currentUser, redirectToSignin, requireUser };
