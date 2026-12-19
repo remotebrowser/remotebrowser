@@ -1,0 +1,11 @@
+<% if (it.tags?.length) { %>
+<span class="browser-tags" title="<%= it.tags.join(', ') %>">
+  <% it.tags.slice(0, 2).forEach(function(tag) { %>
+  <span class="browser-tag"><%= tag %></span>
+  <% }) %> <% if (it.tags.length > 2) { %>
+  <span class="browser-tags-more">+<%= it.tags.length - 2 %></span>
+  <% } %> <% if (it.tags.length > 1) { %>
+  <span class="browser-tags-more browser-tags-more-narrow">+<%= it.tags.length - 1 %></span>
+  <% } %>
+</span>
+<% } %>

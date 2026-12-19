@@ -1,16 +1,11 @@
-import { TAG_SOURCE, TAG_HINT, parseTag } from './tags.js';
+import { parseTag } from './tags.js';
 
 const FILTERS = Object.freeze({
   tag: Object.freeze({
-    label: 'Tag',
-    pattern: TAG_SOURCE,
-    hint: TAG_HINT,
     parse: parseTag,
-    sql: (n) => `tags @> ARRAY[$${n}]::text[]`
+    sql: (n) => `tags @> $${n}::text[]`
   })
 });
-
-const FILTER_KEYS = Object.keys(FILTERS);
 
 const readFilters = (queries) => {
   const filters = {};
@@ -29,18 +24,9 @@ const filterSql = (filters, params) =>
   Object.entries(filters)
     .map(([key, value]) => {
       if (!Object.hasOwn(FILTERS, key)) throw new Error(`Unknown filter: ${key}`);
-      params.push(value);
+      params.push([value].flat());
       return ` AND ${FILTERS[key].sql(params.length)}`;
     })
     .join('');
 
-const filterControls = (filters) =>
-  FILTER_KEYS.map((key) => ({
-    key,
-    label: FILTERS[key].label,
-    pattern: FILTERS[key].pattern,
-    hint: FILTERS[key].hint,
-    value: filters[key] ?? ''
-  }));
-
-export { readFilters, filterSql, filterControls };
+export { readFilters, filterSql };

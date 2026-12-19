@@ -1,4 +1,5 @@
-<% layout('/layout', { title: 'Remote Browser - Browsers' }) %> <%~ include('/partials/topnav', it) %> <%~
+<% const HX = '{"includeIndicatorStyles": false, "historyCacheSize": 0, "refreshOnHistoryMiss": true}' %><%
+layout('/layout', { title: 'Remote Browser - Browsers', htmxConfig: HX }) %> <%~ include('/partials/topnav', it) %> <%~
 include('/partials/breadcrumbs', it) %>
 <script src="/htmx.min.js"></script>
 <script src="/filters.js" defer></script>
@@ -15,14 +16,18 @@ include('/partials/breadcrumbs', it) %>
     </div>
     <% } %> <%~ include('/partials/browsers-view-toggle', it) %> <% /* Polls itself, so the view stays right after a
     toggle swaps it. */ %>
-    <div
-      id="browser-view"
-      hx-get="/browsers<%= it.listQuery ?? it.statusQuery %>"
-      hx-trigger="every 3s"
-      hx-select="#browser-view"
-      hx-swap="outerHTML"
-    >
-      <%~ include('/partials/browser-instances-table', it) %>
+    <div id="browser-results">
+      <div
+        id="browser-view"
+        hx-get="/browsers<%= it.listQuery ?? it.statusQuery %>"
+        hx-trigger="every 3s"
+        hx-target="#browser-results"
+        hx-select="#browser-view"
+        hx-swap="innerHTML"
+        hx-sync="#browser-toolbar:abort"
+      >
+        <%~ include('/partials/browser-instances-table', it) %>
+      </div>
     </div>
     <div class="browser-table-actions">
       <a href="/browsers/launch" class="btn-primary">Launch a browser</a>

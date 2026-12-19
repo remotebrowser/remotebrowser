@@ -19,9 +19,7 @@
         <a href="/browsers/<%= browser.publicId %>" id="browser-link-<%= browser.publicId %>"
           ><%= browser.browserName %></a
         >
-        <% if (browser.tags?.length) { const tags = browser.tags.join(', ') %>
-        <span class="browser-grid-tags" title="<%= tags %>">(<%= tags %>)</span>
-        <% } %>
+        <%~ include('/partials/browser-tags', { tags: browser.tags }) %>
       </td>
       <td><span class="browser-status" data-status="<%= browser.status %>"><%= browser.status %></span></td>
     </tr>

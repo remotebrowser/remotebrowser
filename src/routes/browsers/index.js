@@ -3,15 +3,14 @@ import { eta } from '../../render.js';
 import { createCsrfToken } from '../../auth/csrf.js';
 import { requireUser } from '../../middleware/auth.js';
 import { requireWorkspaceRole, buildBreadcrumbs, loadWorkspaceSwitcherItems } from '../../middleware/workspace.js';
-import { listBrowserInstancesByWorkspace, canMoveBrowsers } from '../../models/browsers.js';
-import { renderErrorPage } from '../../error-page.js';
-import { readFilters, filterControls } from '../../filters.js';
+import { listBrowserInstancesByWorkspace, listFilterTags, canMoveBrowsers } from '../../models/browsers.js';
 import {
   STATUS_FILTERS,
-  readStatusFilter,
+  readBrowserFilters,
+  refuseFilter,
   matchesStatusFilter,
   statusFilterQuery,
-  filterClearLinks,
+  filterField,
   setHistoryHeader
 } from './status-filter.js';
 
@@ -30,7 +29,7 @@ const readMovedCount = (c, workspace) => {
   return !workspace.isPersonal && /^[1-9][0-9]{0,6}$/.test(moved) ? Number(moved) : 0;
 };
 
-const renderBrowsers = async (c, filters) => {
+const renderBrowsers = async (c, statusFilter, filters) => {
   const user = c.get('user');
   const workspace = c.get('workspace');
   const repair = workspace.isPersonal ? { userId: user.id, email: user.email } : null;
@@ -45,7 +44,6 @@ const renderBrowsers = async (c, filters) => {
       ? instances
       : ((await listBrowserInstancesByWorkspace({ workspaceId: workspace.id, personalWorkspaceRepair: repair })).data ??
         []);
-  const statusFilter = readStatusFilter(c);
   const browsers = instances
     .filter((instance) => matchesStatusFilter(statusFilter, instance.status))
     .map(summarizeBrowserInstance);
@@ -61,8 +59,7 @@ const renderBrowsers = async (c, filters) => {
     statusQuery: statusFilterQuery(statusFilter),
     listQuery: statusFilterQuery(statusFilter, filters),
     gridFilterQuery: statusFilterQuery(statusFilter, filters),
-    filterControls: filterControls(filters),
-    filterClear: filterClearLinks('/browsers', statusFilter, filters),
+    filterField: filterField('/browsers', statusFilter, filters),
     filtersActive: Object.keys(filters).length > 0,
     view: 'list',
     canMove: canMoveBrowsers(workspace, movable),
@@ -72,9 +69,18 @@ const renderBrowsers = async (c, filters) => {
   });
 };
 
+routes.get('/filter-suggestions', requireUser, requireWorkspaceRole('User'), async (c) => {
+  const q = c.req.query('q') ?? '';
+  const workspaceId = c.get('workspace').id;
+  if (!/^[A-Za-z0-9_.:-]{1,40}$/.test(q) || c.req.query('w') !== String(workspaceId)) return c.json([]);
+  return c.json(await listFilterTags({ workspaceId, prefix: q.toLowerCase() }));
+});
+
 routes.get('/', requireUser, requireWorkspaceRole('User'), async (c) => {
-  const read = readFilters(c.req.queries());
-  if (read.error) return renderErrorPage(c, 400, { title: 'Invalid filter', message: read.error.message });
-  setHistoryHeader(c, `/browsers${statusFilterQuery(readStatusFilter(c), read.data)}`);
-  return c.html(await renderBrowsers(c, read.data));
+  const read = readBrowserFilters(c.req.queries());
+  if (read.error) return refuseFilter(c, read.error);
+  const url = `/browsers${statusFilterQuery(read.status, read.filters)}`;
+  if (read.changed && !c.req.header('HX-Request')) return c.redirect(url, 303);
+  setHistoryHeader(c, url);
+  return c.html(await renderBrowsers(c, read.status, read.filters));
 });

@@ -159,6 +159,7 @@ test('launch settings normalize tags and reject invalid tags', () => {
     ['qa '],
     ['qa\n'],
     ['qa!'],
+    ['status:qa'],
     ['K'],
     ['a'.repeat(33)],
     [...limit, 'extra']

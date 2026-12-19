@@ -1,86 +1,69 @@
-<% /* hx-select-oob refreshes this toolbar too, so the selected filter, pressed view, and their URLs follow along. */ %>
-<% const path = it.view === 'grid' ? '/browsers/grid' : '/browsers' %>
+<% const path = it.view === 'grid' ? '/browsers/grid' : '/browsers' %> <% const field = it.filterField %>
 <div id="browser-toolbar" class="browser-toolbar">
   <form
     id="browser-filters"
     class="browser-filters"
     action="<%= path %>"
     method="get"
-    hx-target="#browser-view"
+    hx-get="<%= path %>"
+    hx-target="#browser-results"
     hx-select="#browser-view"
-    hx-swap="outerHTML"
+    hx-select-oob="#browser-toolbar"
+    hx-swap="innerHTML"
+    hx-sync="#browser-toolbar:drop"
   >
-    <label for="status-filter">Status</label>
-    <span class="status-filter">
-      <select
-        id="status-filter"
-        name="status"
-        hx-get="<%= path %>"
-        hx-trigger="change"
-        hx-include="#filter-tag"
-        hx-validate="true"
-        hx-select-oob="#browser-toolbar"
-        hx-sync="#browser-toolbar:replace"
-      >
-        <% it.statusFilters.forEach(function(filter) { %> <% const label = filter.charAt(0).toUpperCase() +
-        filter.slice(1) %> <% if (filter === it.statusFilter) { %>
-        <option value="<%= filter %>" selected><%= label %></option>
-        <% } else { %>
-        <option value="<%= filter %>"><%= label %></option>
-        <% } %> <% }) %>
-      </select>
-    </span>
-    <div class="filter-controls">
-      <% it.filterControls.forEach(function(control) { %>
-      <div class="filter-control">
-        <label for="filter-<%= control.key %>"><%= control.label %></label>
-        <span class="filter-input">
-          <input
-            id="filter-<%= control.key %>"
-            type="text"
-            name="<%= control.key %>"
-            value="<%= control.value %>"
-            maxlength="64"
-            pattern="<%= control.pattern %>"
-            title="<%= control.hint %>"
-            autocomplete="off"
-            spellcheck="false"
-            hx-get="<%= path %>"
-            hx-trigger="input changed delay:300ms"
-            hx-include="#status-filter"
-            hx-validate="true"
-            hx-select-oob="#browser-view-toggle, #filter-clear-<%= control.key %>"
-            hx-sync="#browser-toolbar:queue last"
-          />
-          <span id="filter-clear-<%= control.key %>">
-            <% if (it.filterClear[control.key]) { %>
-            <a
-              class="filter-clear"
-              href="<%= it.filterClear[control.key] %>"
-              hx-get="<%= it.filterClear[control.key] %>"
-              hx-select-oob="#browser-toolbar"
-              hx-push-url="true"
-              hx-sync="#browser-toolbar:replace"
-              aria-label="Clear the <%= control.label %> filter"
-              >&times;</a
-            >
-            <% } %>
-          </span>
-        </span>
-      </div>
-      <% }) %>
+    <% if (field.status !== 'active') { %>
+    <input type="hidden" name="status" value="<%= field.status %>" />
+    <% } %> <% field.tags.forEach(function(tag) { %>
+    <input type="hidden" name="tag" value="<%= tag %>" />
+    <% }) %>
+    <div class="pillbox">
+      <ul class="pills" aria-label="Active filters">
+        <% field.pills.forEach(function(pill) { %>
+        <li class="browser-tag filter-pill">
+          <span class="filter-pill-text"><%= pill.text %></span>
+          <a
+            class="filter-pill-remove"
+            href="<%= pill.removeUrl %>"
+            hx-get="<%= pill.removeUrl %>"
+            hx-push-url="true"
+            aria-label="Remove <%= pill.text %>"
+            >&times;</a
+          >
+        </li>
+        <% }) %>
+      </ul>
+      <label for="filter-entry" class="visually-hidden">Add a status or tag filter</label>
+      <input
+        id="filter-entry"
+        type="text"
+        name="filter"
+        placeholder="Add a tag or status:running"
+        pattern="<%= field.pattern %>"
+        title="<%= field.hint %>"
+        autocomplete="off"
+        spellcheck="false"
+        role="combobox"
+        aria-expanded="false"
+        aria-controls="filter-suggestions"
+        aria-autocomplete="list"
+        data-workspace="<%= it.workspace?.id %>"
+        data-statuses="<%= field.statuses.join(' ') %>"
+      />
+      <span class="filter-busy" aria-hidden="true">Filtering...</span>
+      <ul id="filter-suggestions" class="suggestions" role="listbox" aria-label="Suggestions" hidden></ul>
     </div>
   </form>
   <div id="browser-view-toggle" class="view-toggle" role="group" aria-label="Browser view">
     <button
       type="button"
       hx-get="/browsers<%= it.listQuery ?? it.statusQuery %>"
-      hx-target="#browser-view"
+      hx-target="#browser-results"
       hx-select="#browser-view"
       hx-select-oob="#browser-toolbar"
-      hx-swap="outerHTML"
+      hx-swap="innerHTML"
       hx-push-url="true"
-      hx-sync="#browser-toolbar:replace"
+      hx-sync="#browser-toolbar:drop"
       aria-pressed="<%= it.view === 'list' %>"
     >
       <svg class="view-toggle-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
@@ -92,23 +75,24 @@
           stroke-linecap="round"
         />
       </svg>
-      List
+      <span class="view-toggle-label">List</span>
     </button>
     <button
       type="button"
       hx-get="/browsers/grid<%= it.gridFilterQuery ?? it.statusQuery %>"
-      hx-target="#browser-view"
+      hx-target="#browser-results"
       hx-select="#browser-view"
       hx-select-oob="#browser-toolbar"
-      hx-swap="outerHTML"
+      hx-swap="innerHTML"
       hx-push-url="true"
-      hx-sync="#browser-toolbar:replace"
+      hx-sync="#browser-toolbar:drop"
       aria-pressed="<%= it.view === 'grid' %>"
     >
       <svg class="view-toggle-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
         <path d="M2.5 2.5h4.5v4.5H2.5zM9 2.5h4.5v4.5H9zM2.5 9H7v4.5H2.5zM9 9h4.5v4.5H9z" fill="currentColor" />
       </svg>
-      Grid
+      <span class="view-toggle-label">Grid</span>
     </button>
   </div>
 </div>
+<p id="filter-status" class="visually-hidden" role="status" aria-live="polite"></p>
