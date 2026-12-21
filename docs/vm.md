@@ -44,6 +44,7 @@ The services are all in `vm/linux/files`:
 | `guest-ready`      | Writes `remotebrowser: guest ready` to the console once the others are up, so the host can save the snapshot                                                         |
 | `cdp-proxy`        | Exposes CDP on port `9222` of the guest address, which is where QEMU forwards the host port                                                                          |
 | `cdp-trace`        | Writes what the browser's tabs do, e.g. each navigation and its HTTP status, to a serial port that the host saves as `cdp.log`. See [below](#trace)                  |
+| `net-usage`        | Copies the byte counters of the VM's internet traffic from nftables for `cdp-trace`, which reports them. See [Network usage](#network-usage)                         |
 
 ### Browser
 
@@ -85,12 +86,29 @@ Each line is one event as a JSON object, in [JSON Lines](https://jsonlines.org),
 - `tab-crashed`: the tab's renderer is gone, e.g. out of memory. The tab stays open, with nothing in it.
 - `connected` and `disconnected`: the trace starts or stops following the browser, e.g. when it restarts.
 - `recording-started` and `recording-stopped`: the screencast of the tabs starts or stops, as the host turns recording on or off. The frames go to another port, `screencast.rec`.
+- `net-usage`: the bytes that the VM has received (`rx`) and sent (`tx`) on the internet since it started, e.g. `"rx":182341,"tx":40211`. See [Network usage](#network-usage).
 
 The strings keep the escapes of the JSON that the browser sends. A string longer than 1024 bytes is cut, never inside an escape or a character, and the line lists it, e.g. `"truncated":["url"]`, or `"truncated":["from","to"]`. `parseCdpLog` in `src/vm/cdp.js` reads the file into objects such as `{event: 'navigation', time, tab, status: 200, url}`. It skips a last line with no newline, which the guest may still be writing. The app sends the events to its own log too, see [Instrumentation](instrumentation.md#browser-activities).
 
 The program is in C, as the guest has no runtime for a script. Each Dockerfile builds it from `vm/linux/src/cdp-trace.c`. `chromium` starts it, and it connects again when the browser restarts.
 
 A browser started before the app had this serial port has no `cdp.log`. A saved state loads only into the same devices, so each VM keeps the devices that it started with, which its `machine.json` records as `version`, and a VM suspended before an app update still resumes.
+
+### Network usage
+
+The app keeps how many bytes each browser receives and sends on the internet, per minute, for the **Network usage** page of each workspace, and later for quotas and billing.
+
+The guest kernel counts them, as the browser could not change the counts there. In `/etc/nftables.conf`, two nftables counters, `net_rx` and `net_tx`, count every IP packet on `eth0`, except those to or from `10.0.2.2`, which is the host. That leaves out the app's own CDP connections, which can be large, e.g. with screenshots. All of the browser's traffic is counted: its pages through tinyproxy, to an upstream proxy too, and DNS. The counts are of IP packets, so they include the TCP and TLS overhead, which is close to what QEMU sends and receives for the VM on the host.
+
+1. `net-usage` writes the two counters to `/run/net-usage/bytes` every 5 seconds. It runs as root, as reading them needs `CAP_NET_ADMIN`.
+2. `cdp-trace` reads that file each second, and writes a `net-usage` event to `cdp.log` when it changed, so an idle VM adds no lines.
+3. The app reads `cdp.log` (see [Instrumentation](instrumentation.md#browser-activities)). Each event has the running totals, and the app adds what is new since the last one to the minute of the event, in the `browser_network_usage` table. It keeps the last totals of each browser in `browser_instances`, so an event that is read twice, or lost, changes nothing. It does not send these events to its log, as there are so many.
+
+The counters are in the VM's memory, so they keep counting across a suspend and resume. They start from the snapshot, which used next to nothing. The VM never reboots: a reboot ends it. The usage of up to the last 5 seconds before a browser is terminated is lost.
+
+The rows of `browser_network_usage` have no foreign key to the browser, so they stay after the browser is deleted. Deleting the workspace deletes them.
+
+A VM started from an image before this has no `net-usage` events, and shows no usage.
 
 ### Isolation
 

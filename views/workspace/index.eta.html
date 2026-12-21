@@ -91,6 +91,39 @@ the swap only on an element with the same id. */ %>
       <% } %>
     </div>
     <aside class="dashboard-rail">
+      <section class="dashboard-card dashboard-usage" aria-labelledby="dashboard-usage-title">
+        <div class="dashboard-card-head">
+          <h2 id="dashboard-usage-title">Network usage</h2>
+          <a href="/usage" id="usage-link">View details →</a>
+        </div>
+        <% if (it.usage) { %>
+        <dl class="dashboard-usage-stats">
+          <div>
+            <dt>Received</dt>
+            <dd><%= it.usage.rx %></dd>
+            <dd class="dashboard-usage-bar dashboard-usage-bar-rx">
+              <svg viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true">
+                <rect width="100" height="6" />
+                <rect width="<%= it.usage.rxBar %>" height="6" />
+              </svg>
+            </dd>
+          </div>
+          <div>
+            <dt>Sent</dt>
+            <dd><%= it.usage.tx %></dd>
+            <dd class="dashboard-usage-bar dashboard-usage-bar-tx">
+              <svg viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true">
+                <rect width="100" height="6" />
+                <rect width="<%= it.usage.txBar %>" height="6" />
+              </svg>
+            </dd>
+          </div>
+        </dl>
+        <p class="dashboard-usage-window">Last <%= it.usage.label %></p>
+        <% } else { %>
+        <p>See how much the browsers in this workspace sent and received.</p>
+        <% } %>
+      </section>
       <section class="dashboard-card" aria-labelledby="dashboard-api-keys-title">
         <h2 id="dashboard-api-keys-title">API keys</h2>
         <% if (it.apiKeyCount === 0) { %>

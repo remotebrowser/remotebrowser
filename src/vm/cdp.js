@@ -66,6 +66,8 @@ const POLL_MS = 2000;
 const CHUNK_BYTES = 1 << 20;
 const OFFSET_FILE = 'cdp.log.offset';
 const WARN_EVENTS = new Set(['tab-crashed', 'navigation-failed']);
+// Too frequent for the log; onEvent takes them.
+const QUIET_EVENTS = new Set(['net-usage']);
 
 /**
  * Log attributes of one event; filter secrets in URLs here if needed.
@@ -87,7 +89,14 @@ const readOffset = async (dir) => {
   return Number.isSafeInteger(offset) && offset > 0 ? offset : 0;
 };
 
-const createCdpLogForwarder = ({ machinesDir, log = consola, pollMs = POLL_MS }) => {
+/**
+ * @param {object} options
+ * @param {string} options.machinesDir
+ * @param {(browserId: string, event: Record<string, unknown> & {event: string, time: string}) => unknown} [options.onEvent]
+ *   also gets each event, e.g. for usage accounting; the pass waits for it.
+ */
+const createCdpLogForwarder = ({ machinesDir, log = consola, pollMs = POLL_MS, onEvent = undefined }) => {
+  let listener = onEvent;
   // One pass per browser at a time, so no line is sent twice.
   /** @type {Map<string, Promise<void>>} */
   const passes = new Map();
@@ -96,12 +105,25 @@ const createCdpLogForwarder = ({ machinesDir, log = consola, pollMs = POLL_MS })
   /** @type {Promise<void> | null} */
   let polling = null;
 
-  const send = (browserId, line) => {
+  const send = async (browserId, line) => {
     const event = parseCdpLogLine(line);
     if (!event) return;
-    const level = WARN_EVENTS.has(event.event) ? 'warn' : 'info';
-    // A fixed message keeps log cardinality low; the event and browser are attributes.
-    log[level]('BROWSER activity', cdpLogAttributes(browserId, event));
+    if (!QUIET_EVENTS.has(event.event)) {
+      const level = WARN_EVENTS.has(event.event) ? 'warn' : 'info';
+      // A fixed message keeps log cardinality low; the event and browser are attributes.
+      log[level]('BROWSER activity', cdpLogAttributes(browserId, event));
+    }
+    if (!listener) return;
+    try {
+      await listener(browserId, event);
+    } catch (error) {
+      log.warn('BROWSER unable to handle a cdp.log event', {
+        'event.domain': 'cdp',
+        'rb.browser_id': browserId,
+        'rb.cdp_event': event.event,
+        'error.type': error instanceof Error ? error.message : String(error)
+      });
+    }
   };
 
   // A partial last line waits for the next pass.
@@ -129,7 +151,7 @@ const createCdpLogForwarder = ({ machinesDir, log = consola, pollMs = POLL_MS })
           if (bytesRead === CHUNK_BYTES) offset += bytesRead;
           break;
         }
-        for (const line of buffer.toString('utf8', 0, end).split('\n')) send(browserId, line);
+        for (const line of buffer.toString('utf8', 0, end).split('\n')) await send(browserId, line);
         offset += end + 1;
       }
       if (offset !== start) await writeFile(path.join(dir, OFFSET_FILE), String(offset));
@@ -166,7 +188,9 @@ const createCdpLogForwarder = ({ machinesDir, log = consola, pollMs = POLL_MS })
     await Promise.all(names.filter(isWellFormedBrowserId).map(forward));
   };
 
-  const start = () => {
+  /** @param {{onEvent?: typeof onEvent}} [options] */
+  const start = ({ onEvent: handler } = {}) => {
+    if (handler) listener = handler;
     if (timer) return;
     const tick = () => {
       // A slow disk must not stack passes.

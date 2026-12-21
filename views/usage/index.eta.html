@@ -1,0 +1,172 @@
+<% layout('/layout', { title: 'Remote Browser - Network usage' }) %> <%~ include('/partials/topnav', it) %> <%~
+include('/partials/breadcrumbs', it) %>
+<script src="/htmx.min.js"></script>
+<script src="/usage-chart.js" defer></script>
+<% /* Refreshed each minute, as the chart is per minute. usage-chart.js sets the chart up again after each swap. */ %>
+<main hx-get="<%= it.selfHref %>" hx-trigger="every 60s" hx-select="main" hx-swap="outerHTML">
+  <article class="usage">
+    <h1>Network usage</h1>
+    <p class="usage-intro">
+      The internet traffic of <% if (it.browser) { %>
+      <strong><%= it.browser.browserName %></strong> (<a href="<%= it.allBrowsersHref %>" id="usage-all-link"
+        >show all browsers</a
+      >)<% } else { %>the browsers in this workspace<% } %>, <%= it.perBucket %>. Times are in
+      <span class="usage-zone">UTC</span>.
+    </p>
+
+    <nav class="usage-range" aria-label="Time range">
+      <% it.ranges.forEach(function(r) { %> <% if (r.current) { %>
+      <a href="<%= r.href %>" id="usage-range-<%= r.key %>" aria-current="page"><%= r.label %></a>
+      <% } else { %>
+      <a href="<%= r.href %>" id="usage-range-<%= r.key %>"><%= r.label %></a>
+      <% } %> <% }) %>
+    </nav>
+
+    <% if (it.failed) { %>
+    <p class="usage-error" role="alert">Some usage could not be loaded. Try again in a moment.</p>
+    <% } %>
+
+    <dl class="usage-stats">
+      <div>
+        <dt><span class="usage-key usage-key-rx" aria-hidden="true"></span>Received</dt>
+        <dd><%= it.rxTotal %></dd>
+      </div>
+      <div>
+        <dt><span class="usage-key usage-key-tx" aria-hidden="true"></span>Sent</dt>
+        <dd><%= it.txTotal %></dd>
+      </div>
+      <div>
+        <dt>Busiest <%= it.perBucket.replace('per ', '') %></dt>
+        <dd>
+          <% if (it.peak) { %><%= it.peak.total %>
+          <time class="usage-local" datetime="<%= it.peak.at %>"><%= it.peak.at.slice(0, 16).replace('T', ' ') %></time>
+          <% } else { %>None<% } %>
+        </dd>
+      </div>
+    </dl>
+
+    <figure class="usage-chart" data-range="<%= it.range %>">
+      <svg
+        viewBox="0 0 <%= it.chart.width %> <%= it.chart.height %>"
+        role="img"
+        aria-label="Bytes received and sent <%= it.perBucket %>"
+        tabindex="0"
+      >
+        <g class="usage-grid">
+          <% it.chart.yTicks.forEach(function(tick) { %>
+          <line x1="<%= it.chart.plot.left %>" x2="<%= it.chart.plot.right %>" y1="<%= tick.y %>" y2="<%= tick.y %>" />
+          <text x="<%= it.chart.plot.left - 8 %>" y="<%= tick.y %>" text-anchor="end" dominant-baseline="middle">
+            <%= tick.label %>
+          </text>
+          <% }) %> <% it.chart.xTicks.forEach(function(tick) { %>
+          <text
+            class="usage-local"
+            x="<%= tick.x %>"
+            y="<%= it.chart.height - 8 %>"
+            text-anchor="middle"
+            data-time="<%= tick.timestamp %>"
+          >
+            <%= tick.label %>
+          </text>
+          <% }) %>
+        </g>
+        <path class="usage-line usage-line-tx" d="<%= it.chart.txPath %>" />
+        <path class="usage-line usage-line-rx" d="<%= it.chart.rxPath %>" />
+        <text
+          class="usage-end-label"
+          x="<%= it.chart.labelX %>"
+          y="<%= it.chart.rxLabelY %>"
+          dominant-baseline="middle"
+        >
+          Received
+        </text>
+        <text
+          class="usage-end-label"
+          x="<%= it.chart.labelX %>"
+          y="<%= it.chart.txLabelY %>"
+          dominant-baseline="middle"
+        >
+          Sent
+        </text>
+        <line
+          class="usage-crosshair"
+          y1="<%= it.chart.plot.top %>"
+          y2="<%= it.chart.plot.bottom %>"
+          x1="0"
+          x2="0"
+          hidden
+        />
+        <rect
+          class="usage-hit"
+          x="<%= it.chart.plot.left %>"
+          y="<%= it.chart.plot.top %>"
+          width="<%= it.chart.plot.right - it.chart.plot.left %>"
+          height="<%= it.chart.plot.bottom - it.chart.plot.top %>"
+        />
+      </svg>
+      <div class="usage-tooltip" role="status" hidden></div>
+      <script type="application/json" class="usage-points">
+        <%~ JSON.stringify(it.points) %>
+      </script>
+    </figure>
+
+    <% if (it.hasTraffic) { %>
+    <details class="usage-table">
+      <summary>Show as a table</summary>
+      <table class="roster-table">
+        <thead>
+          <tr>
+            <th>Time</th>
+            <th>Received</th>
+            <th>Sent</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% it.rows.forEach(function(row) { %>
+          <tr>
+            <td>
+              <time class="usage-local" datetime="<%= row.at %>"><%= row.at.slice(0, 16).replace('T', ' ') %></time>
+            </td>
+            <td><%= row.rx %></td>
+            <td><%= row.tx %></td>
+          </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </details>
+    <% } %>
+
+    <h2>By browser</h2>
+    <% if (it.browsers.length === 0) { %>
+    <p>No browser used the network in this time range.</p>
+    <% } else { %>
+    <table class="roster-table usage-browsers">
+      <thead>
+        <tr>
+          <th>Browser</th>
+          <th>Received</th>
+          <th>Sent</th>
+          <th>Total</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% it.browsers.forEach(function(row) { %>
+        <tr aria-current="<%= row.selected ? 'true' : 'false' %>">
+          <td>
+            <% if (row.href) { %>
+            <a href="<%= row.href %>"><%= row.browserName %></a>
+            <span class="usage-status"><%= row.status %></span>
+            <% } else { %>
+            <span class="usage-deleted">Deleted browser</span>
+            <% } %>
+          </td>
+          <td><%= row.rx %></td>
+          <td><%= row.tx %></td>
+          <td><%= row.total %></td>
+        </tr>
+        <% }) %>
+      </tbody>
+    </table>
+    <% } %>
+  </article>
+</main>

@@ -1,0 +1,15 @@
+#!/bin/sh
+# cdp-trace may not read the nftables counters itself, so copy them to a file as "<rx> <tx>".
+set -eu
+out=/run/net-usage/bytes
+
+while :; do
+  nft list counters table ip rb | awk '
+    $1 == "counter" { name = $2 }
+    $1 == "packets" { bytes[name] = $4 }
+    END { if (("net_rx" in bytes) && ("net_tx" in bytes)) print bytes["net_rx"], bytes["net_tx"] }
+  ' >"$out.tmp" || true
+  # A rename, so cdp-trace never reads half a line.
+  if [ -s "$out.tmp" ]; then mv "$out.tmp" "$out"; fi
+  sleep 5
+done

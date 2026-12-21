@@ -3277,3 +3277,259 @@ footer {
     text-transform: lowercase;
   }
 }
+
+/* Network usage dashboard (views/usage/index.eta.html). */
+.usage,
+.dashboard-usage {
+  --usage-rx: light-dark(#257de0, #338ced);
+  --usage-tx: light-dark(#f47230, #e76624);
+}
+
+.usage-intro {
+  color: var(--text-muted);
+}
+
+.usage-range {
+  display: flex;
+  width: fit-content;
+  margin: 1rem 0;
+}
+
+.usage-range a {
+  padding: 0.375rem 0.875rem;
+  color: var(--text);
+  text-decoration: none;
+  background-color: var(--surface);
+  border: 1px solid var(--border-strong);
+}
+
+.usage-range a + a {
+  margin-left: -1px;
+}
+
+.usage-range a:first-child {
+  border-radius: var(--radius) 0 0 var(--radius);
+}
+
+.usage-range a:last-child {
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+
+.usage-range a:hover {
+  background-color: var(--fill-soft);
+}
+
+.usage-range a[aria-current='page'] {
+  background-color: var(--fill);
+  font-weight: 600;
+}
+
+.usage-error {
+  color: var(--danger-text);
+}
+
+.usage-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem 2.5rem;
+  margin: 1rem 0;
+}
+
+.usage-stats dt {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.usage-stats dd {
+  margin: 0.25rem 0 0;
+  font-size: 1.5rem;
+  font-weight: 600;
+}
+
+.usage-stats time {
+  display: block;
+  font-size: 0.85rem;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.usage-key {
+  display: inline-block;
+  width: 0.875rem;
+  height: 2px;
+  margin-right: 0.375rem;
+  vertical-align: middle;
+  border-radius: 1px;
+}
+
+.usage-key-rx {
+  background-color: var(--usage-rx);
+}
+
+.usage-key-tx {
+  background-color: var(--usage-tx);
+}
+
+.usage-chart {
+  position: relative;
+  margin: 0;
+  padding: 0.5rem 0;
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+
+.usage-chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  font-size: 12px;
+}
+
+.usage-chart svg:focus-visible {
+  outline-offset: -2px;
+}
+
+.usage-grid line {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.usage-grid text,
+.usage-end-label {
+  fill: var(--text-muted);
+}
+
+.usage-line {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.usage-line-rx {
+  stroke: var(--usage-rx);
+}
+
+.usage-line-tx {
+  stroke: var(--usage-tx);
+}
+
+.usage-crosshair {
+  stroke: var(--text-faint);
+  stroke-width: 1;
+}
+
+.usage-hit {
+  fill: transparent;
+}
+
+.usage-tooltip {
+  position: absolute;
+  top: 1rem;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  pointer-events: none;
+  background-color: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.15);
+}
+
+.usage-tooltip strong {
+  color: var(--text);
+}
+
+.usage-table {
+  margin: 0.75rem 0;
+}
+
+.usage-table summary {
+  cursor: pointer;
+  color: var(--link);
+}
+
+.usage-browsers {
+  max-width: none;
+}
+
+.usage-browsers :is(th, td):not(:first-child) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.usage-browsers tr[aria-current='true'] {
+  background-color: var(--fill-soft);
+}
+
+.usage-status,
+.usage-deleted {
+  margin-left: 0.375rem;
+  font-size: 0.85rem;
+  color: var(--text-faint);
+}
+
+.dashboard-card-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.dashboard-card-head a {
+  font-size: 0.9rem;
+}
+
+.dashboard-usage .dashboard-usage-window {
+  margin: 0.75rem 0 0;
+  font-size: 0.7rem;
+  color: var(--text-faint);
+}
+
+.dashboard-usage-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin: 0;
+}
+
+.dashboard-usage-stats > div + div {
+  padding-left: 1rem;
+  border-left: 1px solid var(--border);
+}
+
+.dashboard-usage-stats dt {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.dashboard-usage-stats dd {
+  margin: 0.25rem 0 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.dashboard-usage-stats .dashboard-usage-bar {
+  margin-top: 0.5rem;
+  line-height: 0;
+}
+
+.dashboard-usage-bar svg {
+  width: 100%;
+  height: 6px;
+  border-radius: 3px;
+}
+
+.dashboard-usage-bar rect:first-child {
+  fill: var(--fill);
+}
+
+.dashboard-usage-bar-rx rect + rect {
+  fill: var(--usage-rx);
+}
+
+.dashboard-usage-bar-tx rect + rect {
+  fill: var(--usage-tx);
+}

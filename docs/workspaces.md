@@ -26,6 +26,12 @@ You work in one workspace at a time, chosen per sign-in session. Use the workspa
 
 Each form remembers the workspace it was shown for. If you switch in another tab and then submit an old form, Remote Browser rejects it with HTTP 409 and asks you to reload. This stops a change from landing in the wrong workspace.
 
+## Network usage
+
+The **Network usage** page, linked from the workspace's home page, shows how many bytes the browsers in the workspace received and sent on the internet, per minute, over the last hour, 6 hours, or 24 hours, or per 10 minutes over 7 days. Below the chart, each browser has its total for that time. Click a browser to see only its own usage. The page updates each minute. Every member can see it.
+
+The usage of a browser stays after it is terminated. See [VM](vm.md#network-usage) for how it is counted.
+
 ## Roles
 
 A shared workspace has three roles:

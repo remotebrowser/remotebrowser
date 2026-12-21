@@ -84,7 +84,7 @@ COPY fedora-44/files/ /
 # Chromium is not enabled: chromium-start.timer starts it, once a VM starts
 # from the snapshot.
 RUN systemctl enable systemd-networkd nftables tinyproxy tinyproxy-upstream.path \
-        screen-resolution.path screen-scale.path seatd display cdp-proxy guest-ready \
+        screen-resolution.path screen-scale.path seatd display cdp-proxy net-usage guest-ready \
         chromium-start.timer \
     # Nothing in the VM needs these, and each one slows the boot. Fedora's
     # presets enable the rest, and they would be in the snapshot's memory.

@@ -12,6 +12,7 @@ import { stopScreenshots } from './screenshots.js';
 import { stopScreens } from './screens.js';
 import { stopScreencasts } from './screencast.js';
 import { browserMonitors } from './browser.js';
+import { recordGuestEvent } from './network-usage.js';
 import { canGenerateCode, startHarness, stopHarness, warmUpChecker } from './llm/harness.js';
 
 // Opens the database and runs migrations in every environment: Postgres when
@@ -43,7 +44,7 @@ if (accel === 'tcg') {
 // Building the image takes minutes, so the server does not wait for it.
 void bootstrapVm();
 
-vms.startCdpLog();
+vms.startCdpLog({ onEvent: recordGuestEvent });
 vms.startRecorder();
 
 const server = serve({ fetch: app.fetch, hostname: config.host, port: config.port }, () => {
