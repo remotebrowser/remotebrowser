@@ -22,6 +22,7 @@ nav = [
     { "AI chat apps" = [
       "integrations/ai-chat-apps/index.md",
       { "Claude" = "integrations/claude-ai.md" },
+      { "ChatGPT" = "integrations/chatgpt.md" },
     ] },
     { "Coding assistants" = [
       "integrations/coding-assistants/index.md",
