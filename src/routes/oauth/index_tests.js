@@ -8,7 +8,7 @@ process.env.PGLITE_DATA_DIR = 'memory://';
 const { createSessionCookie } = await import('../../auth/session.js');
 const { sign } = await import('../../auth/signing.js');
 const { routes, wellKnown } = await import('./index.js');
-const { routes: registerRoutes } = await import('../mcp-clients/register.js');
+const { routes: mcpRoutes } = await import('../mcp/index.js');
 const { authenticateMcpToken } = await import('../../middleware/apikey.js');
 const { listCliSessionsByUser } = await import('../../models/cli.js');
 const { findOrCreateUser } = await import('../../models/users.js');
@@ -47,7 +47,7 @@ test.afterEach(async () => {
 const setupApp = () => {
   const app = new Hono();
   app.route('/oauth', routes);
-  app.route('/mcp-clients', registerRoutes);
+  app.route('/mcp', mcpRoutes);
   app.route('/.well-known', wellKnown);
   return app;
 };
@@ -136,7 +136,7 @@ test('the authorization server metadata offers client ID metadata documents, reg
   assert.equal(metadata.client_id_metadata_document_supported, true);
   assert.deepEqual(metadata.code_challenge_methods_supported, ['S256']);
   assert.deepEqual(metadata.token_endpoint_auth_methods_supported, ['none']);
-  assert.equal(metadata.registration_endpoint, 'http://localhost/mcp-clients/register');
+  assert.equal(metadata.registration_endpoint, 'http://localhost/mcp/register');
 });
 
 test('GET /oauth/authorize sends the user to a short consent page', async () => {
@@ -278,7 +278,7 @@ test('an unknown grant type gets unsupported_grant_type', async () => {
 const GEMINI_REDIRECT_URI = 'https://gemini.example/oauth/callback';
 
 const register = (body) =>
-  setupApp().request('/mcp-clients/register', {
+  setupApp().request('/mcp/register', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body)
@@ -351,7 +351,7 @@ test('registering a plain http redirect URI that is not loopback gets invalid_re
 });
 
 test('registering with a body that is not JSON gets invalid_client_metadata', async () => {
-  const res = await setupApp().request('/mcp-clients/register', { method: 'POST', body: 'nope' });
+  const res = await setupApp().request('/mcp/register', { method: 'POST', body: 'nope' });
   assert.equal(res.status, 400);
   assert.equal((await res.json()).error, 'invalid_client_metadata');
 });

@@ -36,7 +36,7 @@ wellKnown.get('/oauth-authorization-server', (c) => {
     issuer: origin,
     authorization_endpoint: `${origin}/oauth/authorize`,
     token_endpoint: `${origin}/oauth/token`,
-    registration_endpoint: `${origin}/mcp-clients/register`,
+    registration_endpoint: `${origin}/mcp/register`,
     response_types_supported: ['code'],
     grant_types_supported: ['authorization_code'],
     code_challenge_methods_supported: ['S256'],

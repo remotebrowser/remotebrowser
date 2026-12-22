@@ -10,6 +10,7 @@ import { SCREEN_RESOLUTIONS, SCREEN_SCALES } from '../browsers/launch.js';
 import { LISTED_STATUSES, configResponse, describeBrowser } from '../api/views.js';
 import { readSettings, launch, loadBrowser, terminate, suspend, resume, configure } from '../api/actions.js';
 import { callPageTool, listPageTools } from './page.js';
+import { routes as register } from './register.js';
 
 export const routes = new Hono();
 
@@ -33,6 +34,9 @@ const pointToLogin = async (c, next) => {
     );
   }
 };
+
+// Must stay above the token check: a client registers before it has a token.
+routes.route('/', register);
 
 routes.use('*', sameOriginOnly, pointToLogin, requireMcpToken);
 
