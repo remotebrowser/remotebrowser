@@ -14,13 +14,13 @@ const mapClient = (r) => ({
   createdTimestamp: Number(r.created_timestamp)
 });
 
-const createOauthClient = async ({ clientName, redirectUris, now = Date.now() }) => {
+const createRegisteredMcpClient = async ({ clientName, redirectUris, now = Date.now() }) => {
   const clientId = `${CLIENT_ID_PREFIX}${crypto.randomBytes(16).toString('base64url')}`;
   try {
     const r = await (
       await db()
     ).query(
-      `INSERT INTO oauth_clients(client_id,client_name,redirect_uris,created_timestamp)
+      `INSERT INTO registered_mcp_clients(client_id,client_name,redirect_uris,created_timestamp)
        VALUES($1,$2,$3,$4) RETURNING *`,
       [clientId, clientName, JSON.stringify(redirectUris), now]
     );
@@ -30,13 +30,13 @@ const createOauthClient = async ({ clientName, redirectUris, now = Date.now() })
   }
 };
 
-const findOauthClient = async ({ clientId }) => {
+const findRegisteredMcpClient = async ({ clientId }) => {
   try {
-    const r = await (await db()).query(`SELECT * FROM oauth_clients WHERE client_id=$1`, [clientId]);
+    const r = await (await db()).query(`SELECT * FROM registered_mcp_clients WHERE client_id=$1`, [clientId]);
     return { data: r.rows[0] ? mapClient(r.rows[0]) : null };
   } catch (e) {
     return { error: e.message };
   }
 };
 
-export { createOauthClient, findOauthClient, isRegisteredClientId };
+export { createRegisteredMcpClient, findRegisteredMcpClient, isRegisteredClientId };
