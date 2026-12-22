@@ -1,6 +1,6 @@
 import { getDatabase } from '../db/database.js';
 import { generateShortId } from '../id.js';
-import { setPersonalWorkspaceId } from './users.js';
+import { setPersonalWorkspaceId, hashToken } from './users.js';
 
 const db = () => getDatabase();
 const PERSONAL_WORKSPACE_NAME = 'Personal';
@@ -19,7 +19,9 @@ const mapInvitation = (r) => ({
   workspaceId: r.workspace_id,
   email: r.email,
   role: r.role,
-  workspaceName: r.workspace_name
+  workspaceName: r.workspace_name,
+  invitedByEmail: r.invited_by_email,
+  linkExpiresAt: r.link_expires_timestamp === null ? null : Number(r.link_expires_timestamp)
 });
 
 // Repair reuses an explicit id, so the column list changes when one is given.
@@ -215,6 +217,77 @@ const listInvitationsByWorkspace = async ({ workspaceId }) => {
   return { data: r.rows.map(mapInvitation) };
 };
 
+const getInvitation = async ({ workspaceId, email }) => {
+  try {
+    const r = await (
+      await db()
+    ).query('SELECT * FROM invitations WHERE workspace_id=$1 AND email=$2', [workspaceId, email]);
+    return { data: r.rows[0] ? mapInvitation(r.rows[0]) : null };
+  } catch (e) {
+    return { error: e.message };
+  }
+};
+
+const revokeOlderInvitationLinks = (tx, invitationId) =>
+  tx.query(
+    'DELETE FROM signin_codes WHERE code_hash IN (SELECT code_hash FROM invitation_links WHERE invitation_id=$1)',
+    [invitationId]
+  );
+
+const replaceInvitationLink = async ({ workspaceId, email, token, expires, invitedByEmail }) => {
+  try {
+    return await (
+      await db()
+    ).transaction(async (tx) => {
+      const updated = await tx.query(
+        'UPDATE invitations SET link_expires_timestamp=$3, invited_by_email=$4 WHERE workspace_id=$1 AND email=$2 RETURNING id',
+        [workspaceId, email, expires, invitedByEmail]
+      );
+      if (updated.rows.length === 0) return { error: 'NOT_FOUND' };
+      const invitationId = updated.rows[0].id;
+      await revokeOlderInvitationLinks(tx, invitationId);
+      await tx.query('INSERT INTO invitation_links(code_hash, invitation_id) VALUES($1,$2)', [
+        hashToken(token),
+        invitationId
+      ]);
+      return { data: true };
+    });
+  } catch (e) {
+    return { error: e.message };
+  }
+};
+
+const findInvitationByLinkToken = async ({ token }) => {
+  try {
+    const r = await (
+      await db()
+    ).query(
+      'SELECT invitations.* FROM invitation_links JOIN invitations ON invitations.id = invitation_links.invitation_id WHERE invitation_links.code_hash=$1',
+      [hashToken(token)]
+    );
+    return { data: r.rows[0] ? mapInvitation(r.rows[0]) : null };
+  } catch (e) {
+    return { error: e.message };
+  }
+};
+
+const expireInvitationLinksForTests = async ({ email, now = Date.now() }) => {
+  try {
+    return await (
+      await db()
+    ).transaction(async (tx) => {
+      const updated = await tx.query('UPDATE invitations SET link_expires_timestamp=$2 WHERE email=$1 RETURNING id', [
+        email,
+        now
+      ]);
+      for (const { id } of updated.rows) await revokeOlderInvitationLinks(tx, id);
+      return { data: updated.rowCount };
+    });
+  } catch (e) {
+    return { error: e.message };
+  }
+};
+
 const claimInvitationsForUser = async ({ userId, email }) => {
   const invitations = await listInvitationsByEmail({ email });
   if (invitations.error) {
@@ -352,6 +425,10 @@ export {
   listInvitationsByEmail,
   listInvitationsByWorkspace,
   claimInvitationsForUser,
+  getInvitation,
+  replaceInvitationLink,
+  findInvitationByLinkToken,
+  expireInvitationLinksForTests,
   transferOwnership,
   renameWorkspace,
   deleteWorkspaceCascade

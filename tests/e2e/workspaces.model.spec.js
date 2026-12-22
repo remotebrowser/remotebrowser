@@ -65,14 +65,13 @@ const workspaceMachine = createMachine({
       on: {
         SUBMIT_BAD_EMAIL: { target: 'badEmailRejected' },
         SUBMIT_INVITE: ({ context }) =>
-          context.joined ? undefined : { target: 'inviteSent', context: { ...context, invited: true } },
+          context.joined ? undefined : { target: 'roster', context: { ...context, invited: true } },
         INVITE_MEMBER: ({ context }) => (context.joined ? { target: 'memberRejected' } : undefined),
         CANCEL: { target: 'roster' }
       }
     },
     badEmailRejected: { on: { CANCEL: { target: 'roster' } } },
     memberRejected: { on: { CANCEL: { target: 'roster' } } },
-    inviteSent: { on: { BACK_TO_ROSTER: { target: 'roster' } } },
     renaming: {
       on: {
         RENAME_BLANK: { target: 'renameRejected' },
@@ -110,7 +109,7 @@ const workspaceMachine = createMachine({
 });
 
 const fetchLatestNonce = async (email) => {
-  const response = await fetch(`http://localhost:3000/dev/nonces?email=${encodeURIComponent(email)}`);
+  const response = await fetch(`${process.env.E2E_BASE_URL}/dev/nonces?email=${encodeURIComponent(email)}`);
   const { nonce } = await response.json();
   return nonce;
 };
@@ -221,7 +220,6 @@ const pageSut = (page, testInfo) => {
         await page.getByRole('button', { name: 'Send invite' }).click();
       },
       CANCEL: (page) => page.getByRole('link', { name: 'Cancel' }).click(),
-      BACK_TO_ROSTER: (page) => page.getByLabel('Breadcrumb').getByRole('link', { name: 'Collaborators' }).click(),
       COLLABORATOR_JOINS: async (page) => {
         const collaborator = await collaboratorPage();
         await signIn(collaborator, collaboratorEmail, '/workspaces');
@@ -364,7 +362,7 @@ const pageSut = (page, testInfo) => {
         await expect(page.getByLabel('Workspace name')).toBeVisible();
       },
       roster: async (page, { context }) => {
-        await expect(page).toHaveURL('/workspace');
+        await expect(page).toHaveURL(/\/workspace(\?(invited|resent)=[^&]+)?$/);
         await expect(
           page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: currentName, exact: true })
         ).toBeVisible();
@@ -383,10 +381,6 @@ const pageSut = (page, testInfo) => {
       },
       memberRejected: async (page) => {
         await expect(page.getByRole('alert')).toHaveText('That person is already a collaborator.');
-      },
-      inviteSent: async (page) => {
-        await expect(page).toHaveURL(/\/workspace\/invite\/sent\?email=/);
-        await expect(page.getByText(collaboratorEmail)).toBeVisible();
       },
       renaming: async (page) => {
         await expect(page).toHaveURL('/workspace/rename');

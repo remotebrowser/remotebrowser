@@ -3,6 +3,7 @@ import { config } from '../config.js';
 import { latestSignInCode } from '../auth/magic.js';
 import { requireUser } from '../middleware/auth.js';
 import { launchBrowserInstance, updateBrowserInstanceStatus } from '../models/browsers.js';
+import { expireInvitationLinksForTests } from '../models/workspaces.js';
 
 export const routes = new Hono();
 
@@ -14,6 +15,14 @@ if (!config.isProduction) {
     const nonce = email ? latestSignInCode(email) : null;
     if (!nonce) return c.json({ nonce: null }, 404);
     return c.json({ nonce });
+  });
+
+  routes.post('/invitations/expire', async (c) => {
+    const email = (c.req.query('email') || '').trim().toLowerCase();
+    if (!email) return c.json({ error: 'email is required' }, 400);
+    const expired = await expireInvitationLinksForTests({ email });
+    if (expired.error) return c.json({ error: expired.error }, 500);
+    return c.json({ expired: expired.data });
   });
 
   routes.post('/browsers', requireUser, async (c) => {
