@@ -94,10 +94,25 @@ const UNPACK_SCRIPT = `
   cp "$(ls /rootfs/boot/initrd.img-* | sort -V | tail -n 1)" "/out/$NAME.initrd"
   # Headroom for the browser profile and caches; the overlay only grows as used.
   size=$(( $(du -sm /rootfs | cut -f1) * 3 / 2 + 2048 ))
+  sums() { (cd "$1" && find . -type f -print0 | sort -z | xargs -0 md5sum); }
+  sums /rootfs >/tmp/rootfs.md5
   mke2fs -q -t ext4 -L rootfs -d /rootfs /tmp/rootfs.ext4 "\${size}M"
   # Each copy is a few GB; drop the previous one as soon as it is used up.
   rm -rf /rootfs
+  mkdir /readback
+  debugfs -R "rdump / /readback" /tmp/rootfs.ext4
+  sums /readback >/tmp/readback.md5
+  rm -rf /readback
+  if ! cmp -s /tmp/rootfs.md5 /tmp/readback.md5; then
+    echo "The image does not hold the files of the rootfs. First differences:"
+    diff /tmp/rootfs.md5 /tmp/readback.md5 | head -n 20
+    exit 1
+  fi
   qemu-img convert -c -f raw -O qcow2 /tmp/rootfs.ext4 "/out/$NAME.qcow2"
+  qemu-img compare -f raw -F qcow2 /tmp/rootfs.ext4 "/out/$NAME.qcow2" || {
+    echo "The qcow2 image differs from the disk it was made from."
+    exit 1
+  }
   rm /tmp/rootfs.ext4
   # The kernel may be 0600; the app user must read all three.
   chmod 0644 "/out/$NAME".*
