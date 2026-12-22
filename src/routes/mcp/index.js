@@ -3,6 +3,7 @@ import { consola } from 'consola/basic';
 import { z } from 'zod';
 import { McpServer, createMcpHandler } from '@modelcontextprotocol/server';
 import { requireMcpToken } from '../../middleware/apikey.js';
+import { routes as register } from './register.js';
 import { absoluteOrigin } from '../../origin.js';
 import { listBrowserInstancesByWorkspace } from '../../models/browsers.js';
 import { BROWSER_APPS, DEFAULT_BROWSER_APP, DEFAULT_OS, OSES } from '../../vm/index.js';
@@ -33,6 +34,9 @@ const pointToLogin = async (c, next) => {
     );
   }
 };
+
+// Clients register before they have a token, so this stays above the token check.
+routes.route('/register', register);
 
 routes.use('*', sameOriginOnly, pointToLogin, requireMcpToken);
 

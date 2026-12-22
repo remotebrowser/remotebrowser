@@ -17,6 +17,7 @@ import { formString } from '../../form.js';
 import { loadWorkspaces } from '../activate.js';
 import { formatRelativeTime } from '../apikeys/index.js';
 import { fetchClientMetadata, redirectUriAllowed } from './client.js';
+import { isRegisteredClientId, readRegisteredClient } from '../mcp/registered-client.js';
 
 export const routes = new Hono();
 export const wellKnown = new Hono();
@@ -35,6 +36,7 @@ wellKnown.get('/oauth-authorization-server', (c) => {
     issuer: origin,
     authorization_endpoint: `${origin}/oauth/authorize`,
     token_endpoint: `${origin}/oauth/token`,
+    registration_endpoint: `${origin}/mcp/register`,
     response_types_supported: ['code'],
     grant_types_supported: ['authorization_code'],
     code_challenge_methods_supported: ['S256'],
@@ -53,9 +55,22 @@ const sendBack = (c, redirectUri, params) => {
   return c.redirect(url.toString(), 302);
 };
 
+const loadClient = async (clientId) =>
+  isRegisteredClientId(clientId) ? readRegisteredClient(clientId) : fetchClientMetadata(clientId);
+
+const REGISTERED_CLIENT_HOST = 'Registered on this server';
+
+const UNNAMED_CLIENT_NAME = 'Unnamed client';
+
+const describeClientHost = (clientId) =>
+  isRegisteredClientId(clientId) ? REGISTERED_CLIENT_HOST : new URL(clientId).host;
+
+const describeClientName = ({ clientId, clientName }) =>
+  clientName || (isRegisteredClientId(clientId) ? UNNAMED_CLIENT_NAME : null);
+
 routes.get('/authorize', async (c) => {
   const query = c.req.query();
-  const metadata = await fetchClientMetadata(query.client_id ?? '');
+  const metadata = await loadClient(query.client_id ?? '');
   if (metadata.error) return refuse(c, metadata.error);
   if (!redirectUriAllowed(query.redirect_uri ?? '', metadata.data.redirectUris)) {
     return refuse(c, 'The client did not list this redirect URI.');
@@ -121,8 +136,8 @@ const renderConsent = async (c, request, { status = 200, error = null } = {}) =>
       csrfToken: createCsrfToken(c),
       days: CLI_SESSION_DAYS,
       email: user.email,
-      clientName: request.clientName,
-      clientHost: new URL(request.clientId).host,
+      clientName: describeClientName(request),
+      clientHost: describeClientHost(request.clientId),
       redirectHost: redirect.host,
       requestedAt: new Date(request.createdTimestamp).toISOString(),
       requestedAgo: formatRelativeTime(request.createdTimestamp - Date.now()),
