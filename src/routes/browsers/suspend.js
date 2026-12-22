@@ -140,6 +140,10 @@ const loadManagedBrowser = async (c) => {
   return { browser };
 };
 
+// htmx follows a redirect without changing the address bar, so ask it to navigate.
+const redirectAfterSubmit = (c, url) =>
+  c.req.header('HX-Request') === 'true' ? c.body(null, 204, { 'HX-Redirect': url }) : c.redirect(url, 303);
+
 const logAction = (c, event, browser) => {
   const user = c.get('user');
   consola.info(event, {
@@ -183,11 +187,7 @@ routes.post('/:browserId/suspend', requireUser, requireWorkspaceRole('User'), re
     return c.html(await renderSuspend(c, { browser, error: 'Unable to suspend the browser. Please try again.' }), 400);
   }
   logAction(c, 'SUSPEND_BROWSER', browser);
-  // htmx follows a redirect without changing the address bar, so ask it to navigate.
-  if (c.req.header('HX-Request') === 'true') {
-    return c.body(null, 204, { 'HX-Redirect': `/browsers/${browser.publicId}` });
-  }
-  return c.redirect(`/browsers/${browser.publicId}`, 303);
+  return redirectAfterSubmit(c, `/browsers/${browser.publicId}`);
 });
 
 // No confirmation page: resuming loses nothing, so the button on the browser's page acts at once.
@@ -212,11 +212,7 @@ routes.post('/:browserId/resume', requireUser, requireWorkspaceRole('User'), req
     return c.html(await renderBrowser(c, { error: 'Unable to resume the browser. Please try again.' }), 400);
   }
   logAction(c, 'RESUME_BROWSER', browser);
-  // htmx follows a redirect without changing the address bar, so ask it to navigate.
-  if (c.req.header('HX-Request') === 'true') {
-    return c.body(null, 204, { 'HX-Redirect': `/browsers/${browser.publicId}` });
-  }
-  return c.redirect(`/browsers/${browser.publicId}`, 303);
+  return redirectAfterSubmit(c, `/browsers/${browser.publicId}`);
 });
 
-export { suspendBrowserInstance, resumeBrowserInstance };
+export { suspendBrowserInstance, resumeBrowserInstance, redirectAfterSubmit };

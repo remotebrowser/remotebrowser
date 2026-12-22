@@ -3,6 +3,8 @@ in src/routes/browsers/show.js). It swaps only then, so a poll never drops the f
 <div id="browser-actions" class="browser-actions">
   <% if (it.canTerminate && it.isConnectable) { %>
   <a href="/browsers/<%= it.browser.publicId %>/suspend" class="btn-secondary">Suspend</a>
+  <% } %> <% if (it.canMove) { %>
+  <a href="/browsers/<%= it.browser.publicId %>/move" class="btn-secondary">Move</a>
   <% } %> <% if (it.canTerminate && it.browser.status !== 'terminated') { %>
   <a href="/browsers/<%= it.browser.publicId %>/terminate" class="btn-danger">Terminate</a>
   <% } %>

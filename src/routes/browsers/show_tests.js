@@ -622,6 +622,87 @@ test('GET /browsers/:browserId/status swaps in Terminate alone when a running br
   assert.doesNotMatch(actions[1], /\/suspend"/);
 });
 
+const showPage = async (publicId, { query = '', ...session } = {}) => {
+  const cookie = makeSessionCookie(session);
+  const res = await setupApp().request(`/browsers/${publicId}${query}`, { headers: { cookie: `session=${cookie}` } });
+  return res.text();
+};
+
+test('a personal browser offers Move unless it is starting or terminated', async () => {
+  const workspaceId = await makeUser();
+  await makeSharedWorkspace({ workspaceId: 9001 });
+  for (const [status, offered] of [
+    ['running', true],
+    ['suspended', true],
+    ['error', true],
+    ['starting', false],
+    ['terminated', false]
+  ]) {
+    const publicId = await makeBrowser(workspaceId, { status });
+    const body = await showPage(publicId);
+    assert.equal(body.includes(`href="/browsers/${publicId}/move"`), offered, status);
+  }
+});
+
+test('the status poll swaps in Move once a starting browser runs', async () => {
+  const publicId = await makeBrowser(await makeUser());
+  await makeSharedWorkspace({ workspaceId: 9001 });
+  assert.match(
+    await showPage(publicId, { query: '/status?shown=starting' }),
+    new RegExp(`/browsers/${publicId}/move"`)
+  );
+});
+
+test('a browser offers no Move to a user without a shared workspace', async () => {
+  const publicId = await makeBrowser(await makeUser());
+  for (const query of ['', '/status?shown=starting']) {
+    const body = await showPage(publicId, { query });
+    assert.match(body, /\/terminate"/);
+    assert.doesNotMatch(body, /\/move"/);
+  }
+});
+
+test('a browser of a shared workspace offers no Move', async () => {
+  await makeUser();
+  await makeSharedWorkspace({ workspaceId: 9001, role: 'Owner' });
+  const publicId = await makeBrowser(9001);
+  assert.doesNotMatch(await showPage(publicId, { activeWorkspaceId: 9001 }), /\/move"/);
+});
+
+test('after a move, the page says so in one line', async () => {
+  const personalId = await makeUser();
+  await makeSharedWorkspace({ workspaceId: 9001 });
+  const publicId = await makeBrowser(9001);
+  const moved = await showPage(publicId, { query: '?moved=1', activeWorkspaceId: 9001 });
+  assert.match(moved, /role="status" class="move-notice">\s*Moved calm-otter to Acme Corp\.\s*<\/div>/);
+  assert.doesNotMatch(await showPage(publicId, { activeWorkspaceId: 9001 }), /move-notice/);
+  const personal = await makeBrowser(personalId);
+  assert.doesNotMatch(await showPage(personal, { query: '?moved=1' }), /move-notice/);
+});
+
+test('the move notice is only for the person who moved the browser', async () => {
+  await makeUser();
+  await makeSharedWorkspace({ workspaceId: 9001 });
+  const publicId = await makeBrowser(9001);
+  const email = 'teammate@example.com';
+  const teammate = (await findOrCreateUser({ email })).data;
+  await createCollaborator({
+    workspaceId: 9001,
+    userId: teammate.id,
+    email,
+    role: 'User',
+    workspaceName: 'Acme Corp'
+  });
+  const body = await showPage(publicId, {
+    query: '?moved=1',
+    publicId: teammate.publicId,
+    email,
+    activeWorkspaceId: 9001
+  });
+  assert.match(body, /calm-otter/);
+  assert.doesNotMatch(body, /move-notice/);
+});
+
 test('GET /browsers/:browserId/status stops polling once the browser is terminated', async () => {
   const workspaceId = await makeUser();
   const browserPublicId = await makeBrowser(workspaceId, { status: 'terminated' });

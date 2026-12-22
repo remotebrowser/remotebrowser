@@ -309,8 +309,6 @@ const listFilterTags = async ({ workspaceId, prefix, limit = 20, scan = FILTER_T
   return rows.map((row) => row.tag);
 };
 
-const UNMOVABLE_STATUSES = ['starting', 'terminated'];
-
 const listBrowserInstancesPage = async ({
   workspaceId,
   statusFilter,
@@ -333,9 +331,6 @@ const listBrowserInstancesPage = async ({
   const cursor = afterId ?? beforeId;
   const pageWhere = cursor ? `${where} AND id ${afterId ? '>' : '<'} $${params.length + 1}` : where;
   const pageParams = cursor ? [...params, cursor] : params;
-  const canMove = personalWorkspaceRepair
-    ? `EXISTS (SELECT 1 FROM browser_instances WHERE workspace_id=$1 AND status <> ALL($${pageParams.length + 2}::text[]))`
-    : 'false';
   const otherSide = cursor
     ? `EXISTS (SELECT 1 FROM browser_instances WHERE ${where} AND id ${afterId ? '<=' : '>='} $${pageParams.length})`
     : 'false';
@@ -349,9 +344,9 @@ const listBrowserInstancesPage = async ({
       FROM browser_instances WHERE ${pageWhere} ORDER BY ${orderBy} LIMIT $${pageParams.length + 1}
     )
     SELECT page.*, page.id::text AS cursor_id, meta.* FROM
-      (SELECT ${canMove} AS can_move, ${otherSide} AS other_side) meta
+      (SELECT ${otherSide} AS other_side) meta
       LEFT JOIN page ON true ORDER BY page.id ${order}`,
-    [...pageParams, limit + 1, ...(personalWorkspaceRepair ? [UNMOVABLE_STATUSES] : [])]
+    [...pageParams, limit + 1]
   );
   const more = rows.length > limit;
   const page = rows[0].id === null ? [] : rows.slice(0, limit);
@@ -365,7 +360,6 @@ const listBrowserInstancesPage = async ({
       tags: row.tags,
       internalBrowserId: row.internal_browser_id
     })),
-    canMove: rows[0].can_move,
     hasNewer: afterId ? more : rows[0].other_side,
     hasOlder: afterId ? rows[0].other_side : more
   };
@@ -389,9 +383,9 @@ const getBrowserInstanceByPublicId = async ({ workspaceId, publicId, personalWor
   return { data: r.rows[0] ? map(r.rows[0]) : null };
 };
 
-const isMovableBrowser = (browser) => !UNMOVABLE_STATUSES.includes(browser.status);
+const UNMOVABLE_STATUSES = ['starting', 'terminated'];
 
-const canMoveBrowsers = (workspace, browsers) => workspace.isPersonal && browsers.some(isMovableBrowser);
+const canMoveBrowser = (browser, workspace) => workspace.isPersonal && !UNMOVABLE_STATUSES.includes(browser.status);
 
 const lockWorkspacesForMove = async (tx, workspaceIds) => {
   const r = await tx.query('SELECT id, personal FROM workspaces WHERE id = ANY($1::bigint[]) FOR UPDATE', [
@@ -400,7 +394,7 @@ const lockWorkspacesForMove = async (tx, workspaceIds) => {
   return new Map(r.rows.map((row) => [Number(row.id), row.personal]));
 };
 
-const moveBrowserInstances = async ({ fromWorkspaceId, toWorkspaceId, publicIds = [], all = false }) => {
+const moveBrowserInstance = async ({ fromWorkspaceId, toWorkspaceId, publicId }) => {
   try {
     return await (
       await db()
@@ -410,13 +404,14 @@ const moveBrowserInstances = async ({ fromWorkspaceId, toWorkspaceId, publicIds 
       if (personal.get(toWorkspaceId) !== false) return { error: 'NOT_SHARED_TARGET' };
       const r = await tx.query(
         `UPDATE browser_instances SET workspace_id=$2
-         WHERE workspace_id=$1 AND status <> ALL($5::text[]) AND ($3 OR public_id = ANY($4::text[]))
-         RETURNING id, internal_browser_id`,
-        [fromWorkspaceId, toWorkspaceId, all, publicIds, UNMOVABLE_STATUSES]
+         WHERE workspace_id=$1 AND public_id=$3 AND status <> ALL($4::text[])
+         RETURNING id`,
+        [fromWorkspaceId, toWorkspaceId, publicId, UNMOVABLE_STATUSES]
       );
-      const ids = r.rows.map((row) => row.id);
-      await tx.query('DELETE FROM browser_handles WHERE browser_instance_id = ANY($1::bigint[])', [ids]);
-      return { data: r.rows.map((row) => row.internal_browser_id) };
+      const [row] = r.rows;
+      if (!row) return { error: 'NOT_MOVABLE' };
+      await tx.query('DELETE FROM browser_handles WHERE browser_instance_id=$1', [row.id]);
+      return { data: true };
     });
   } catch (e) {
     return { error: e.message };
@@ -441,7 +436,6 @@ export {
   listProvisionedBrowserInstances,
   getBrowserInstance,
   getBrowserInstanceByPublicId,
-  moveBrowserInstances,
-  isMovableBrowser,
-  canMoveBrowsers
+  moveBrowserInstance,
+  canMoveBrowser
 };

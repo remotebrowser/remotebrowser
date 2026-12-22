@@ -8,17 +8,27 @@ Everyone gets a personal workspace when they first sign in. It is only for you: 
 
 To work with other people, create a shared workspace. Open the **Workspaces** page and click **Create a new workspace**. A random name is filled in for you; you can change it (up to 80 characters). You become its Owner, and it becomes your active workspace.
 
-## Move browsers to a shared workspace
+## Move a browser to a shared workspace
 
-Your personal workspace stays private, so you cannot invite people to it. To work with others on browsers you already have, move them to a shared workspace. On the **Browsers** page of your personal workspace, click **Move to a shared workspace**. Choose a shared workspace where you can launch browsers, then move all your browsers or choose some. The link shows only when there is a browser to move.
+You can move a browser from your personal workspace to a shared workspace. Everyone in the shared workspace can then use it. You cannot move it back.
 
-After the move, the browsers follow the access rules of the shared workspace, like browsers launched there:
+1. Open the browser's page in your personal workspace.
+2. Click **Move**.
+3. If you belong to more than one shared workspace, choose one.
+4. Click the button to confirm.
 
-- Your personal API keys, CLI logins, and browser links stop working for them at once, and open connections made with them are closed. Right after the move, switch your project to an API key of the shared workspace: the page you land on has a button to create one.
-- Running browsers keep running. They keep their names and ids, and you stay their creator.
-- A browser that is still starting is not moved. Move it once it is running.
+You stay on the browser's page, and the shared workspace is now your active workspace.
 
-Browsers cannot be moved out of a shared workspace, and your personal API keys and CLI logins stay in your personal workspace.
+After the move:
+
+- The browser keeps its name and ID. If it is running, it does not stop.
+- Your personal API keys, CLI logins, and browser links no longer work for this browser. Connections that use them close. They still work for the browsers in your personal workspace.
+- To use the browser from your code, create an API key in the shared workspace.
+
+If you do not see the **Move** button, check two things:
+
+- You need a shared workspace. [Create one](#personal-and-shared-workspaces) first, or ask someone to invite you.
+- The browser must finish starting.
 
 ## Switch workspaces
 

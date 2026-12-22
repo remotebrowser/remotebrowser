@@ -1,113 +1,131 @@
 import { Hono } from 'hono';
 import { consola } from 'consola/basic';
 import { eta } from '../../render.js';
+import { renderErrorPage, BROWSER_NOT_FOUND } from '../../error-page.js';
 import { createCsrfToken, verifyCsrfToken } from '../../auth/csrf.js';
 import { setActiveWorkspace } from '../../auth/session.js';
 import { requireUser } from '../../middleware/auth.js';
 import {
   requireWorkspaceRole,
-  requirePersonalWorkspace,
-  hasRole,
-  buildBrowsersBreadcrumbs,
-  loadWorkspaceSwitcherItems
+  requireSubmittedWorkspace,
+  sharedWorkspaces,
+  buildBrowsersBreadcrumbs
 } from '../../middleware/workspace.js';
-import { getCollaborator } from '../../models/workspaces.js';
-import { loadWorkspaces } from '../activate.js';
-import { listBrowserInstancesByWorkspace, moveBrowserInstances, isMovableBrowser } from '../../models/browsers.js';
+import { moveBrowserInstance, canMoveBrowser } from '../../models/browsers.js';
 import { browserMonitors } from '../../browser.js';
 import { recheckApiSessions } from '../api/sessions.js';
+import { loadWorkspaces } from '../activate.js';
 import { formString } from '../../form.js';
+import { redirectAfterSubmit } from './suspend.js';
+import { loadBrowser } from './terminate.js';
 
 export const routes = new Hono();
 
-const NOT_A_TARGET = 'You can only move browsers to a shared workspace you belong to.';
+const NOT_A_TARGET = 'You can only move a browser to a shared workspace you belong to.';
 
-const loadTargets = async (user) => {
+const loadMove = async (c) => {
+  const user = c.get('user');
+  const browser = await loadBrowser(c);
+  if (!browser) {
+    return { response: renderErrorPage(c, 404, BROWSER_NOT_FOUND) };
+  }
   const listed = await loadWorkspaces(user);
-  return listed.error ? [] : listed.data.slice(1);
+  if (listed.error) {
+    consola.error('loadWorkspaces failed:', listed.error);
+    return { response: renderErrorPage(c, 500) };
+  }
+  const targets = sharedWorkspaces(user, listed.data);
+  if (targets.length === 0) {
+    return { response: redirectAfterSubmit(c, `/browsers/${browser.publicId}`) };
+  }
+  return { browser, workspaces: listed.data, targets };
 };
 
-const renderMove = async (c, data = {}) => {
-  const user = c.get('user');
+const renderMove = (c, { browser, workspaces, targets }, { status = 200, error = null, body = {} } = {}) => {
   const workspace = c.get('workspace');
-  const [listed, targets, workspaces] = await Promise.all([
-    listBrowserInstancesByWorkspace({
-      workspaceId: workspace.id,
-      personalWorkspaceRepair: { userId: user.id, email: user.email }
+  const onlyTarget = targets.length === 1 ? targets[0] : null;
+  const submittedTarget = targets.find(({ id }) => id === Number(formString(body.target)));
+  return c.html(
+    eta.render('browsers/move', {
+      email: c.get('user').email,
+      csrfToken: createCsrfToken(c),
+      workspace,
+      workspaces: workspaces.map((item) => ({ ...item, isActive: item.id === workspace.id })),
+      breadcrumbs: buildBrowsersBreadcrumbs(browser.browserName),
+      browser,
+      targets,
+      target: onlyTarget ?? submittedTarget,
+      error,
+      scriptNonce: c.get('secureHeadersNonce')
     }),
-    loadTargets(user),
-    loadWorkspaceSwitcherItems(c)
-  ]);
-  const browsers = (listed.error ? [] : listed.data).filter(isMovableBrowser);
-  return eta.render('browsers/move', {
-    email: user.email,
-    csrfToken: createCsrfToken(c),
-    workspace,
-    workspaces,
-    breadcrumbs: buildBrowsersBreadcrumbs('Move'),
-    browsers,
-    targets,
-    error: null,
-    target: targets.length === 1 ? targets[0].id : null,
-    scope: 'all',
-    selected: [],
-    scriptNonce: c.get('secureHeadersNonce'),
-    ...data
-  });
+    status
+  );
 };
 
-routes.get('/move', requireUser, requireWorkspaceRole('User'), requirePersonalWorkspace, async (c) =>
-  c.html(await renderMove(c))
-);
+routes.get('/:browserId/move', requireUser, requireWorkspaceRole('User'), async (c) => {
+  const move = await loadMove(c);
+  if (move.response) {
+    return move.response;
+  }
+  const { browser } = move;
+  if (!canMoveBrowser(browser, c.get('workspace'))) {
+    return c.redirect(`/browsers/${browser.publicId}`, 303);
+  }
+  return renderMove(c, move);
+});
 
-routes.post('/move', requireUser, requireWorkspaceRole('User'), requirePersonalWorkspace, async (c) => {
-  const body = await c.req.parseBody({ all: true });
-  const target = Number(formString(body.target));
-  const scope = formString(body.scope) === 'all' ? 'all' : 'selected';
-  const selected = [body.browsers ?? []].flat().map(formString).filter(Boolean);
-  const fail = async (status, error) =>
-    c.html(await renderMove(c, { error, target: target || null, scope, selected }), status);
-  if (!verifyCsrfToken(c, formString(body.csrf))) {
-    return fail(403, 'Your session expired. Please try again.');
-  }
-  if (!Number.isSafeInteger(target) || target <= 0) {
-    return fail(400, 'Choose a shared workspace to move the browsers to.');
-  }
-  if (scope === 'selected' && selected.length === 0) {
-    return fail(400, 'Choose the browsers to move.');
-  }
+routes.post('/:browserId/move', requireUser, requireWorkspaceRole('User'), requireSubmittedWorkspace, async (c) => {
+  const body = await c.req.parseBody();
   const user = c.get('user');
-  const seat = await getCollaborator({ workspaceId: target, userId: user.id });
-  if (seat.error || !seat.data || !hasRole(seat.data.role, 'User')) {
-    return fail(403, NOT_A_TARGET);
+  const move = await loadMove(c);
+  if (move.response) {
+    return move.response;
   }
-  const moved = await moveBrowserInstances({
+  const { browser, targets } = move;
+  if (!verifyCsrfToken(c, body.csrf)) {
+    return renderMove(c, move, {
+      status: 403,
+      error: 'Your session expired. Please try again.',
+      body
+    });
+  }
+  if (!canMoveBrowser(browser, c.get('workspace'))) {
+    return renderMove(c, move, {
+      status: 409,
+      error: `This browser is ${browser.status}, so it cannot be moved.`
+    });
+  }
+  const target = Number(formString(body.target));
+  if (!target) {
+    return renderMove(c, move, { status: 400, error: 'Choose a shared workspace to move the browser to.', body });
+  }
+  if (!targets.some(({ id }) => id === target)) {
+    return renderMove(c, move, { status: 403, error: NOT_A_TARGET, body });
+  }
+  const moved = await moveBrowserInstance({
     fromWorkspaceId: user.personalWorkspaceId,
     toWorkspaceId: target,
-    publicIds: scope === 'all' ? [] : selected,
-    all: scope === 'all'
+    publicId: browser.publicId
   });
   if (moved.error === 'NOT_SHARED_TARGET') {
-    return fail(403, NOT_A_TARGET);
+    return renderMove(c, move, { status: 403, error: NOT_A_TARGET, body });
   }
   if (moved.error) {
-    consola.error('moveBrowserInstances failed:', moved.error);
-    return fail(400, 'Unable to move the browsers. Please try again.');
+    consola.error('moveBrowserInstance failed:', moved.error);
+    return renderMove(c, move, {
+      status: 400,
+      error: 'Unable to move the browser. Please try again.',
+      body
+    });
   }
-  if (moved.data.length === 0) {
-    return fail(400, 'There are no browsers to move.');
-  }
-  browserMonitors.moveBrowserMonitors({
-    internalBrowserIds: moved.data,
-    workspaceId: target
-  });
+  browserMonitors.moveBrowserMonitor({ internalBrowserId: browser.internalBrowserId, workspaceId: target });
   recheckApiSessions();
-  consola.info('MOVE_BROWSERS', {
+  consola.info('MOVE_BROWSER', {
     'event.domain': 'workspace',
     'user.id': user.id,
     'workspace.id': target,
-    'browser.count': moved.data.length
+    'browser.public_id': browser.publicId
   });
   setActiveWorkspace(c, target);
-  return c.redirect(`/browsers?moved=${moved.data.length}`, 303);
+  return redirectAfterSubmit(c, `/browsers/${browser.publicId}?moved=1`);
 });

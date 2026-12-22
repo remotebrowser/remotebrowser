@@ -64,6 +64,9 @@ include('/partials/screen-refresh', it) %> <%~ include('/partials/code-copy', it
   });
 </script>
 <main>
+  <% if (it.showsMoveNotice) { %>
+  <div role="status" class="move-notice">Moved <%= it.browser.browserName %> to <%= it.workspace.name %>.</div>
+  <% } %>
   <article class="browser-layout">
     <div class="browser-main">
       <% if (it.error) { %>
