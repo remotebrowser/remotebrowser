@@ -97,11 +97,16 @@ const decide = (path, user, fields) =>
     body: new URLSearchParams({ csrf: csrfToken(), ...fields }).toString()
   });
 
+const callbackOf = (res) => {
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('location'), null);
+  return new URL(res.headers.get('refresh').replace(/^0; url=/, ''));
+};
+
 const approve = async (user) => {
   const consent = await startLogin();
   const res = await decide(consent, user, { decision: 'approve', workspace: String(user.workspaceId) });
-  assert.equal(res.status, 302);
-  return new URL(res.headers.get('location'));
+  return callbackOf(res);
 };
 
 const exchange = (fields) =>
@@ -210,8 +215,7 @@ test('denying sends access_denied back to the client', async () => {
   const user = await makeUser();
   const consent = await startLogin();
   const res = await decide(consent, user, { decision: 'deny' });
-  assert.equal(res.status, 302);
-  const location = new URL(res.headers.get('location'));
+  const location = callbackOf(res);
   assert.equal(location.searchParams.get('error'), 'access_denied');
   assert.equal(location.searchParams.get('state'), 'state-123');
 });
@@ -302,8 +306,7 @@ test('a client that registers can log in and gets a token that acts for the user
   const login = { client_id: client.client_id, redirect_uri: GEMINI_REDIRECT_URI };
   const consent = await startLogin(login);
   const decision = await decide(consent, user, { decision: 'approve', workspace: String(user.workspaceId) });
-  assert.equal(decision.status, 302);
-  const callback = new URL(decision.headers.get('location'));
+  const callback = callbackOf(decision);
   assert.equal(callback.origin + callback.pathname, GEMINI_REDIRECT_URI);
   const res = await exchange({ ...login, code: callback.searchParams.get('code') });
   assert.equal(res.status, 200);
@@ -324,7 +327,7 @@ test('a registered client without a name gets a default one and can log in', asy
   assert.match(body, /Connect Unknown MCP client\?/);
   assert.match(body, /Not verified/);
   const decision = await decide(consent, user, { decision: 'approve', workspace: String(user.workspaceId) });
-  const code = new URL(decision.headers.get('location')).searchParams.get('code');
+  const code = callbackOf(decision).searchParams.get('code');
   const token = await exchange({ client_id: client.client_id, redirect_uri: GEMINI_REDIRECT_URI, code });
   assert.equal(token.status, 200);
   const sessions = await listCliSessionsByUser({ workspaceId: user.workspaceId, userId: user.userId });

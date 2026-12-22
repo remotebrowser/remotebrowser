@@ -49,10 +49,18 @@ wellKnown.get('/oauth-authorization-server', (c) => {
 // and never sent there (RFC 6749, section 4.1.2.1).
 const refuse = (c, message) => renderErrorPage(c, 400, { title: 'This login cannot continue', message });
 
-const sendBack = (c, redirectUri, params) => {
+const callbackUrl = (redirectUri, params) => {
   const url = new URL(redirectUri);
   for (const [key, value] of Object.entries(params)) if (value) url.searchParams.set(key, value);
-  return c.redirect(url.toString(), 302);
+  return url.toString();
+};
+
+const sendBack = (c, redirectUri, params) => c.redirect(callbackUrl(redirectUri, params), 302);
+
+const sendBackFromForm = (c, { clientName, redirectUri, params }) => {
+  const url = callbackUrl(redirectUri, params);
+  c.header('Refresh', `0; url=${url}`);
+  return c.html(eta.render('oauth/return', { clientName: clientName || new URL(redirectUri).host, url }));
 };
 
 const loadClient = async (clientId) =>
@@ -124,7 +132,6 @@ const renderConsent = async (c, request, { status = 200, error = null } = {}) =>
   }
   const activeId = user.activeWorkspaceId || user.personalWorkspaceId;
   const redirect = new URL(request.redirectUri);
-  c.set('formActionTarget', redirect.origin);
   return c.html(
     eta.render('oauth/consent', {
       error,
@@ -190,8 +197,12 @@ routes.post(REQUEST_PATH, requireUser, async (c) => {
     'oauth.client_id': decided.data.clientId,
     ...(approve ? { 'workspace.id': workspaceId } : {})
   });
-  if (!approve) return sendBack(c, decided.data.redirectUri, { error: 'access_denied', state: decided.data.state });
-  return sendBack(c, decided.data.redirectUri, { code: decided.data.code, state: decided.data.state });
+  const { redirectUri, code, state } = decided.data;
+  return sendBackFromForm(c, {
+    clientName: found.data.clientName,
+    redirectUri,
+    params: approve ? { code, state } : { error: 'access_denied', state }
+  });
 });
 
 const tokenError = (c, error, description) => c.json({ error, error_description: description }, 400);
