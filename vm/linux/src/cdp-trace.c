@@ -13,6 +13,7 @@
 //   tab-crashed tab status code
 //   tab-closed tab
 //   recording-started, recording-stopped
+//   net-usage rx tx (the VM's internet bytes so far, from net-usage.service)
 // Strings keep the browser's JSON escapes, so no JSON encoder is needed here.
 // A cut string is listed in "truncated", e.g. "truncated":["url"].
 //
@@ -46,6 +47,11 @@
 #define RECORDING_FLAG "/etc/remotebrowser/recording"
 #endif
 #define RECORDING_CHECK_MS 200
+// net-usage.service writes "<rx> <tx>" here every few seconds.
+#ifndef NET_USAGE_FILE
+#define NET_USAGE_FILE "/run/net-usage/bytes"
+#endif
+#define NET_USAGE_CHECK_MS 1000
 // The browser's own JPEG quality, 80, and the JPEG is kept as it sends it.
 #define SCREENCAST_PARAMS "{\"format\":\"jpeg\",\"maxWidth\":1920,\"maxHeight\":1080}"
 // A larger message, e.g. one with huge headers, is skipped.
@@ -730,6 +736,31 @@ static void check_recording(int fd) {
   }
 }
 
+// Only a change makes a line, to keep idle VMs out of cdp.log; the host adds up deltas, so a lost line is harmless.
+static void check_net_usage(void) {
+  static struct timespec last;
+  static unsigned long long last_rx, last_tx;
+  struct timespec now;
+  clock_gettime(CLOCK_MONOTONIC, &now);
+  long elapsed_ms = (now.tv_sec - last.tv_sec) * 1000 + (now.tv_nsec - last.tv_nsec) / 1000000;
+  if (elapsed_ms < NET_USAGE_CHECK_MS) return;
+  last = now;
+  char buf[64] = {0};
+  int usage_fd = open(NET_USAGE_FILE, O_RDONLY | O_CLOEXEC);
+  if (usage_fd < 0) return;
+  ssize_t n = read(usage_fd, buf, sizeof buf - 1);
+  close(usage_fd);
+  unsigned long long rx, tx;
+  char after;
+  if (n <= 0 || sscanf(buf, "%llu %llu%c", &rx, &tx, &after) != 3 || after != '\n') return;
+  if (rx == last_rx && tx == last_tx) return;
+  last_rx = rx;
+  last_tx = tx;
+  begin("net-usage");
+  printf(",\"rx\":%llu,\"tx\":%llu", rx, tx);
+  end();
+}
+
 // The browser waits for the ack, so a slow port only slows the frames, never queues them.
 static void screencast_frame(int fd, tab *t, span params) {
   span ack, ts;
@@ -867,6 +898,7 @@ static void trace(void) {
     note("connected");
     for (;;) {
       check_recording(r.fd);
+      check_net_usage();
       // Waits with a limit, so the flag is checked on a quiet browser too.
       if (r.start == r.end) {
         struct pollfd p = {.fd = r.fd, .events = POLLIN};

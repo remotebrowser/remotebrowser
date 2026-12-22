@@ -37,6 +37,8 @@ Each event is one log entry with the message `BROWSER activity`, and these attri
 
 A `tab-crashed` or `navigation-failed` event is a warning, and the rest are info.
 
+A `net-usage` event comes every few seconds while the VM uses the network, so it does not go to the log. The app keeps it as [network usage](vm.md#network-usage) instead.
+
 The app reads each `cdp.log` every 2 seconds, and keeps how far it got in `cdp.log.offset` next to it, so an app restart sends each event once. It also reads the rest of the file before it removes a terminated browser, and when it shuts down.
 
 ## Client address

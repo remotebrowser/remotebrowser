@@ -9,6 +9,8 @@ import { countApiKeysByUser } from '../models/apikeys.js';
 import { seesAllApiKeys, atApiKeyLimit } from './apikeys/index.js';
 import { loadCliSessions, seesAllCliSessions } from './cli/show.js';
 import { summarizeBrowserInstance } from './browsers/grid.js';
+import { sumNetworkUsage } from '../models/network-usage.js';
+import { DEFAULT_RANGE, RANGES, formatBytes, usageWindow } from './usage/chart.js';
 
 export const routes = new Hono();
 
@@ -19,6 +21,8 @@ const DASHBOARD_GRID_SLOTS = 6;
 
 const browsersBesideMoreTile = (browsers) =>
   browsers.length > DASHBOARD_GRID_SLOTS ? browsers.slice(0, DASHBOARD_GRID_SLOTS - 1) : browsers;
+
+const barLength = (bytes, other) => (bytes > 0 ? Math.max(1, Math.round((100 * bytes) / Math.max(bytes, other))) : 0);
 
 const renderDashboard = async (c) => {
   const user = c.get('user');
@@ -37,6 +41,14 @@ const renderDashboard = async (c) => {
   const shown = browsersBesideMoreTile(liveBrowsers);
   const browsers = shown.map(summarizeBrowserInstance);
   const cliSessions = await loadCliSessions(c);
+  // Same window as the default range of /usage, so the numbers match there.
+  const usage = await sumNetworkUsage({
+    workspaceId: workspace.id,
+    ...usageWindow({ now: Date.now(), range: DEFAULT_RANGE })
+  });
+  if (usage.error) {
+    consola.error('USAGE could not sum the usage', { 'event.domain': 'usage', 'error.type': String(usage.error) });
+  }
   return eta.render('workspace/index', {
     email: user.email,
     csrfToken: createCsrfToken(c),
@@ -51,6 +63,17 @@ const renderDashboard = async (c) => {
     canManageAllApiKeys: seesAllApiKeys(workspace),
     // Offered too when the count failed: the generate page checks again.
     canGenerateApiKey: Boolean(apiKeyCount.error) || !atApiKeyLimit(workspace, apiKeyCount.data),
+    // Null when the sum failed, which leaves the numbers out.
+    usage: usage.error
+      ? null
+      : {
+          label: RANGES[DEFAULT_RANGE].label,
+          rx: formatBytes(usage.data.rxBytes),
+          tx: formatBytes(usage.data.txBytes),
+          // Bar lengths in percent, with the bigger one full, so they compare at a glance.
+          rxBar: barLength(usage.data.rxBytes, usage.data.txBytes),
+          txBar: barLength(usage.data.txBytes, usage.data.rxBytes)
+        },
     cliSessions,
     showClients: browsers.length > 0 || cliSessions.length > 0,
     showCliSessionCreator: seesAllCliSessions(workspace),

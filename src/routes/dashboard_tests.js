@@ -11,6 +11,7 @@ const { createWorkspace, createCollaborator, ensurePersonalWorkspace } = await i
 const { launchBrowserInstance, updateBrowserInstanceStatus, recordProvisionedBrowser } =
   await import('../models/browsers.js');
 const { createApiKey } = await import('../models/apikeys.js');
+const { recordNetworkUsage } = await import('../models/network-usage.js');
 const { createDeviceAuthorization, decideDeviceAuthorization, pollDeviceAuthorization } =
   await import('../models/cli.js');
 
@@ -375,6 +376,29 @@ test("GET / counts the caller's valid API keys in the active workspace, and link
   // A count only: no list, and never the key.
   assert.doesNotMatch(body, /ci-runner|api-keys-table|Show all API keys/);
   assert.ok(!body.includes(live.data.apiKey));
+});
+
+test("GET / shows the last 24 hours of the workspace's network usage, with a link to /usage", async () => {
+  const workspaceId = await makeUser();
+  const launched = await launchBrowserInstance({ workspaceId, userId, browserName: 'Busy' });
+  const browserInstanceId = launched.data.browserInstanceId;
+  await recordProvisionedBrowser({ workspaceId, browserInstanceId, internalBrowserId: 'vm-busy', userId });
+  await recordNetworkUsage({ internalBrowserId: 'vm-busy', rx: 1_500_000, tx: 2_000, timestamp: Date.now() });
+
+  const body = await (await setupApp().request('/', { headers: { cookie: sessionCookie() } })).text();
+  assert.match(body, /<a href="\/usage" id="usage-link">View details →<\/a>/);
+  assert.match(body, /<p class="dashboard-usage-window">Last 24 hours<\/p>/);
+  assert.match(body, /Received<\/dt>\s*<dd>1.5 MB<\/dd>/);
+  assert.match(body, /Sent<\/dt>\s*<dd>2 kB<\/dd>/);
+  // Received is the bigger, so its bar is full; sent is a sliver, but still seen.
+  assert.match(
+    body,
+    /dashboard-usage-bar-rx">\s*<svg[^>]*>\s*<rect width="100" height="6" \/>\s*<rect width="100" height="6" \/>/
+  );
+  assert.match(
+    body,
+    /dashboard-usage-bar-tx">\s*<svg[^>]*>\s*<rect width="100" height="6" \/>\s*<rect width="1" height="6" \/>/
+  );
 });
 
 test('GET / says "1 API key" for a single key', async () => {

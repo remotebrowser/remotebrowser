@@ -178,3 +178,38 @@ test('forwardAll ignores dirs that are not browsers, and a missing machines dir'
   await createCdpLogForwarder({ machinesDir: path.join(machinesDir, 'none'), log }).forwardAll();
   assert.equal(sent.length, 0);
 });
+
+test('onEvent gets each event, and net-usage stays out of the log', async (t) => {
+  const { logFile, sent, forwarder } = await setup(t);
+  /** @type {unknown[]} */
+  const handled = [];
+  forwarder.start({ onEvent: async (browserId, event) => handled.push([browserId, event.event, event.rx]) });
+  await writeFile(logFile, line({ event: 'connected' }) + line({ event: 'net-usage', rx: 10, tx: 2 }));
+  await forwarder.stop();
+  assert.deepEqual(
+    sent.map((s) => s.attributes['rb.cdp_event']),
+    ['connected']
+  );
+  assert.deepEqual(handled, [
+    [ID, 'connected', undefined],
+    [ID, 'net-usage', 10]
+  ]);
+});
+
+test('a failing onEvent is logged, and the next lines still go', async (t) => {
+  const { logFile, sent, forwarder } = await setup(t);
+  forwarder.start({
+    onEvent: (_, event) => {
+      if (event.event === 'net-usage') throw new Error('database down');
+    }
+  });
+  await writeFile(logFile, line({ event: 'net-usage', rx: 1, tx: 1 }) + line({ event: 'connected' }));
+  await forwarder.stop();
+  assert.deepEqual(
+    sent.map((s) => [s.message, s.attributes['error.type'] ?? s.attributes['rb.cdp_event']]),
+    [
+      ['BROWSER unable to handle a cdp.log event', 'database down'],
+      ['BROWSER activity', 'connected']
+    ]
+  );
+});

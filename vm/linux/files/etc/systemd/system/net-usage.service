@@ -1,0 +1,17 @@
+[Unit]
+Description=Copy the VM's internet byte counters for cdp-trace
+# cdp-trace reports them to the host in cdp.log, for its usage accounting.
+Requires=nftables.service
+After=nftables.service
+
+[Service]
+ExecStart=/usr/local/bin/net-usage
+# cdp-trace runs as a dynamic user, so others must read it.
+RuntimeDirectory=net-usage
+RuntimeDirectoryMode=0755
+UMask=0022
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
