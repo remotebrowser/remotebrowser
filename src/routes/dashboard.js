@@ -3,7 +3,7 @@ import { consola } from 'consola/basic';
 import { eta } from '../render.js';
 import { createCsrfToken } from '../auth/csrf.js';
 import { requireUser } from '../middleware/auth.js';
-import { requireWorkspaceRole, loadWorkspaceSwitcherItems } from '../middleware/workspace.js';
+import { requireWorkspaceRole, requirePolledWorkspace, loadWorkspaceSwitcherItems } from '../middleware/workspace.js';
 import { listBrowserInstancesByWorkspace } from '../models/browsers.js';
 import { countApiKeysByUser } from '../models/apikeys.js';
 import { seesAllApiKeys, atApiKeyLimit } from './apikeys/index.js';
@@ -83,4 +83,6 @@ const renderDashboard = async (c) => {
 };
 
 // Session workspace dashboard; requireUser guarantees the workspace exists.
-routes.get('/', requireUser, requireWorkspaceRole('User'), async (c) => c.html(await renderDashboard(c)));
+routes.get('/', requireUser, requireWorkspaceRole('User'), requirePolledWorkspace, async (c) =>
+  c.html(await renderDashboard(c))
+);

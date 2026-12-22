@@ -5,7 +5,7 @@ include('/partials/breadcrumbs', it) %>
 <script src="/filters.js" defer></script>
 <%~ include('/partials/screenshot-refresh', it) %>
 <main>
-  <article>
+  <article hx-headers='{"X-Workspace-Id": "<%= it.workspace.id %>"}'>
     <% if (it.moved) { %>
     <div role="status" class="move-notice">
       <p>

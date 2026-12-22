@@ -7,7 +7,8 @@ process.env.PGLITE_DATA_DIR = 'memory://';
 const { createSessionCookie } = await import('../../auth/session.js');
 const { routes, GRID_PAGE_SIZE } = await import('./grid.js');
 const { findOrCreateUser } = await import('../../models/users.js');
-const { ensurePersonalWorkspace } = await import('../../models/workspaces.js');
+const { routes: listRoutes } = await import('./index.js');
+const { ensurePersonalWorkspace, createWorkspace, createCollaborator } = await import('../../models/workspaces.js');
 const { launchBrowserInstance, recordProvisionedBrowser, updateBrowserInstanceStatus } =
   await import('../../models/browsers.js');
 const { getDatabase } = await import('../../db/database.js');
@@ -254,7 +255,9 @@ const signInWithBrowsers = async (batches) => {
     email: 'user@example.com',
     issuedAt: Date.now()
   });
-  return (path, headers = {}) => setupApp().request(path, { headers: { cookie: `session=${cookie}`, ...headers } });
+  const shown = { 'x-workspace-id': String(workspace.data.workspaceId) };
+  return (path, headers = {}) =>
+    setupApp().request(path, { headers: { cookie: `session=${cookie}`, ...shown, ...headers } });
 };
 
 const cardNames = (body) => [...body.matchAll(/class="browser-grid-name" title="([^"]+)"/g)].map((m) => m[1]);
@@ -631,4 +634,57 @@ test('GET /browsers/grid shows the first page after Previous reaches it, so the 
   const polled = cardNames(await (await get(poll)).text());
   assert.equal(polled[0], 'newest');
   assert.equal(polled.length, GRID_PAGE_SIZE);
+});
+
+test('a request from a tab of workspace A never shows the cards of workspace B after another tab switches', async () => {
+  const email = 'two-tabs@example.com';
+  const user = (await findOrCreateUser({ email })).data;
+  const personalId = (await ensurePersonalWorkspace({ userId: user.id, email, personalWorkspaceId: null })).data
+    .workspaceId;
+  const teamId = (await createWorkspace({ name: 'Beta Team', ownerId: user.id })).data.workspaceId;
+  await createCollaborator({ workspaceId: teamId, userId: user.id, email, role: 'User', workspaceName: 'Beta Team' });
+  await launchBrowserInstance({ workspaceId: personalId, userId: user.id, browserName: 'checkout-flow-190' });
+  await launchBrowserInstance({ workspaceId: teamId, userId: user.id, browserName: 'report-scrape-178' });
+  const app = new Hono();
+  app.route('/browsers', listRoutes);
+  app.route('/browsers', routes);
+  const session = (activeWorkspaceId) =>
+    `session=${createSessionCookie({ publicId: user.publicId, email, issuedAt: Date.now(), activeWorkspaceId })}`;
+  const replay = (page, url, cookie, trigger) => {
+    const sent = JSON.parse(page.match(/hx-headers='([^']*)'/)?.[1] ?? '{}');
+    return app.request(url.replaceAll('&amp;', '&'), {
+      headers: { cookie, 'hx-request': 'true', 'hx-trigger': trigger, ...sent }
+    });
+  };
+  const assertRefused = async (res, what) => {
+    const body = await res.text();
+    assert.doesNotMatch(body, /report-scrape-178/, `${what} swapped in cards of the other workspace`);
+    assert.equal(res.headers.get('hx-refresh'), 'true', what);
+    assert.equal(body, '');
+  };
+  for (const path of ['/browsers', '/browsers/grid']) {
+    const tabOne = await (await app.request(path, { headers: { cookie: session(personalId) } })).text();
+    assert.match(tabOne, /checkout-flow-190/);
+    const poll = tabOne.match(/id="browser-view"\s+hx-get="([^"]+)"/)[1];
+    const toggle = tabOne.match(/hx-get="([^"]+)"[^>]*aria-pressed="false"/)[1];
+
+    const same = await replay(tabOne, poll, session(personalId), 'browser-view');
+    assert.equal(same.status, 200);
+    assert.equal(same.headers.get('hx-refresh'), null);
+    assert.match(await same.text(), /checkout-flow-190/);
+
+    await assertRefused(await replay(tabOne, poll, session(teamId), 'browser-view'), `${path} poll`);
+    await assertRefused(await replay(tabOne, toggle, session(teamId)), `${path} toggle`);
+    await assertRefused(
+      await replay(tabOne, `${path}?filter=status%3Aall`, session(teamId), 'browser-filters'),
+      `${path} filter`
+    );
+    await assertRefused(
+      await app.request(poll, { headers: { 'cookie': session(personalId), 'hx-request': 'true' } }),
+      `${path} request without the workspace header`
+    );
+    const visit = await app.request(path, { headers: { cookie: session(teamId) } });
+    assert.equal(visit.status, 200);
+    assert.match(await visit.text(), /report-scrape-178/);
+  }
 });

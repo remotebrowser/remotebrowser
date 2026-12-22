@@ -122,7 +122,10 @@ test('GET / polls itself every few seconds to pick up a status change', async ()
   const res = await setupApp().request('/', { headers: { cookie: sessionCookie() } });
   const body = await res.text();
   assert.match(body, /<script src="\/htmx\.min\.js"><\/script>/);
-  assert.match(body, /<main hx-get="\/" hx-trigger="every 3s" hx-select="main" hx-swap="outerHTML">/);
+  assert.match(
+    body,
+    /<main\s+hx-get="\/"\s+hx-trigger="every 3s"\s+hx-select="main"\s+hx-swap="outerHTML"\s+hx-headers='\{"X-Workspace-Id": "\d+"\}'\s*>/
+  );
 });
 
 // Deleting a personal workspace while the Users pointer still named it, then

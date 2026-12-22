@@ -217,7 +217,10 @@ test('GET /browsers filters the list by tag, with a pill that removes the filter
   const names = async (query, htmx) => {
     const body = await (
       await setupApp().request(`/browsers${query}`, {
-        headers: { cookie: `session=${cookie}`, ...(htmx && { 'hx-request': 'true' }) }
+        headers: {
+          cookie: `session=${cookie}`,
+          ...(htmx && { 'hx-request': 'true', 'x-workspace-id': String(workspaceId) })
+        }
       })
     ).text();
     return { body, names: [...body.matchAll(/id="browser-link-[^"]+"\s*>([^<]+)</g)].map((m) => m[1]) };
