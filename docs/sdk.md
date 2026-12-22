@@ -66,3 +66,79 @@ See the repository for the full API, the command-line tool, error handling, and 
 
 - Package: [remotebrowser](https://pypi.org/project/remotebrowser/)
 - Repository: [remotebrowser/sdk-python](https://github.com/remotebrowser/sdk-python)
+
+## Go
+
+Requires [Go](https://go.dev) 1.25 or later.
+
+```bash
+go get github.com/remotebrowser/sdk-go
+```
+
+```go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+
+	remotebrowser "github.com/remotebrowser/sdk-go"
+)
+
+func main() {
+	client, err := remotebrowser.NewClient()
+	if err != nil {
+		log.Fatal(err)
+	}
+	created, err := client.Browsers.Create(context.Background(), &remotebrowser.CreateParams{Browser: "chrome"})
+	if err != nil {
+		log.Fatal(err)
+	}
+	cdpURL, err := client.Browsers.ConnectURL(created.BrowserID)
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(cdpURL)
+}
+```
+
+The [CDP](https://chromedevtools.github.io/devtools-protocol/) URL needs the API key in the `Authorization: Bearer` header. Pass `client.AuthHeaders()` as the headers when you connect, for example with [playwright-go](https://github.com/mxschmitt/playwright-go)'s `ConnectOverCDP`.
+
+See the repository for the full API, error handling, and retries.
+
+- Package: [github.com/remotebrowser/sdk-go](https://pkg.go.dev/github.com/remotebrowser/sdk-go)
+- Repository: [remotebrowser/sdk-go](https://github.com/remotebrowser/sdk-go)
+
+## Rust
+
+Requires [Rust](https://www.rust-lang.org) and the [Tokio](https://tokio.rs) async runtime.
+
+```bash
+cargo add remotebrowser
+cargo add tokio --features macros,rt-multi-thread
+```
+
+```rust
+use remotebrowser::{CreateParams, RemoteBrowser};
+
+#[tokio::main]
+async fn main() -> Result<(), remotebrowser::Error> {
+    let client = RemoteBrowser::new()?;
+    let params = CreateParams {
+        browser: Some("chrome".into()),
+        ..Default::default()
+    };
+    let browser_id = client.browsers().create(&params).await?.browser_id;
+    let cdp_url = client.browsers().connect_url(&browser_id)?;
+    println!("{cdp_url}");
+    Ok(())
+}
+```
+
+The [CDP](https://chromedevtools.github.io/devtools-protocol/) URL needs the API key in the `Authorization: Bearer` header. Pass `client.auth_headers()` as the headers when you connect, for example with [playwright-rs](https://crates.io/crates/playwright-rs)'s `connect_over_cdp`.
+
+See the repository for the full API, error handling, and retries.
+
+- Package: [remotebrowser](https://crates.io/crates/remotebrowser)
+- Repository: [remotebrowser/sdk-rust](https://github.com/remotebrowser/sdk-rust)
