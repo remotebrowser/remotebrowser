@@ -3,7 +3,13 @@ include('/partials/breadcrumbs', it) %>
 <script src="/htmx.min.js"></script>
 <%~ include('/partials/screenshot-refresh', it) %> <% /* Every link here needs a stable id: htmx puts focus back after
 the swap only on an element with the same id. */ %>
-<main hx-get="/" hx-trigger="every 3s" hx-select="main" hx-swap="outerHTML">
+<main
+  hx-get="/"
+  hx-trigger="every 3s"
+  hx-select="main"
+  hx-swap="outerHTML"
+  hx-headers='{"X-Workspace-Id": "<%= it.workspace.id %>"}'
+>
   <div class="dashboard-grid">
     <div class="dashboard-main">
       <section class="dashboard-panel" aria-labelledby="dashboard-browsers-title">

@@ -4,6 +4,7 @@ import { createCsrfToken } from '../../auth/csrf.js';
 import { requireUser } from '../../middleware/auth.js';
 import {
   requireWorkspaceRole,
+  requirePolledWorkspace,
   buildBrowsersBreadcrumbs,
   loadWorkspaceSwitcherItems
 } from '../../middleware/workspace.js';
@@ -100,7 +101,7 @@ const renderGrid = async (c) => {
   });
 };
 
-routes.get('/grid', requireUser, requireWorkspaceRole('User'), async (c) => {
+routes.get('/grid', requireUser, requireWorkspaceRole('User'), requirePolledWorkspace, async (c) => {
   const html = await renderGrid(c);
   return typeof html === 'string' ? c.html(html) : html;
 });

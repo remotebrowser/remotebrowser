@@ -2,7 +2,12 @@ import { Hono } from 'hono';
 import { eta } from '../../render.js';
 import { createCsrfToken } from '../../auth/csrf.js';
 import { requireUser } from '../../middleware/auth.js';
-import { requireWorkspaceRole, buildBreadcrumbs, loadWorkspaceSwitcherItems } from '../../middleware/workspace.js';
+import {
+  requireWorkspaceRole,
+  requirePolledWorkspace,
+  buildBreadcrumbs,
+  loadWorkspaceSwitcherItems
+} from '../../middleware/workspace.js';
 import { listBrowserInstancesByWorkspace, listFilterTags, canMoveBrowsers } from '../../models/browsers.js';
 import {
   STATUS_FILTERS,
@@ -76,7 +81,7 @@ routes.get('/filter-suggestions', requireUser, requireWorkspaceRole('User'), asy
   return c.json(await listFilterTags({ workspaceId, prefix: q.toLowerCase() }));
 });
 
-routes.get('/', requireUser, requireWorkspaceRole('User'), async (c) => {
+routes.get('/', requireUser, requireWorkspaceRole('User'), requirePolledWorkspace, async (c) => {
   const read = readBrowserFilters(c.req.queries());
   if (read.error) return refuseFilter(c, read.error);
   const url = `/browsers${statusFilterQuery(read.status, read.filters)}`;

@@ -100,6 +100,15 @@ const requireSubmittedWorkspace = async (c, next) => {
   await next();
 };
 
+const requirePolledWorkspace = async (c, next) => {
+  const shown = c.req.header('X-Workspace-Id');
+  if (c.req.header('HX-Request') === 'true' && shown !== String(c.get('workspace').id)) {
+    c.header('HX-Refresh', 'true');
+    return c.body(null, 409);
+  }
+  await next();
+};
+
 const buildBreadcrumbs = (pageLabel) => (pageLabel ? [{ label: pageLabel, href: null }] : []);
 
 const buildBrowsersBreadcrumbs = (pageLabel) => [
@@ -144,6 +153,7 @@ export {
   requireSharedWorkspace,
   requirePersonalWorkspace,
   requireSubmittedWorkspace,
+  requirePolledWorkspace,
   buildBreadcrumbs,
   buildBrowsersBreadcrumbs,
   buildCollaboratorsBreadcrumbs,
