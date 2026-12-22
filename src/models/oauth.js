@@ -112,7 +112,7 @@ const redeemOauthCode = async ({
       await insertCliSession(tx, {
         workspaceId: row.workspace_id,
         userId: row.user_id,
-        name: row.client_name || new URL(row.client_id).host,
+        name: row.client_name || (URL.canParse(row.client_id) ? new URL(row.client_id).host : 'MCP client'),
         token,
         ipAddress,
         userAgent,

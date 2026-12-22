@@ -16,7 +16,9 @@ import {
 import { formString } from '../../form.js';
 import { loadWorkspaces } from '../activate.js';
 import { formatRelativeTime } from '../apikeys/index.js';
+import { createOauthClient, findOauthClient, isRegisteredClientId } from '../../models/oauth-clients.js';
 import { fetchClientMetadata, redirectUriAllowed } from './client.js';
+import { parseRegistration } from './register.js';
 
 export const routes = new Hono();
 export const wellKnown = new Hono();
@@ -35,6 +37,7 @@ wellKnown.get('/oauth-authorization-server', (c) => {
     issuer: origin,
     authorization_endpoint: `${origin}/oauth/authorize`,
     token_endpoint: `${origin}/oauth/token`,
+    registration_endpoint: `${origin}/oauth/register`,
     response_types_supported: ['code'],
     grant_types_supported: ['authorization_code'],
     code_challenge_methods_supported: ['S256'],
@@ -53,9 +56,54 @@ const sendBack = (c, redirectUri, params) => {
   return c.redirect(url.toString(), 302);
 };
 
+// Dynamic Client Registration (RFC 7591), for clients that cannot publish a client metadata document.
+routes.post('/register', async (c) => {
+  const body = await c.req.json().catch(() => null);
+  const parsed = parseRegistration(body);
+  if (parsed.error) return c.json({ error: parsed.error, error_description: parsed.description }, 400);
+  const created = await createOauthClient(parsed.data);
+  if (created.error) {
+    logError('AUTH could not register an MCP client', created.error);
+    return c.json({ error: 'server_error', error_description: 'Please try again.' }, 503);
+  }
+  return c.json(
+    {
+      client_id: created.data.clientId,
+      client_id_issued_at: Math.floor(created.data.createdTimestamp / 1000),
+      client_name: created.data.clientName,
+      redirect_uris: created.data.redirectUris,
+      grant_types: ['authorization_code'],
+      response_types: ['code'],
+      token_endpoint_auth_method: 'none'
+    },
+    201
+  );
+});
+
+const loadClient = async (clientId) => {
+  if (!isRegisteredClientId(clientId)) return fetchClientMetadata(clientId);
+  const found = await findOauthClient({ clientId });
+  if (found.error) {
+    logError('AUTH could not read a registered MCP client', found.error);
+    return { error: 'Unable to read the client.' };
+  }
+  if (!found.data) return { error: 'This client is not registered.' };
+  return { data: { clientName: found.data.clientName, redirectUris: found.data.redirectUris } };
+};
+
+const REGISTERED_CLIENT_HOST = 'Registered on this server';
+
+const UNNAMED_CLIENT_NAME = 'Unnamed client';
+
+const describeClientHost = (clientId) =>
+  isRegisteredClientId(clientId) ? REGISTERED_CLIENT_HOST : new URL(clientId).host;
+
+const describeClientName = ({ clientId, clientName }) =>
+  clientName || (isRegisteredClientId(clientId) ? UNNAMED_CLIENT_NAME : null);
+
 routes.get('/authorize', async (c) => {
   const query = c.req.query();
-  const metadata = await fetchClientMetadata(query.client_id ?? '');
+  const metadata = await loadClient(query.client_id ?? '');
   if (metadata.error) return refuse(c, metadata.error);
   if (!redirectUriAllowed(query.redirect_uri ?? '', metadata.data.redirectUris)) {
     return refuse(c, 'The client did not list this redirect URI.');
@@ -121,8 +169,8 @@ const renderConsent = async (c, request, { status = 200, error = null } = {}) =>
       csrfToken: createCsrfToken(c),
       days: CLI_SESSION_DAYS,
       email: user.email,
-      clientName: request.clientName,
-      clientHost: new URL(request.clientId).host,
+      clientName: describeClientName(request),
+      clientHost: describeClientHost(request.clientId),
       redirectHost: redirect.host,
       requestedAt: new Date(request.createdTimestamp).toISOString(),
       requestedAgo: formatRelativeTime(request.createdTimestamp - Date.now()),
