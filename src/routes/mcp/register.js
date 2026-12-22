@@ -5,6 +5,7 @@ export const routes = new Hono();
 
 const MAX_REDIRECT_URIS = 10;
 const MAX_CLIENT_NAME_LENGTH = 100;
+const DEFAULT_CLIENT_NAME = 'Unknown MCP client';
 
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 
@@ -40,7 +41,8 @@ const parseRegistration = (body) => {
   }
   return {
     data: {
-      clientName: typeof clientName === 'string' ? clientName.trim().slice(0, MAX_CLIENT_NAME_LENGTH) || null : null,
+      clientName:
+        (typeof clientName === 'string' && clientName.trim().slice(0, MAX_CLIENT_NAME_LENGTH)) || DEFAULT_CLIENT_NAME,
       redirectUris: [...new Set(redirectUris)]
     }
   };
@@ -57,7 +59,7 @@ routes.post('/', async (c) => {
   return c.json(
     {
       client_id: created.data,
-      client_name: clientName ?? undefined,
+      client_name: clientName,
       redirect_uris: redirectUris,
       grant_types: ['authorization_code'],
       response_types: ['code'],

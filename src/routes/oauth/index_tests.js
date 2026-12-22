@@ -315,20 +315,20 @@ test('a client that registers can log in and gets a token that acts for the user
   assert.deepEqual(fetched, []);
 });
 
-test('a registered client without a name is shown as unnamed and can still log in', async () => {
+test('a registered client without a name gets a default one and can log in', async () => {
   const client = await (await registerClient({ redirect_uris: [GEMINI_REDIRECT_URI] })).json();
   const user = await makeUser('unnamed-client@example.com');
   const consent = await startLogin({ client_id: client.client_id, redirect_uri: GEMINI_REDIRECT_URI });
   const res = await setupApp().request(consent, { headers: { cookie: cookieFor(user) } });
   const body = await res.text();
-  assert.match(body, /Connect Unnamed client\?/);
-  assert.match(body, /Registered on this server/);
+  assert.match(body, /Connect Unknown MCP client\?/);
+  assert.match(body, /Not verified/);
   const decision = await decide(consent, user, { decision: 'approve', workspace: String(user.workspaceId) });
   const code = new URL(decision.headers.get('location')).searchParams.get('code');
   const token = await exchange({ client_id: client.client_id, redirect_uri: GEMINI_REDIRECT_URI, code });
   assert.equal(token.status, 200);
   const sessions = await listCliSessionsByUser({ workspaceId: user.workspaceId, userId: user.userId });
-  assert.equal(sessions.data[0].name, 'MCP client');
+  assert.equal(sessions.data[0].name, 'Unknown MCP client');
 });
 
 test('a registered client cannot use a redirect URI it did not register', async () => {

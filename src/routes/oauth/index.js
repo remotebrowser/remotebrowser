@@ -58,15 +58,10 @@ const sendBack = (c, redirectUri, params) => {
 const loadClient = async (clientId) =>
   isRegisteredClientId(clientId) ? readRegisteredClient(clientId) : fetchClientMetadata(clientId);
 
-const REGISTERED_CLIENT_HOST = 'Registered on this server';
-
-const UNNAMED_CLIENT_NAME = 'Unnamed client';
+const REGISTERED_CLIENT_HOST = 'Not verified';
 
 const describeClientHost = (clientId) =>
   isRegisteredClientId(clientId) ? REGISTERED_CLIENT_HOST : new URL(clientId).host;
-
-const describeClientName = ({ clientId, clientName }) =>
-  clientName || (isRegisteredClientId(clientId) ? UNNAMED_CLIENT_NAME : null);
 
 routes.get('/authorize', async (c) => {
   const query = c.req.query();
@@ -136,7 +131,7 @@ const renderConsent = async (c, request, { status = 200, error = null } = {}) =>
       csrfToken: createCsrfToken(c),
       days: CLI_SESSION_DAYS,
       email: user.email,
-      clientName: describeClientName(request),
+      clientName: request.clientName,
       clientHost: describeClientHost(request.clientId),
       redirectHost: redirect.host,
       requestedAt: new Date(request.createdTimestamp).toISOString(),
