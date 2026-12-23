@@ -1,7 +1,7 @@
-import { config } from '../config.js';
+import { bootstrap } from '../bootstrap.js';
 import { getDatabase } from './database.js';
 
-const resetDatabase = async ({ databaseUrl, pgliteDataDir } = config) => {
+const resetDatabase = async ({ databaseUrl, pgliteDataDir } = bootstrap) => {
   if (databaseUrl || pgliteDataDir !== 'memory://') {
     throw new Error('resetDatabase deletes all data, so it only runs on PGLITE_DATA_DIR=memory://');
   }
