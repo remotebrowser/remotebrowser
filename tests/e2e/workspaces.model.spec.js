@@ -357,10 +357,18 @@ const pageSut = (page, testInfo) => {
             .getByRole('link', { name: 'Personal workspace', exact: true })
         ).toBeVisible();
         const size = page.viewportSize();
-        await page.setViewportSize({ width: 375, height: 812 });
-        const suspend = await page.getByRole('link', { name: 'Suspend' }).boundingBox();
-        const terminate = await page.getByRole('link', { name: 'Terminate' }).boundingBox();
-        expect(Math.abs(suspend.y - terminate.y)).toBeLessThanOrEqual(1);
+        for (const viewport of [size, { width: 375, height: 812 }, { width: 320, height: 640 }]) {
+          await page.setViewportSize(viewport);
+          const suspend = await page.getByRole('link', { name: 'Suspend' }).boundingBox();
+          const terminate = await page.getByRole('link', { name: 'Terminate' }).boundingBox();
+          const preview = await page.locator('#browser-preview').boundingBox();
+          const move = await page.getByRole('link', { name: 'Move', exact: true }).boundingBox();
+          const rightEdge = (box) => box.x + box.width;
+          expect(Math.abs(suspend.y - terminate.y)).toBeLessThanOrEqual(1);
+          expect(move.y).toBeGreaterThanOrEqual(preview.y + preview.height);
+          expect(Math.abs(rightEdge(terminate) - rightEdge(preview))).toBeLessThanOrEqual(1);
+          expect(Math.abs(rightEdge(move) - rightEdge(preview))).toBeLessThanOrEqual(1);
+        }
         await page.setViewportSize(size);
       },
       creating: async (page) => {

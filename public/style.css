@@ -634,6 +634,22 @@ a:is(.btn-primary, .btn-secondary, .btn-danger) {
   gap: 0.5rem;
   margin: 0;
 }
+
+.browser-status-bar > .browser-actions {
+  margin-left: auto;
+}
+
+.browser-tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.browser-tools:has(> *) {
+  margin-top: 0.75rem;
+}
+
 /* Keeps a row of buttons together in the form grid's second column,
    alongside the inputs rather than under the labels. */
 .form-actions {

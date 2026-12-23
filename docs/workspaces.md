@@ -13,7 +13,7 @@ To work with other people, create a shared workspace. Open the **Workspaces** pa
 You can move a browser from your personal workspace to a shared workspace. Everyone in the shared workspace can then use it. You cannot move it back.
 
 1. Open the browser's page in your personal workspace.
-2. Click **Move**.
+2. Click **Move**, below the preview.
 3. If you belong to more than one shared workspace, choose one.
 4. Click the button to confirm.
 

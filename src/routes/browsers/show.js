@@ -215,8 +215,8 @@ routes.get('/:browserId', requireUser, requireWorkspaceRole('User'), handleShow)
 
 // The one poll on a browser's page, so it skips the rest of the page. It
 // answers with the status line and the previews, picking up opened and closed
-// pages, and when the status has changed, the controls that act on it; the
-// status line swaps both out of band, by id (status.eta.html). Only htmx asks
+// pages, and when the status has changed, the buttons for the new status; the
+// status line swaps them all out of band, by id (status.eta.html). Only htmx asks
 // for it, so the previews always stream.
 routes.get('/:browserId/status', requireUser, requireWorkspaceRole('User'), async (c) => {
   const browser = await findBrowser(c);
@@ -237,7 +237,8 @@ routes.get('/:browserId/status', requireUser, requireWorkspaceRole('User'), asyn
   });
   const shown = c.req.query('shown');
   if (shown && shown !== browser.status) {
-    html += eta.render('browsers/actions', {
+    html += eta.render('browsers/actions', data);
+    html += eta.render('browsers/tools', {
       ...data,
       canMove: canMoveBrowser(browser, c.get('workspace')) && hasMoveTarget(c, await loadWorkspaceSwitcherItems(c))
     });

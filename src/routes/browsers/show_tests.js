@@ -559,7 +559,7 @@ test('GET /browsers/:browserId/status brings the live previews out of band', asy
     )
   );
   // The status line swaps the previews in out of band, by id.
-  assert.match(body, /hx-select-oob="#browser-preview, #browser-actions"/);
+  assert.match(body, /hx-select-oob="#browser-preview, #browser-actions, #browser-tools"/);
   assert.match(body, /<div id="browser-preview" class="browser-preview">/);
   for (const pageId of ['page0', 'page1']) {
     assert.match(body, new RegExp(`<canvas\\s+class="browser-screenshot"\\s+id="screencast-${pageId}"`));
@@ -644,13 +644,36 @@ test('a personal browser offers Move unless it is starting or terminated', async
   }
 });
 
-test('the status poll swaps in Move once a starting browser runs', async () => {
+test('Move sits under the previews, apart from the controls and above the playground output', async () => {
   const publicId = await makeBrowser(await makeUser());
   await makeSharedWorkspace({ workspaceId: 9001 });
-  assert.match(
-    await showPage(publicId, { query: '/status?shown=starting' }),
-    new RegExp(`/browsers/${publicId}/move"`)
+  const body = await showPage(publicId);
+  const order = [
+    'id="browser-actions"',
+    `/browsers/${publicId}/terminate"`,
+    'id="browser-preview"',
+    'id="browser-tools"',
+    `/browsers/${publicId}/move"`,
+    'id="playground-output-block"'
+  ].map((text) => body.indexOf(text));
+  assert.ok(!order.includes(-1));
+  assert.deepEqual(
+    order,
+    order.toSorted((a, b) => a - b)
   );
+});
+
+test('the status poll swaps in Move once a starting browser runs, and out once it is terminated', async () => {
+  const workspaceId = await makeUser();
+  await makeSharedWorkspace({ workspaceId: 9001 });
+  const toolsAfter = async (shown, status) => {
+    const publicId = await makeBrowser(workspaceId, { status });
+    const body = await showPage(publicId, { query: `/status?shown=${shown}` });
+    return body.match(/<div id="browser-tools" class="browser-tools">([\s\S]*?)<\/div>/)[1];
+  };
+  assert.match(await toolsAfter('starting', 'running'), /\/move"/);
+  assert.doesNotMatch(await toolsAfter('running', 'terminated'), /\/move"/);
+  assert.match(await showPage(await makeBrowser(workspaceId)), /hx-select-oob="[^"]*#browser-tools"/);
 });
 
 test('a browser offers no Move to a user without a shared workspace', async () => {
