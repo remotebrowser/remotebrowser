@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 240" font-family="Figtree, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14">
+<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#58a6ff"/></marker></defs>
+<rect x="6" y="10" width="176" height="220" rx="6" fill="none" stroke="#58a6ff" stroke-width="8" stroke-opacity="0"><animate attributeName="stroke-opacity" dur="9s" repeatCount="indefinite" values="0;0;0.25;0.25;0;0" keyTimes="0;0.0222;0.0556;0.2444;0.2778;1"/></rect>
+<rect x="6" y="10" width="176" height="220" rx="6" fill="#161b22" stroke="#30363d" stroke-width="1.5"><animate attributeName="stroke" dur="9s" repeatCount="indefinite" values="#30363d;#30363d;#58a6ff;#58a6ff;#30363d;#30363d" keyTimes="0;0.0222;0.0556;0.2444;0.2778;1"/></rect>
+<g><animate attributeName="opacity" dur="9s" repeatCount="indefinite" values="0.5;0.5;1;1;0.5;0.5" keyTimes="0;0.0222;0.0556;0.2444;0.2778;1"/>
+<text x="94.0" y="38" text-anchor="middle" font-weight="bold" fill="#e6edf3">Running</text>
+<text x="94.0" y="56" text-anchor="middle" font-size="12" fill="#8b949e">the browser works</text>
+<rect x="18" y="74" width="152" height="38" rx="4" fill="#58a6ff" fill-opacity="0.08" stroke="#58a6ff" stroke-opacity="0.6"/>
+<g transform="translate(36 93)" fill="none" stroke="#58a6ff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><rect x="-5" y="-5" width="10" height="10" rx="1.5"/><rect x="-2" y="-2" width="4" height="4"/><path d="M-2.5 -5V-8M2.5 -5V-8M-2.5 5V8M2.5 5V8M-5 -2.5H-8M-5 2.5H-8M5 -2.5H8M5 2.5H8"/></g>
+<text x="50" y="97" font-size="12" font-weight="bold" fill="#e6edf3">CPU</text>
+<text x="162" y="97" text-anchor="end" font-size="12" fill="#8b949e">in use</text>
+<rect x="18" y="122" width="152" height="38" rx="4" fill="#58a6ff" fill-opacity="0.08" stroke="#58a6ff" stroke-opacity="0.6"/>
+<g transform="translate(36 141)" fill="none" stroke="#58a6ff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M-8 -5H8V3H-8Z"/><path d="M-4.5 -2.5V0.5M0 -2.5V0.5M4.5 -2.5V0.5M-6 3V6M-2 3V6M2 3V6M6 3V6"/></g>
+<text x="50" y="145" font-size="12" font-weight="bold" fill="#e6edf3">RAM</text>
+<text x="162" y="145" text-anchor="end" font-size="12" fill="#8b949e">in use</text>
+<rect x="18" y="170" width="152" height="38" rx="4" fill="#58a6ff" fill-opacity="0.08" stroke="#58a6ff" stroke-opacity="0.6"/>
+<g transform="translate(36 189)" fill="none" stroke="#58a6ff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><ellipse cy="-5" rx="7" ry="2.5"/><path d="M-7 -5V5C-7 8.3 7 8.3 7 5V-5M-7 0C-7 3.3 7 3.3 7 0"/></g>
+<text x="50" y="193" font-size="12" font-weight="bold" fill="#e6edf3">Disk</text>
+<text x="162" y="193" text-anchor="end" font-size="12" fill="#8b949e">VM disk</text>
+</g>
+<rect x="272" y="10" width="176" height="220" rx="6" fill="none" stroke="#58a6ff" stroke-width="8" stroke-opacity="0"><animate attributeName="stroke-opacity" dur="9s" repeatCount="indefinite" values="0;0;0.25;0.25;0;0" keyTimes="0;0.3556;0.3889;0.5778;0.6111;1"/></rect>
+<rect x="272" y="10" width="176" height="220" rx="6" fill="#161b22" stroke="#30363d" stroke-width="1.5"><animate attributeName="stroke" dur="9s" repeatCount="indefinite" values="#30363d;#30363d;#58a6ff;#58a6ff;#30363d;#30363d" keyTimes="0;0.3556;0.3889;0.5778;0.6111;1"/></rect>
+<g><animate attributeName="opacity" dur="9s" repeatCount="indefinite" values="0.5;0.5;1;1;0.5;0.5" keyTimes="0;0.3556;0.3889;0.5778;0.6111;1"/>
+<text x="360.0" y="38" text-anchor="middle" font-weight="bold" fill="#e6edf3">Suspended</text>
+<text x="360.0" y="56" text-anchor="middle" font-size="12" fill="#8b949e">the VM is stopped</text>
+<rect x="284" y="74" width="152" height="38" rx="4" fill="none" stroke="#30363d" stroke-dasharray="4 3"/>
+<g transform="translate(302 93)" fill="none" stroke="#8b949e" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><rect x="-5" y="-5" width="10" height="10" rx="1.5"/><rect x="-2" y="-2" width="4" height="4"/><path d="M-2.5 -5V-8M2.5 -5V-8M-2.5 5V8M2.5 5V8M-5 -2.5H-8M-5 2.5H-8M5 -2.5H8M5 2.5H8"/></g>
+<text x="316" y="97" font-size="12" font-weight="bold" fill="#8b949e">CPU</text>
+<text x="428" y="97" text-anchor="end" font-size="12" fill="#8b949e">not used</text>
+<rect x="284" y="122" width="152" height="38" rx="4" fill="none" stroke="#30363d" stroke-dasharray="4 3"/>
+<g transform="translate(302 141)" fill="none" stroke="#8b949e" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M-8 -5H8V3H-8Z"/><path d="M-4.5 -2.5V0.5M0 -2.5V0.5M4.5 -2.5V0.5M-6 3V6M-2 3V6M2 3V6M6 3V6"/></g>
+<text x="316" y="145" font-size="12" font-weight="bold" fill="#8b949e">RAM</text>
+<text x="428" y="145" text-anchor="end" font-size="12" fill="#8b949e">not used</text>
+<rect x="284" y="170" width="152" height="38" rx="4" fill="#58a6ff" fill-opacity="0.25" stroke="#58a6ff"><animate attributeName="fill-opacity" dur="9s" repeatCount="indefinite" values="0.08;0.08;0.35;0.35;0.08;0.08" keyTimes="0;0.4111;0.4667;0.5778;0.6111;1"/></rect>
+<g transform="translate(302 189)" fill="none" stroke="#58a6ff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><ellipse cy="-5" rx="7" ry="2.5"/><path d="M-7 -5V5C-7 8.3 7 8.3 7 5V-5M-7 0C-7 3.3 7 3.3 7 0"/></g>
+<text x="316" y="193" font-size="12" font-weight="bold" fill="#e6edf3">Disk</text>
+<text x="428" y="193" text-anchor="end" font-size="12" fill="#e6edf3">+ VM state</text>
+</g>
+<rect x="538" y="10" width="176" height="220" rx="6" fill="none" stroke="#58a6ff" stroke-width="8" stroke-opacity="0"><animate attributeName="stroke-opacity" dur="9s" repeatCount="indefinite" values="0;0;0.25;0.25;0;0" keyTimes="0;0.6889;0.7222;0.9333;0.9667;1"/></rect>
+<rect x="538" y="10" width="176" height="220" rx="6" fill="#161b22" stroke="#30363d" stroke-width="1.5"><animate attributeName="stroke" dur="9s" repeatCount="indefinite" values="#30363d;#30363d;#58a6ff;#58a6ff;#30363d;#30363d" keyTimes="0;0.6889;0.7222;0.9333;0.9667;1"/></rect>
+<g><animate attributeName="opacity" dur="9s" repeatCount="indefinite" values="0.5;0.5;1;1;0.5;0.5" keyTimes="0;0.6889;0.7222;0.9333;0.9667;1"/>
+<text x="626.0" y="38" text-anchor="middle" font-weight="bold" fill="#e6edf3">Running</text>
+<text x="626.0" y="56" text-anchor="middle" font-size="12" fill="#8b949e">right where it left off</text>
+<rect x="550" y="74" width="152" height="38" rx="4" fill="#58a6ff" fill-opacity="0.08" stroke="#58a6ff" stroke-opacity="0.6"/>
+<g transform="translate(568 93)" fill="none" stroke="#58a6ff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><rect x="-5" y="-5" width="10" height="10" rx="1.5"/><rect x="-2" y="-2" width="4" height="4"/><path d="M-2.5 -5V-8M2.5 -5V-8M-2.5 5V8M2.5 5V8M-5 -2.5H-8M-5 2.5H-8M5 -2.5H8M5 2.5H8"/></g>
+<text x="582" y="97" font-size="12" font-weight="bold" fill="#e6edf3">CPU</text>
+<text x="694" y="97" text-anchor="end" font-size="12" fill="#8b949e">in use</text>
+<rect x="550" y="122" width="152" height="38" rx="4" fill="#58a6ff" fill-opacity="0.08" stroke="#58a6ff" stroke-opacity="0.6"/>
+<g transform="translate(568 141)" fill="none" stroke="#58a6ff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M-8 -5H8V3H-8Z"/><path d="M-4.5 -2.5V0.5M0 -2.5V0.5M4.5 -2.5V0.5M-6 3V6M-2 3V6M2 3V6M6 3V6"/></g>
+<text x="582" y="145" font-size="12" font-weight="bold" fill="#e6edf3">RAM</text>
+<text x="694" y="145" text-anchor="end" font-size="12" fill="#8b949e">in use</text>
+<rect x="550" y="170" width="152" height="38" rx="4" fill="#58a6ff" fill-opacity="0.08" stroke="#58a6ff" stroke-opacity="0.6"/>
+<g transform="translate(568 189)" fill="none" stroke="#58a6ff" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><ellipse cy="-5" rx="7" ry="2.5"/><path d="M-7 -5V5C-7 8.3 7 8.3 7 5V-5M-7 0C-7 3.3 7 3.3 7 0"/></g>
+<text x="582" y="193" font-size="12" font-weight="bold" fill="#e6edf3">Disk</text>
+<text x="694" y="193" text-anchor="end" font-size="12" fill="#8b949e">VM disk</text>
+</g>
+<line x1="182" y1="120" x2="270" y2="120" stroke="#58a6ff" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="226" y="108" text-anchor="middle" font-size="12" font-weight="bold" fill="#e6edf3">Suspend</text>
+<text x="226" y="140" text-anchor="middle" font-size="12" fill="#8b949e">save to disk</text>
+<g opacity="0"><circle r="8" fill="#58a6ff" fill-opacity="0.3"/><circle r="4" fill="#58a6ff"/><animateMotion path="M182 120H270" dur="9s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.2556;0.3556;1"/><animate attributeName="opacity" dur="9s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0;0.2556;0.2611;0.35;0.3556;1"/></g>
+<line x1="448" y1="120" x2="536" y2="120" stroke="#58a6ff" stroke-width="1.5" marker-end="url(#arrow)"/>
+<text x="492" y="108" text-anchor="middle" font-size="12" font-weight="bold" fill="#e6edf3">Resume</text>
+<text x="492" y="140" text-anchor="middle" font-size="12" fill="#8b949e">load from disk</text>
+<g opacity="0"><circle r="8" fill="#58a6ff" fill-opacity="0.3"/><circle r="4" fill="#58a6ff"/><animateMotion path="M448 120H536" dur="9s" repeatCount="indefinite" calcMode="linear" keyPoints="0;0;1;1" keyTimes="0;0.5889;0.6889;1"/><animate attributeName="opacity" dur="9s" repeatCount="indefinite" values="0;0;1;1;0;0" keyTimes="0;0.5889;0.5944;0.6833;0.6889;1"/></g>
+</svg>

@@ -63,7 +63,7 @@ Give every team its own [workspace](workspaces.md) with owner, admin, and user r
 
 ## :lucide-history: Built to persist
 
-Suspend a browser, then resume it right where it left off. Sign-ins, tabs, and state stay for as long as you need. No more throwaway sessions.
+[Suspend a browser](persistence.md), then resume it right where it left off. Sign-ins, tabs, and state stay for as long as you need. No more throwaway sessions.
 
 </div>
 <div markdown>
