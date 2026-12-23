@@ -11,3 +11,4 @@ To use Remote Browser from a terminal or a code editor instead, see [Coding assi
 See the page for each one:
 
 - [Claude](../claude-ai.md)
+- [ChatGPT](../chatgpt.md)
