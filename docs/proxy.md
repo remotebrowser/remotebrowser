@@ -1,47 +1,55 @@
 # Proxy
 
-All of the browser's traffic goes through a local proxy that runs inside each VM, on `127.0.0.1:8119`. The browser finds it through its `--proxy-server` flag. It is [tinyproxy](https://tinyproxy.github.io). See [VM](vm.md) for what else runs in the VM.
+Each browser can have its own **HTTP proxy**. Web sites then see the proxy's address, not the server's.
 
-## Upstream proxy
+For example, a company runs Remote Browser in New York, but its internal system in Paris accepts connections only from the EU, for security, compliance, or governance reasons. A browser in New York can reach it through the proxy of an EU branch office.
 
-By default, the local proxy connects to sites directly. The app can give each browser its own upstream proxy, for example for a fixed egress IP address, when it launches the browser or at any time while the browser runs:
+![A globe with a route from New York to Paris, through a proxy in the EU. A browser in New York connects to the branch office proxy in the EU, which connects to the internal system in Paris.](proxy.svg#only-light){: style="width: 600px; max-width: 100%; height: auto" }
+![A globe with a route from New York to Paris, through a proxy in the EU. A browser in New York connects to the branch office proxy in the EU, which connects to the internal system in Paris.](proxy-dark.svg#only-dark){: style="width: 600px; max-width: 100%; height: auto" }
 
-```js
-await startBrowser({ proxy: 'http://user:password@proxy.example.com:8080' });
-await setBrowserProxy(browserId, 'socks5://proxy.example.com:1080');
-await clearBrowserProxy(browserId); // direct again
+Without a proxy, a browser connects to web sites directly, from the network of its server. Browsers on the same server can use different proxies, or none.
+
+The proxy changes only the network route. The browser itself, with its cookies, downloads, and recordings, stays on the server in New York.
+
+## Supported proxy types
+
+Remote Browser supports HTTP and SOCKS proxies. The start of the proxy URL sets the type: `http://`, `socks4://`, or `socks5://`. An HTTP proxy is the most common choice, and it carries both HTTP and HTTPS sites.
+
+The examples below use an HTTP proxy with a user and password, `http://user:password@proxy.eu.example.com:8080`. Replace it with the URL of your own proxy, and leave out `user:password@` if the proxy does not need it. The user and password can only have letters, digits, and `- . _ ~ ! $ & * + , ; =`.
+
+The server that runs Remote Browser must be able to reach the proxy. The proxy may be on a private network, such as `10.0.0.5` or `192.168.1.20`, but `localhost` and loopback, link-local, multicast, or reserved addresses (such as `127.0.0.1` or `169.254.169.254`) are refused. For all of these types, the connection to the proxy itself is not encrypted, so the user and password can be read on the way.
+
+## Use the web interface
+
+1. Click **Launch a browser**.
+2. Check **Use proxy** and enter the proxy URL.
+3. Click **Launch**.
+
+The proxy is set before the browser starts, so even its first request takes that route. It stays the same when you [suspend and resume](persistence.md) the browser. The browser's page shows the proxy, with its password hidden.
+
+To change the proxy after launch, use the [CLI](cli.md), [API](api.md#configure-a-browser), or [SDK](sdk.md).
+
+## Use the CLI
+
+Install the [CLI](cli.md) and log in first. Launch a browser with the proxy:
+
+```bash
+ID=$(remotebrowser create --proxy http://user:password@proxy.eu.example.com:8080 --wait)
 ```
 
-The URL starts with `http://`, `socks4://`, or `socks5://`. An HTTP proxy carries HTTPS too, with `CONNECT`. The proxy may be on a private network, such as `10.0.0.5` or `192.168.1.20`, which is common for an egress proxy. A loopback, link-local, multicast, or reserved address (such as `127.0.0.1` or `169.254.169.254`) is refused, as is `localhost`, since no proxy can be there. The user and password can only have letters, digits, and `- . _ ~ ! $ & * + , ; =`, since the guest puts them into the proxy's config as they are.
+Check which proxy a browser uses:
 
-The app writes the URL, or `direct`, as one line into a file in the guest, through the guest agent. The guest then restarts its local proxy with it. The restart also ends the browser's open connections, so none of them keep the old route. Requests that are in flight at that moment fail.
+```bash
+remotebrowser config get $ID
+```
 
-At launch, the app sets the proxy before the browser starts, so even its first request takes that route. The setting is on the VM's disk, so it stays across a suspend and resume. If the file does not hold exactly one valid line, for example after a write that did not finish, the browser stays offline rather than going out directly.
+Change the proxy of a running browser, or remove it to connect directly again:
 
-## Linux
+```bash
+remotebrowser config set $ID --proxy http://user:password@proxy.eu.example.com:8080
+remotebrowser config set $ID --no-proxy
+```
 
-tinyproxy refuses the domains in a denylist, and forwards the rest to the upstream proxy, if there is one. Its files are in `vm/linux/files/etc/tinyproxy`, so they go into the VM image. The `chromium` service requires `tinyproxy`, so the browser does not start without it.
+A change closes the browser's open connections, so none of them keep the old route. Requests in flight at that moment fail, so you may need to reload the page.
 
-### Denylist
-
-Two lists in `vm/linux/files/etc/tinyproxy` decide which domains tinyproxy refuses, so the browser cannot reach them:
-
-- `denylist.txt` lists the domains to block. Each entry also blocks its subdomains.
-- `allowlist.txt` lists domains to take out of the denylist. This matters most when the denylist is a large public blocklist that blocks too much.
-
-Both take one domain per line, and `#` starts a comment. The image ships with a few example entries, such as `doubleclick.net`.
-
-The browser gets `ERR_TUNNEL_CONNECTION_FAILED` for a blocked domain, and `journalctl -u tinyproxy` logs `Proxying refused on filtered domain`.
-
-Every time tinyproxy starts or reloads, `/usr/local/bin/tinyproxy-filter` turns the two lists into tinyproxy's filter, `/run/tinyproxy-filter`. So the lists can change without building the image again:
-
-- To change them for all new browsers, edit the files in `vm/linux/files/etc/tinyproxy`, then build again.
-- To try a change in a running VM, edit `/etc/tinyproxy/denylist.txt` or `allowlist.txt` in its root shell, then run `systemctl reload tinyproxy`.
-
-### How the upstream proxy is set
-
-1. The app writes the URL into `/etc/remotebrowser/proxy/upstream`. Only root can read that directory, so the browser cannot read the password.
-2. `tinyproxy-upstream.path` sees the change and restarts tinyproxy.
-3. Before tinyproxy starts, `/usr/local/bin/tinyproxy-config` builds its config, `/run/tinyproxy.conf`, from `/etc/tinyproxy/tinyproxy.conf` plus an `Upstream` line for that URL. With a file that is not valid, tinyproxy does not start.
-
-Check it in the VM's root shell with `journalctl -u tinyproxy`, which logs `Added upstream` when it starts.
+The proxy setting is also available in the [SDK](sdk.md), [API](api.md#configure-a-browser), and [MCP](mcp.md).

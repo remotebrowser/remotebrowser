@@ -36,7 +36,7 @@ The services are all in `vm/linux/files`:
 | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `systemd-networkd` | Gets the guest address from QEMU user-mode networking by DHCP (`10.0.2.15`, gateway `10.0.2.2`, DNS `10.0.2.3`)                                                      |
 | `nftables`         | Refuses new connections to `10.0.2.2`, which leads to the host's loopback interface                                                                                  |
-| `tinyproxy`        | The HTTP proxy that all of the browser's traffic goes through, on `127.0.0.1:8119`. See [Proxy](proxy.md#linux)                                                      |
+| `tinyproxy`        | The HTTP proxy that all of the browser's traffic goes through, on `127.0.0.1:8119`. See [Proxy](vm-proxy.md#linux)                                                   |
 | `seatd`            | Opens the GPU and the input devices for labwc, so labwc needs no root                                                                                                |
 | `display`          | [labwc](https://labwc.github.io), a Wayland compositor, on the VM's virtual GPU, which QEMU shows over VNC. It runs as the `browser` user. See [Display](display.md) |
 | `chromium`         | The distro's Chromium, or Google Chrome, on that display, as the unprivileged `browser` user, with CDP on `127.0.0.1:9221`                                           |
