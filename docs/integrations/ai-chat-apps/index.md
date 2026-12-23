@@ -12,3 +12,4 @@ See the page for each one:
 
 - [Claude](../claude-ai.md)
 - [ChatGPT](../chatgpt.md)
+- [Mistral](../mistral.md)
