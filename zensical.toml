@@ -10,6 +10,7 @@ nav = [
   { "Guide" = [
     { "Overview" = "index.md" },
     { "Isolation" = "isolation.md" },
+    { "Persistence" = "persistence.md" },
     { "Getting Started" = "getting-started.md" },
     { "API" = "api.md" },
     { "MCP" = "mcp.md" },

@@ -15,7 +15,7 @@ These assistants can already write code, search a knowledge base, and speak. Rem
 - **Trust, but verify.** Automation is never perfect. Decide who can do what with [access control](https://remotebrowser.ai/workspaces), stream logs and traces through [OpenTelemetry](https://remotebrowser.ai/instrumentation), and keep video recordings for audit.
 - **Critical by design.** Your web app automations are business-critical. Deploy the browser fleet within your [security perimeter](https://remotebrowser.ai/self-hosting), to stay compliant and avoid accidental exposure.
 - **Designed for teams.** Give every team its own [workspace](https://remotebrowser.ai/workspaces) with owner, admin, and user roles. Browsers and API keys stay inside, and each browser runs in [isolation](https://remotebrowser.ai/isolation).
-- **Built to persist.** Suspend a browser, then resume it right where it left off. Sign-ins, tabs, and state stay for as long as you need. No more throwaway sessions.
+- **Built to persist.** [Suspend a browser](https://remotebrowser.ai/persistence), then resume it right where it left off. Sign-ins, tabs, and state stay for as long as you need. No more throwaway sessions.
 - **Free and open source.** Up and running in [5 minutes](https://remotebrowser.ai/self-hosting). Adapt it, run it however you want. [Audit the code](https://github.com/remotebrowser/remotebrowser). No usage caps, no vendor lock-in, no per-seat pricing.
 
 For more detailed documentation, visit [remotebrowser.ai](https://remotebrowser.ai).
