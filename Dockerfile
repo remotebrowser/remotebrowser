@@ -22,6 +22,7 @@ COPY --chown=node:node src ./src
 COPY --chown=node:node views ./views
 COPY --chown=node:node public ./public
 COPY --chown=node:node vm ./vm
+COPY --chown=node:node bin ./bin
 COPY --from=send-fd /src/send-fd ./vm/send-fd
 
 # VM_DATA_DIR: the image builds, the snapshot that the server saves at
@@ -35,6 +36,8 @@ ARG GIT_REV=unknown
 ENV GIT_REV=$GIT_REV
 ENV NODE_ENV=production
 ENV HOST=0.0.0.0
+# So a one-off container runs `configure ...` for the app settings.
+ENV PATH=/app/bin:$PATH
 ENV HOME=/home/node
 # The container may run as any user, who may not own HOME.
 ENV DOCKER_CONFIG=/tmp/docker

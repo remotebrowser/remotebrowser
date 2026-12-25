@@ -63,6 +63,7 @@ jobs:
             --env PORT=3000 \
             --env DATABASE_URL=postgres://remotebrowser:remotebrowser@host.docker.internal:5432/remotebrowser \
             --env DATABASE_SSL_MODE=disable \
+            --env DATABASE_SETTINGS_SECRET=dummy-settings-secret-dummy-settings-secret \
             --env SESSION_SECRET=dummy-session-secret-dummy-session-secret \
             --env RESOURCE_HMAC_SECRET=dummy-resource-hmac-secret-dummy \
             --env PUBLIC_ORIGIN=https://localhost \
@@ -163,6 +164,7 @@ jobs:
             --env PORT=3000 \
             --env DATABASE_URL=postgres://remotebrowser:remotebrowser@host.docker.internal:5432/remotebrowser \
             --env DATABASE_SSL_MODE=disable \
+            --env DATABASE_SETTINGS_SECRET=dummy-settings-secret-dummy-settings-secret \
             --env SESSION_SECRET=dummy-session-secret-dummy-session-secret \
             --env RESOURCE_HMAC_SECRET=dummy-resource-hmac-secret-dummy \
             --env PUBLIC_ORIGIN=https://localhost \
