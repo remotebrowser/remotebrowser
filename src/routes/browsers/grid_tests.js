@@ -206,34 +206,6 @@ test('GET /browsers/grid gives every card in the polled #browser-view a stable i
   assertFocusablesKeepIds(body.match(/id="browser-view"[\s\S]*?<div class="browser-table-actions">/)[0]);
 });
 
-test('GET /browsers/grid offers the move only when the personal workspace has a browser to move', async () => {
-  const created = await findOrCreateUser({ email: 'user@example.com' });
-  const workspace = await ensurePersonalWorkspace({
-    userId: created.data.id,
-    email: 'user@example.com',
-    personalWorkspaceId: null
-  });
-  const cookie = createSessionCookie({
-    publicId: created.data.publicId,
-    email: 'user@example.com',
-    issuedAt: Date.now()
-  });
-  const grid = async () =>
-    (await setupApp().request('/browsers/grid', { headers: { cookie: `session=${cookie}` } })).text();
-  assert.doesNotMatch(await grid(), /<a href="\/browsers\/move"/);
-  const launched = await launchBrowserInstance({
-    workspaceId: workspace.data.workspaceId,
-    userId: created.data.id,
-    browserName: 'calm-otter'
-  });
-  await updateBrowserInstanceStatus({
-    workspaceId: workspace.data.workspaceId,
-    browserInstanceId: launched.data.browserInstanceId,
-    toStatus: 'running'
-  });
-  assert.match(await grid(), /<a href="\/browsers\/move"/);
-});
-
 const signInWithBrowsers = async (batches) => {
   const created = await findOrCreateUser({ email: 'user@example.com' });
   const workspace = await ensurePersonalWorkspace({
@@ -473,7 +445,6 @@ test('GET /browsers/grid filters by status before it pages, so a page stays full
   const terminated = await (await get('/browsers/grid?status=terminated')).text();
   assert.equal(cardNames(terminated).length, 10);
   assert.ok(cardNames(terminated).every((name) => name.startsWith('gone')));
-  assert.match(terminated, /href="\/browsers\/move"/);
 });
 
 test('GET /browsers/grid shows the empty state and no page links without browsers', async () => {

@@ -60,6 +60,8 @@ const loadWorkspaceSwitcherItems = async (c) => {
   return [...personal, ...shared].map(toItem);
 };
 
+const sharedWorkspaces = (user, workspaces) => workspaces.filter(({ id }) => id !== user.personalWorkspaceId);
+
 const requireWorkspaceRole = (minRole) => async (c, next) => {
   const workspace = await loadActiveWorkspace(c);
   if (!workspace) {
@@ -80,13 +82,6 @@ const requireSharedWorkspace = async (c, next) => {
   const workspace = c.get('workspace');
   if (workspace.isPersonal) {
     return c.redirect('/', 303);
-  }
-  await next();
-};
-
-const requirePersonalWorkspace = async (c, next) => {
-  if (!c.get('workspace').isPersonal) {
-    return c.redirect('/browsers', 303);
   }
   await next();
 };
@@ -149,9 +144,9 @@ export {
   activeWorkspaceFor,
   loadActiveWorkspace,
   loadWorkspaceSwitcherItems,
+  sharedWorkspaces,
   requireWorkspaceRole,
   requireSharedWorkspace,
-  requirePersonalWorkspace,
   requireSubmittedWorkspace,
   requirePolledWorkspace,
   buildBreadcrumbs,

@@ -23,7 +23,6 @@ const MIN_TERMINATE_FEEDBACK = 3000;
 
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
-// Shared with suspend.js, which loads the browser the same way.
 const loadBrowser = async (c) => {
   const user = c.get('user');
   const workspace = c.get('workspace');

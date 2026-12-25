@@ -559,7 +559,7 @@ test('GET /browsers/:browserId/status brings the live previews out of band', asy
     )
   );
   // The status line swaps the previews in out of band, by id.
-  assert.match(body, /hx-select-oob="#browser-preview, #browser-actions"/);
+  assert.match(body, /hx-select-oob="#browser-preview, #browser-actions, #browser-tools"/);
   assert.match(body, /<div id="browser-preview" class="browser-preview">/);
   for (const pageId of ['page0', 'page1']) {
     assert.match(body, new RegExp(`<canvas\\s+class="browser-screenshot"\\s+id="screencast-${pageId}"`));
@@ -620,6 +620,110 @@ test('GET /browsers/:browserId/status swaps in Terminate alone when a running br
   assert.ok(actions, 'the controls come along, out of band');
   assert.match(actions[1], new RegExp(`href="/browsers/${browserPublicId}/terminate"`));
   assert.doesNotMatch(actions[1], /\/suspend"/);
+});
+
+const showPage = async (publicId, { query = '', ...session } = {}) => {
+  const cookie = makeSessionCookie(session);
+  const res = await setupApp().request(`/browsers/${publicId}${query}`, { headers: { cookie: `session=${cookie}` } });
+  return res.text();
+};
+
+test('a personal browser offers Move unless it is starting or terminated', async () => {
+  const workspaceId = await makeUser();
+  await makeSharedWorkspace({ workspaceId: 9001 });
+  for (const [status, offered] of [
+    ['running', true],
+    ['suspended', true],
+    ['error', true],
+    ['starting', false],
+    ['terminated', false]
+  ]) {
+    const publicId = await makeBrowser(workspaceId, { status });
+    const body = await showPage(publicId);
+    assert.equal(body.includes(`href="/browsers/${publicId}/move"`), offered, status);
+  }
+});
+
+test('Move sits under the previews, apart from the controls and above the playground output', async () => {
+  const publicId = await makeBrowser(await makeUser());
+  await makeSharedWorkspace({ workspaceId: 9001 });
+  const body = await showPage(publicId);
+  const order = [
+    'id="browser-actions"',
+    `/browsers/${publicId}/terminate"`,
+    'id="browser-preview"',
+    'id="browser-tools"',
+    `/browsers/${publicId}/move"`,
+    'id="playground-output-block"'
+  ].map((text) => body.indexOf(text));
+  assert.ok(!order.includes(-1));
+  assert.deepEqual(
+    order,
+    order.toSorted((a, b) => a - b)
+  );
+});
+
+test('the status poll swaps in Move once a starting browser runs, and out once it is terminated', async () => {
+  const workspaceId = await makeUser();
+  await makeSharedWorkspace({ workspaceId: 9001 });
+  const toolsAfter = async (shown, status) => {
+    const publicId = await makeBrowser(workspaceId, { status });
+    const body = await showPage(publicId, { query: `/status?shown=${shown}` });
+    return body.match(/<div id="browser-tools" class="browser-tools">([\s\S]*?)<\/div>/)[1];
+  };
+  assert.match(await toolsAfter('starting', 'running'), /\/move"/);
+  assert.doesNotMatch(await toolsAfter('running', 'terminated'), /\/move"/);
+  assert.match(await showPage(await makeBrowser(workspaceId)), /hx-select-oob="[^"]*#browser-tools"/);
+});
+
+test('a browser offers no Move to a user without a shared workspace', async () => {
+  const publicId = await makeBrowser(await makeUser());
+  for (const query of ['', '/status?shown=starting']) {
+    const body = await showPage(publicId, { query });
+    assert.match(body, /\/terminate"/);
+    assert.doesNotMatch(body, /\/move"/);
+  }
+});
+
+test('a browser of a shared workspace offers no Move', async () => {
+  await makeUser();
+  await makeSharedWorkspace({ workspaceId: 9001, role: 'Owner' });
+  const publicId = await makeBrowser(9001);
+  assert.doesNotMatch(await showPage(publicId, { activeWorkspaceId: 9001 }), /\/move"/);
+});
+
+test('after a move, the page says so in one line', async () => {
+  const personalId = await makeUser();
+  await makeSharedWorkspace({ workspaceId: 9001 });
+  const publicId = await makeBrowser(9001);
+  const moved = await showPage(publicId, { query: '?moved=1', activeWorkspaceId: 9001 });
+  assert.match(moved, /role="status" class="move-notice">\s*Moved calm-otter to Acme Corp\.\s*<\/div>/);
+  assert.doesNotMatch(await showPage(publicId, { activeWorkspaceId: 9001 }), /move-notice/);
+  const personal = await makeBrowser(personalId);
+  assert.doesNotMatch(await showPage(personal, { query: '?moved=1' }), /move-notice/);
+});
+
+test('the move notice is only for the person who moved the browser', async () => {
+  await makeUser();
+  await makeSharedWorkspace({ workspaceId: 9001 });
+  const publicId = await makeBrowser(9001);
+  const email = 'teammate@example.com';
+  const teammate = (await findOrCreateUser({ email })).data;
+  await createCollaborator({
+    workspaceId: 9001,
+    userId: teammate.id,
+    email,
+    role: 'User',
+    workspaceName: 'Acme Corp'
+  });
+  const body = await showPage(publicId, {
+    query: '?moved=1',
+    publicId: teammate.publicId,
+    email,
+    activeWorkspaceId: 9001
+  });
+  assert.match(body, /calm-otter/);
+  assert.doesNotMatch(body, /move-notice/);
 });
 
 test('GET /browsers/:browserId/status stops polling once the browser is terminated', async () => {

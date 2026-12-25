@@ -19,7 +19,7 @@ const {
   setBrowserInstanceConfig,
   deleteOldBrowserLaunches,
   listStuckStartingBrowserInstances,
-  moveBrowserInstances,
+  moveBrowserInstance,
   MAX_BROWSER_LAUNCHES_PER_MINUTE
 } = await import('./browsers.js');
 const { findOrCreateUser } = await import('./users.js');
@@ -474,17 +474,17 @@ describe('launch rate', () => {
   });
 });
 
-describe('moveBrowserInstances', () => {
+describe('moveBrowserInstance', () => {
   const makePersonal = async (email = 'mover@example.com') => {
     const user = await findOrCreateUser({ email });
     const personal = await ensurePersonalWorkspace({ userId: user.data.id, email, personalWorkspaceId: null });
     return { userId: user.data.id, personalId: personal.data.workspaceId };
   };
-  const launchIn = async (workspaceId, userId, { provisioned = true, internalBrowserId = 'Qabc12345' } = {}) => {
+  const launchIn = async (workspaceId, userId, { provisioned = true } = {}) => {
     const launched = await launchBrowserInstance({ workspaceId, userId, browserName: 'calm-otter' });
     const { browserInstanceId, publicId } = launched.data;
     if (provisioned) {
-      await recordProvisionedBrowser({ workspaceId, browserInstanceId, internalBrowserId, userId });
+      await recordProvisionedBrowser({ workspaceId, browserInstanceId, internalBrowserId: 'Qabc12345', userId });
       await updateBrowserInstanceStatus({ workspaceId, browserInstanceId, toStatus: 'running' });
     }
     return { browserInstanceId, publicId };
@@ -492,21 +492,19 @@ describe('moveBrowserInstances', () => {
   const publicIdsIn = async (workspaceId) =>
     (await listBrowserInstancesByWorkspace({ workspaceId })).data.map((b) => b.publicId).sort();
 
-  test('moves the named browsers, keeps their creator and status, and deletes their handles', async () => {
+  test('moves only the named browser, keeps its creator and status, and deletes its handles', async () => {
     const { userId, personalId } = await makePersonal();
     const shared = (await createWorkspace({ name: 'Team', ownerId: userId })).data.workspaceId;
-    const a = await launchIn(personalId, userId, { internalBrowserId: 'Qaaa11111' });
+    const a = await launchIn(personalId, userId);
     const b = await launchIn(personalId, userId);
     await createBrowserHandle({ browserInstanceId: a.browserInstanceId, workspaceId: personalId, userId });
     await createBrowserHandle({ browserInstanceId: b.browserInstanceId, workspaceId: personalId, userId });
-    const moved = await moveBrowserInstances({
+    const moved = await moveBrowserInstance({
       fromWorkspaceId: personalId,
       toWorkspaceId: shared,
-      publicIds: [a.publicId]
+      publicId: a.publicId
     });
-    assert.deepEqual(moved, {
-      data: ['Qaaa11111']
-    });
+    assert.deepEqual(moved, { data: true });
     assert.deepEqual(await publicIdsIn(shared), [a.publicId]);
     assert.deepEqual(await publicIdsIn(personalId), [b.publicId]);
     const after = await getBrowserInstance({ workspaceId: shared, browserInstanceId: a.browserInstanceId });
@@ -519,62 +517,34 @@ describe('moveBrowserInstances', () => {
     );
   });
 
-  test('with all, moves every browser except one still starting', async () => {
-    const { userId, personalId } = await makePersonal();
-    const shared = (await createWorkspace({ name: 'Team', ownerId: userId })).data.workspaceId;
-    const a = await launchIn(personalId, userId);
-    const b = await launchIn(personalId, userId);
-    const starting = await launchIn(personalId, userId, { provisioned: false });
-    const moved = await moveBrowserInstances({ fromWorkspaceId: personalId, toWorkspaceId: shared, all: true });
-    assert.equal(moved.data.length, 2);
-    assert.deepEqual(await publicIdsIn(shared), [a.publicId, b.publicId].sort());
-    assert.deepEqual(await publicIdsIn(personalId), [starting.publicId]);
-  });
-
-  test('leaves a starting browser alone even when it is named', async () => {
+  test('refuses a starting or terminated browser', async () => {
     const { userId, personalId } = await makePersonal();
     const shared = (await createWorkspace({ name: 'Team', ownerId: userId })).data.workspaceId;
     const starting = await launchIn(personalId, userId, { provisioned: false });
-    const moved = await moveBrowserInstances({
-      fromWorkspaceId: personalId,
-      toWorkspaceId: shared,
-      publicIds: [starting.publicId]
-    });
-    assert.deepEqual(moved, { data: [] });
-    assert.deepEqual(await publicIdsIn(personalId), [starting.publicId]);
-  });
-
-  test('leaves a terminated browser in Personal, with all and when it is named', async () => {
-    const { userId, personalId } = await makePersonal();
-    const shared = (await createWorkspace({ name: 'Team', ownerId: userId })).data.workspaceId;
     const ended = await launchIn(personalId, userId);
     await updateBrowserInstanceStatus({
       workspaceId: personalId,
       browserInstanceId: ended.browserInstanceId,
       toStatus: 'terminated'
     });
-    const named = await moveBrowserInstances({
-      fromWorkspaceId: personalId,
-      toWorkspaceId: shared,
-      publicIds: [ended.publicId]
-    });
-    assert.deepEqual(named, { data: [] });
-    const all = await moveBrowserInstances({ fromWorkspaceId: personalId, toWorkspaceId: shared, all: true });
-    assert.deepEqual(all, { data: [] });
-    assert.deepEqual(await publicIdsIn(personalId), [ended.publicId]);
+    for (const { publicId } of [starting, ended]) {
+      const moved = await moveBrowserInstance({ fromWorkspaceId: personalId, toWorkspaceId: shared, publicId });
+      assert.deepEqual(moved, { error: 'NOT_MOVABLE' });
+    }
+    assert.deepEqual(await publicIdsIn(shared), []);
   });
 
-  test('never moves a browser of another workspace, even when its id is named', async () => {
+  test('never moves a browser of another workspace', async () => {
     const { userId, personalId } = await makePersonal();
     const other = await makePersonal('other@example.com');
     const shared = (await createWorkspace({ name: 'Team', ownerId: userId })).data.workspaceId;
     const theirs = await launchIn(other.personalId, other.userId);
-    const moved = await moveBrowserInstances({
+    const moved = await moveBrowserInstance({
       fromWorkspaceId: personalId,
       toWorkspaceId: shared,
-      publicIds: [theirs.publicId]
+      publicId: theirs.publicId
     });
-    assert.deepEqual(moved, { data: [] });
+    assert.deepEqual(moved, { error: 'NOT_MOVABLE' });
     assert.deepEqual(await publicIdsIn(other.personalId), [theirs.publicId]);
   });
 
@@ -584,7 +554,11 @@ describe('moveBrowserInstances', () => {
     const another = (await createWorkspace({ name: 'Other', ownerId: userId })).data.workspaceId;
     const b = await launchIn(shared, userId);
     for (const toWorkspaceId of [another, personalId]) {
-      const moved = await moveBrowserInstances({ fromWorkspaceId: shared, toWorkspaceId, all: true });
+      const moved = await moveBrowserInstance({
+        fromWorkspaceId: shared,
+        toWorkspaceId,
+        publicId: b.publicId
+      });
       assert.deepEqual(moved, { error: 'NOT_PERSONAL_SOURCE' });
     }
     assert.deepEqual(await publicIdsIn(shared), [b.publicId]);
@@ -594,27 +568,12 @@ describe('moveBrowserInstances', () => {
     const { userId, personalId } = await makePersonal();
     const other = await makePersonal('other@example.com');
     const b = await launchIn(personalId, userId);
-    const moved = await moveBrowserInstances({
+    const moved = await moveBrowserInstance({
       fromWorkspaceId: personalId,
       toWorkspaceId: other.personalId,
-      all: true
+      publicId: b.publicId
     });
     assert.deepEqual(moved, { error: 'NOT_SHARED_TARGET' });
     assert.deepEqual(await publicIdsIn(personalId), [b.publicId]);
-  });
-
-  test('moves thousands of browsers in one call', async () => {
-    const { userId, personalId } = await makePersonal();
-    const shared = (await createWorkspace({ name: 'Team', ownerId: userId })).data.workspaceId;
-    await (
-      await getDatabase()
-    ).query(
-      `INSERT INTO browser_instances(workspace_id,browser_name,browser_description,status,user_id,internal_browser_id,public_id,os)
-       SELECT $1, 'bulk', '', 'running', $2, '', 'B' || lpad(n::text, 6, '0'), 'debian-13' FROM generate_series(1, 2000) AS n`,
-      [personalId, userId]
-    );
-    const moved = await moveBrowserInstances({ fromWorkspaceId: personalId, toWorkspaceId: shared, all: true });
-    assert.equal(moved.data.length, 2000);
-    assert.equal((await publicIdsIn(personalId)).length, 0);
   });
 });
