@@ -74,14 +74,10 @@ test.describe('workspaces', () => {
 
     await signIn(page, COLLABORATOR_EMAIL);
 
-    await page.goto('/workspaces');
-    // Their own personal workspace is listed alongside Acme Corp, active by default;
-    // Acme Corp itself carries a Switch button since it is not yet the active workspace.
-    await expect(page.getByRole('row', { name: 'Personal' }).getByText('Active')).toBeVisible();
-    await expect(page.getByRole('row', { name: 'Acme Corp' }).getByRole('button', { name: 'Switch' })).toBeVisible();
+    await expect(page).toHaveURL('/workspaces');
+    await expect(page.getByRole('row', { name: 'Acme Corp' }).getByText('Active')).toBeVisible();
+    await expect(page.getByRole('row', { name: 'Personal' }).getByRole('button', { name: 'Switch' })).toBeVisible();
 
-    await switchToWorkspace(page, 'Acme Corp');
-    await expect(page).toHaveURL('/');
     await page.goto('/workspace');
     await expect(page.getByRole('cell', { name: COLLABORATOR_EMAIL })).toBeVisible();
   });

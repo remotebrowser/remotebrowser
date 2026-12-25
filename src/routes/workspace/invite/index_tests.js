@@ -9,8 +9,9 @@ const { sign } = await import('../../../auth/signing.js');
 const { createSessionCookie } = await import('../../../auth/session.js');
 const { latestSignInCode } = await import('../../../auth/magic.js');
 const { routes } = await import('./index.js');
+const { failOn } = await import('../../../db/test-database.js');
 const { findOrCreateUser } = await import('../../../models/users.js');
-const { createWorkspace, createCollaborator, listInvitationsByWorkspace } =
+const { createWorkspace, createCollaborator, createInvitation, listInvitationsByWorkspace } =
   await import('../../../models/workspaces.js');
 
 const setupApp = () => {
@@ -220,4 +221,57 @@ test('POST /workspace/invite refuses an email that is already a collaborator', a
   assert.equal(res.status, 400);
   assert.match(await res.text(), /That person is already a collaborator\./);
   assert.equal((await listInvitationsByWorkspace({ workspaceId: SHARED_WORKSPACE_ID })).data.length, 0);
+});
+
+const postInvite = (email) => {
+  const csrfId = 'a'.repeat(32);
+  return setupApp().request('/workspace/invite', {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/x-www-form-urlencoded',
+      'cookie': `session=${ownerSession()}; csrf_id=${csrfId}`
+    },
+    body: new URLSearchParams({ email, workspace: SHARED_WORKSPACE_ID, csrf: makeCsrfToken(csrfId) }).toString()
+  });
+};
+
+const postInviteWhileSendFails = async (email) => {
+  const restore = await failOn('INSERT', 'signin_codes');
+  try {
+    return await postInvite(email);
+  } finally {
+    await restore();
+  }
+};
+
+test('POST /workspace/invite shows a failed send and keeps no invite that nobody received', async (t) => {
+  t.mock.method(consola, 'error', () => {});
+  await makeCollaborator({ role: 'Owner' });
+  const res = await postInviteWhileSendFails('new@example.com');
+  assert.equal(res.status, 502);
+  const body = await res.text();
+  assert.match(
+    body,
+    /We could not send the invite email to new@example.com, so no invite was saved\. Please try again\./
+  );
+  assert.match(body, /name="email" value="new@example.com"/);
+  assert.deepEqual((await listInvitationsByWorkspace({ workspaceId: SHARED_WORKSPACE_ID })).data, []);
+});
+
+test('POST /workspace/invite keeps an earlier invite when sending it again fails', async (t) => {
+  t.mock.method(consola, 'error', () => {});
+  await makeCollaborator({ role: 'Owner' });
+  await createInvitation({
+    workspaceId: SHARED_WORKSPACE_ID,
+    email: 'new@example.com',
+    role: 'User',
+    workspaceName: 'Acme Corp'
+  });
+  const res = await postInviteWhileSendFails('new@example.com');
+  assert.equal(res.status, 502);
+  assert.match(
+    await res.text(),
+    /We could not send a new invite email to new@example.com\. The earlier invite is still pending\./
+  );
+  assert.equal((await listInvitationsByWorkspace({ workspaceId: SHARED_WORKSPACE_ID })).data.length, 1);
 });

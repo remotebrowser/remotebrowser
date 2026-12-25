@@ -15,4 +15,23 @@ const resetDatabase = async ({ databaseUrl, pgliteDataDir } = config) => {
   await database.exec(`TRUNCATE ${rows[0].tables} RESTART IDENTITY CASCADE`);
 };
 
-export { resetDatabase };
+const failOn = async (event, table) => {
+  const database = await getDatabase();
+  await database.exec(`
+    CREATE FUNCTION fail_query() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'query failed'; END $$;
+    CREATE TRIGGER fail_query BEFORE ${event} ON ${table} FOR EACH ROW EXECUTE FUNCTION fail_query();
+  `);
+  return () => database.exec(`DROP TRIGGER fail_query ON ${table}; DROP FUNCTION fail_query();`);
+};
+
+const withoutTable = async (table, body) => {
+  const database = await getDatabase();
+  await database.exec(`ALTER TABLE ${table} RENAME TO ${table}_gone`);
+  try {
+    return await body();
+  } finally {
+    await database.exec(`ALTER TABLE ${table}_gone RENAME TO ${table}`);
+  }
+};
+
+export { resetDatabase, failOn, withoutTable };
