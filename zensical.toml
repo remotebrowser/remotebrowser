@@ -18,6 +18,7 @@ nav = [
     { "CLI" = "cli.md" },
     { "Playground" = "playground.md" },
     { "Workspaces" = "workspaces.md" },
+    { "Proxy" = "proxy.md" },
   ] },
   { "Integrations" = [
     { "AI chat apps" = [
@@ -54,7 +55,7 @@ nav = [
     { "Setup" = "setup.md" },
     { "Sandboxing" = "sandboxing.md" },
     { "VM" = "vm.md" },
-    { "Proxy" = "proxy.md" },
+    { "Proxy" = "vm-proxy.md" },
     { "Display" = "display.md" },
   ] },
 ]

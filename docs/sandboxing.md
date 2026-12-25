@@ -24,8 +24,8 @@ Until a snapshot exists, browsers cannot be launched on its OS, and the app logs
 The VM is isolated in these ways, on every OS:
 
 - QEMU has only the devices it needs (`-nodefaults`). On Linux, it also runs under its seccomp sandbox (`-sandbox on`). QEMU on macOS has no seccomp, so there the VM boundary is the main protection.
-- QEMU user-mode networking gives the VM its own network. A firewall in the VM blocks `10.0.2.2`, which leads to the host's loopback, so a browser cannot reach services there, such as the app or its database. IPv6 is off for the same reason. The VM can still reach other hosts on the network; to limit that, use a host firewall or an [upstream proxy](proxy.md).
-- All of the browser's traffic goes through a local [proxy](proxy.md) in the VM.
+- QEMU user-mode networking gives the VM its own network. A firewall in the VM blocks `10.0.2.2`, which leads to the host's loopback, so a browser cannot reach services there, such as the app or its database. IPv6 is off for the same reason. The VM can still reach other hosts on the network; to limit that, use a host firewall or an [upstream proxy](vm-proxy.md).
+- All of the browser's traffic goes through a local [proxy](vm-proxy.md) in the VM.
 - Only the CDP port is forwarded, and only to `127.0.0.1` on the host. QEMU's own VNC server shows the screen, also only on `127.0.0.1`. It has no password, so do not expose it beyond the host's loopback.
 - The app talks to the QEMU guest agent over a Unix socket, which only the app's user can open. It uses the agent to set the clock and to write the browser's settings.
 

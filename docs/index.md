@@ -49,7 +49,7 @@ Automation is never perfect. Decide who can do what with [access control](worksp
 
 ## :lucide-shield-check: Critical by design
 
-Your web app automations are business-critical. Deploy the browser fleet within your [security perimeter](self-hosting.md), to stay compliant and avoid accidental exposure.
+Deploy the browser fleet within your [security perimeter](self-hosting.md), and route each browser through its own [proxy](proxy.md), to stay compliant and avoid accidental exposure.
 
 </div>
 <div markdown>
