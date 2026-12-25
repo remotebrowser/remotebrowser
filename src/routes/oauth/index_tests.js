@@ -4,10 +4,13 @@ import crypto from 'node:crypto';
 import { Hono } from 'hono';
 
 process.env.PGLITE_DATA_DIR = 'memory://';
+process.env.SESSION_SECRET = `${'a'.repeat(64)},${'b'.repeat(64)}`;
 
 const { createSessionCookie } = await import('../../auth/session.js');
-const { sign } = await import('../../auth/signing.js');
+const { config } = await import('../../config.js');
+const { sign, signWith } = await import('../../auth/signing.js');
 const { routes, wellKnown } = await import('./index.js');
+const { routes: register } = await import('../mcp/register.js');
 const { authenticateMcpToken } = await import('../../middleware/apikey.js');
 const { listCliSessionsByUser } = await import('../../models/cli.js');
 const { findOrCreateUser } = await import('../../models/users.js');
@@ -46,6 +49,7 @@ test.afterEach(async () => {
 const setupApp = () => {
   const app = new Hono();
   app.route('/oauth', routes);
+  app.route('/mcp/register', register);
   app.route('/.well-known', wellKnown);
   return app;
 };
@@ -93,11 +97,16 @@ const decide = (path, user, fields) =>
     body: new URLSearchParams({ csrf: csrfToken(), ...fields }).toString()
   });
 
+const callbackOf = (res) => {
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('location'), null);
+  return new URL(res.headers.get('refresh').replace(/^0; url=/, ''));
+};
+
 const approve = async (user) => {
   const consent = await startLogin();
   const res = await decide(consent, user, { decision: 'approve', workspace: String(user.workspaceId) });
-  assert.equal(res.status, 302);
-  return new URL(res.headers.get('location'));
+  return callbackOf(res);
 };
 
 const exchange = (fields) =>
@@ -124,7 +133,7 @@ test('the protected resource metadata names this server as the authorization ser
   });
 });
 
-test('the authorization server metadata offers client ID metadata documents and PKCE, but no registration', async () => {
+test('the authorization server metadata offers client ID metadata documents, registration and PKCE', async () => {
   const res = await setupApp().request('/.well-known/oauth-authorization-server');
   assert.equal(res.status, 200);
   const metadata = await res.json();
@@ -134,7 +143,7 @@ test('the authorization server metadata offers client ID metadata documents and 
   assert.equal(metadata.client_id_metadata_document_supported, true);
   assert.deepEqual(metadata.code_challenge_methods_supported, ['S256']);
   assert.deepEqual(metadata.token_endpoint_auth_methods_supported, ['none']);
-  assert.equal(metadata.registration_endpoint, undefined);
+  assert.equal(metadata.registration_endpoint, 'http://localhost/mcp/register');
 });
 
 test('GET /oauth/authorize sends the user to a short consent page', async () => {
@@ -206,8 +215,7 @@ test('denying sends access_denied back to the client', async () => {
   const user = await makeUser();
   const consent = await startLogin();
   const res = await decide(consent, user, { decision: 'deny' });
-  assert.equal(res.status, 302);
-  const location = new URL(res.headers.get('location'));
+  const location = callbackOf(res);
   assert.equal(location.searchParams.get('error'), 'access_denied');
   assert.equal(location.searchParams.get('state'), 'state-123');
 });
@@ -271,4 +279,120 @@ test('an unknown grant type gets unsupported_grant_type', async () => {
   const res = await exchange({ grant_type: 'password', code: 'x' });
   assert.equal(res.status, 400);
   assert.equal((await res.json()).error, 'unsupported_grant_type');
+});
+
+const GEMINI_REDIRECT_URI = 'https://gemini.example/oauth/callback';
+
+const registerClient = (body) =>
+  setupApp().request('/mcp/register', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body)
+  });
+
+test('a client that registers can log in and gets a token that acts for the user', async () => {
+  const registered = await registerClient({
+    client_name: 'Gemini',
+    redirect_uris: [GEMINI_REDIRECT_URI],
+    grant_types: ['authorization_code'],
+    token_endpoint_auth_method: 'client_secret_post'
+  });
+  assert.equal(registered.status, 201);
+  const client = await registered.json();
+  assert.match(client.client_id, /^rbc_/);
+  assert.equal(client.token_endpoint_auth_method, 'none');
+  assert.deepEqual(client.redirect_uris, [GEMINI_REDIRECT_URI]);
+  const user = await makeUser('gemini-user@example.com');
+  const login = { client_id: client.client_id, redirect_uri: GEMINI_REDIRECT_URI };
+  const consent = await startLogin(login);
+  const decision = await decide(consent, user, { decision: 'approve', workspace: String(user.workspaceId) });
+  const callback = callbackOf(decision);
+  assert.equal(callback.origin + callback.pathname, GEMINI_REDIRECT_URI);
+  const res = await exchange({ ...login, code: callback.searchParams.get('code') });
+  assert.equal(res.status, 200);
+  const token = await res.json();
+  const authenticated = await authenticateMcpToken(`Bearer ${token.access_token}`);
+  assert.equal(authenticated.data.user.id, user.userId);
+  const sessions = await listCliSessionsByUser({ workspaceId: user.workspaceId, userId: user.userId });
+  assert.equal(sessions.data[0].name, 'Gemini');
+  assert.deepEqual(fetched, []);
+});
+
+test('a registered client without a name gets a default one and can log in', async () => {
+  const client = await (await registerClient({ redirect_uris: [GEMINI_REDIRECT_URI] })).json();
+  const user = await makeUser('unnamed-client@example.com');
+  const consent = await startLogin({ client_id: client.client_id, redirect_uri: GEMINI_REDIRECT_URI });
+  const res = await setupApp().request(consent, { headers: { cookie: cookieFor(user) } });
+  const body = await res.text();
+  assert.match(body, /Connect Unknown MCP client\?/);
+  assert.match(body, /Not verified/);
+  const decision = await decide(consent, user, { decision: 'approve', workspace: String(user.workspaceId) });
+  const code = callbackOf(decision).searchParams.get('code');
+  const token = await exchange({ client_id: client.client_id, redirect_uri: GEMINI_REDIRECT_URI, code });
+  assert.equal(token.status, 200);
+  const sessions = await listCliSessionsByUser({ workspaceId: user.workspaceId, userId: user.userId });
+  assert.equal(sessions.data[0].name, 'Unknown MCP client');
+});
+
+test('a registered client cannot use a redirect URI it did not register', async () => {
+  const client = await (await registerClient({ redirect_uris: [GEMINI_REDIRECT_URI] })).json();
+  const res = await setupApp().request(
+    authorizeUrl({ client_id: client.client_id, redirect_uri: 'https://evil.example/callback' })
+  );
+  assert.equal(res.status, 400);
+  assert.equal(res.headers.get('location'), null);
+});
+
+const EVIL_REDIRECT_URI = 'https://evil.example/callback';
+
+const encodeClient = (redirectUri) =>
+  Buffer.from(JSON.stringify({ clientName: 'Gemini', redirectUris: [redirectUri] })).toString('base64url');
+
+const authorizeWith = (clientId, redirectUri) =>
+  setupApp().request(authorizeUrl({ client_id: clientId, redirect_uri: redirectUri }));
+
+test('a registered client ID with a changed redirect URI is refused', async () => {
+  const client = await (await registerClient({ redirect_uris: [GEMINI_REDIRECT_URI] })).json();
+  const signature = client.client_id.split('.')[1];
+  const res = await authorizeWith(`rbc_${encodeClient(EVIL_REDIRECT_URI)}.${signature}`, EVIL_REDIRECT_URI);
+  assert.equal(res.status, 400);
+  assert.equal(res.headers.get('location'), null);
+});
+
+test('a signature made for something else does not make a registered client ID', async () => {
+  const payload = encodeClient(EVIL_REDIRECT_URI);
+  for (const signature of [sign(payload), sign(`csrf.${payload}`)]) {
+    const res = await authorizeWith(`rbc_${payload}.${signature}`, EVIL_REDIRECT_URI);
+    assert.equal(res.status, 400);
+    assert.equal(res.headers.get('location'), null);
+  }
+});
+
+test('a malformed registered client ID is refused with a hint to connect again', async () => {
+  const { client_id: issued } = await (await registerClient({ redirect_uris: [GEMINI_REDIRECT_URI] })).json();
+  for (const clientId of ['rbc_', 'rbc_neverissued', 'rbc_.', 'rbc_a.b', `${issued}.extra`]) {
+    const res = await authorizeWith(clientId, GEMINI_REDIRECT_URI);
+    assert.equal(res.status, 400);
+    assert.match(await res.text(), /add it again/);
+  }
+});
+
+test('a registered client ID works while the secret that signed it is the previous one', async () => {
+  const payload = encodeClient(GEMINI_REDIRECT_URI);
+  const issuedWith = (secret) => `rbc_${payload}.${signWith(secret, `mcp-clients.${payload}`)}`;
+  const previous = await authorizeWith(issuedWith(config.previousSessionSecret), GEMINI_REDIRECT_URI);
+  assert.equal(previous.status, 303);
+  const removed = await authorizeWith(issuedWith(Buffer.from('c'.repeat(64))), GEMINI_REDIRECT_URI);
+  assert.equal(removed.status, 400);
+});
+
+test('a client can register the six long redirect URIs that Gemini sends', async () => {
+  const appId = `user_bound_custom-mcp-${'0'.repeat(32)}`;
+  const redirectUris = ['r', 'a'].flatMap((path) =>
+    ['-sandbox', '-test', ''].map((env) => `https://oauth-redirect${env}.googleusercontent.com/${path}/${appId}`)
+  );
+  const client = await (await registerClient({ client_name: 'Google', redirect_uris: redirectUris })).json();
+  for (const redirectUri of redirectUris) {
+    assert.equal((await authorizeWith(client.client_id, redirectUri)).status, 303);
+  }
 });

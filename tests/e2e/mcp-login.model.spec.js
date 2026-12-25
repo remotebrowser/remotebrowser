@@ -71,12 +71,18 @@ const startLoopbackClient = async () => {
       res.end(JSON.stringify({ client_id: client.id, client_name: client.name, redirect_uris: [client.redirectUri] }));
       return;
     }
+    const url = new URL(req.url, client.redirectUri);
+    if (url.pathname === '/callback') {
+      res.writeHead(302, { location: `${client.finalUri}${url.search}` }).end();
+      return;
+    }
     res.end('You can close this tab.');
   });
   await new Promise((resolve) => client.server.listen(0, '127.0.0.1', resolve));
   const origin = `http://127.0.0.1:${client.server.address().port}`;
   client.id = `${origin}/client.json`;
   client.redirectUri = `${origin}/callback`;
+  client.finalUri = `http://localhost:${client.server.address().port}/done`;
   return client;
 };
 
@@ -166,7 +172,7 @@ const pageSut = (page, testInfo) => {
   const connect = async (page) => {
     consentUrl = page.url();
     await page.getByRole('button', { name: 'Connect' }).click();
-    await page.waitForURL(`${client.redirectUri}?**`);
+    await page.waitForURL(`${client.finalUri}?**`);
     code = callback(page).get('code');
   };
   const clientRow = (page) => page.getByRole('row', { name: client.name });
@@ -205,7 +211,7 @@ const pageSut = (page, testInfo) => {
       },
       DENY: async (page) => {
         await page.getByRole('button', { name: 'Deny' }).click();
-        await page.waitForURL(`${client.redirectUri}?**`);
+        await page.waitForURL(`${client.finalUri}?**`);
       },
       START_AGAIN: (page) => startLogin(page),
       REDEEM: async () => {
