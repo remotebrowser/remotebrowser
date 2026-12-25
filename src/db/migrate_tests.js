@@ -27,6 +27,9 @@ test('migrate creates the application tables once', async () => {
       tables.rows.map((row) => row.tablename),
       [
         'api_keys',
+        'batch_guards',
+        'batch_items',
+        'batches',
         'browser_handles',
         'browser_instances',
         'browser_launches',
@@ -65,7 +68,8 @@ test('migrate creates the application tables once', async () => {
         '017_mcp_login.sql',
         '018_browser_instances_workspace_idx.sql',
         '019_browser_instances_tags.sql',
-        '020_browser_network_usage.sql'
+        '020_browser_network_usage.sql',
+        '021_batches.sql'
       ]
     );
   });
