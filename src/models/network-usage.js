@@ -69,16 +69,17 @@ const listNetworkUsageOverTime = async ({ workspaceId, from, to, bucketMs = MINU
   }
 };
 
-/** The workspace's total bytes in [from, to), zero with no traffic. */
-const sumNetworkUsage = async ({ workspaceId, from, to }) => {
+/** Total bytes in [from, to), for the workspace or one of its browsers. */
+const sumNetworkUsage = async ({ workspaceId, from, to, browserInstanceId = null }) => {
   try {
     const r = await (
       await db()
     ).query(
       `SELECT COALESCE(SUM(rx_bytes), 0) AS rx_bytes, COALESCE(SUM(tx_bytes), 0) AS tx_bytes
        FROM browser_network_usage
-       WHERE workspace_id=$1 AND minute_timestamp >= $2 AND minute_timestamp < $3`,
-      [workspaceId, from, to]
+       WHERE workspace_id=$1 AND minute_timestamp >= $2 AND minute_timestamp < $3
+         AND ($4::bigint IS NULL OR browser_instance_id=$4::bigint)`,
+      [workspaceId, from, to, browserInstanceId]
     );
     return { data: { rxBytes: Number(r.rows[0].rx_bytes), txBytes: Number(r.rows[0].tx_bytes) } };
   } catch (e) {

@@ -132,6 +132,12 @@ const buildBrowserPagesBreadcrumbs = (browserInstanceId, browserName) => [
   { label: 'Pages', href: null }
 ];
 
+const buildBrowserUsageBreadcrumbs = (browserInstanceId, browserName) => [
+  { label: 'Browsers', href: '/browsers' },
+  { label: browserName, href: `/browsers/${browserInstanceId}` },
+  { label: 'Network usage', href: null }
+];
+
 const buildBrowserPageBreadcrumbs = (browserInstanceId, browserName, pageId) => [
   { label: 'Browsers', href: '/browsers' },
   { label: browserName, href: `/browsers/${browserInstanceId}` },
@@ -159,5 +165,6 @@ export {
   buildCollaboratorsBreadcrumbs,
   buildApiKeysBreadcrumbs,
   buildBrowserPagesBreadcrumbs,
+  buildBrowserUsageBreadcrumbs,
   buildBrowserPageBreadcrumbs
 };

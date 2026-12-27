@@ -60,12 +60,12 @@ test('GET /usage with no traffic draws an empty chart and says so', async () => 
   const body = await res.text();
   assert.match(body, /aria-current="page">Network usage/);
   assert.match(body, /id="usage-range-24h" aria-current="page"/);
-  assert.match(body, /<path class="usage-line usage-line-rx" d="M/);
+  assert.match(body, /<path class="usage-bars-rx" d="" \/>/);
   assert.match(body, /No browser used the network in this time range\./);
   assert.doesNotMatch(body, /Show as a table/);
 });
 
-test('GET /usage sums the workspace, ranks its browsers, and filters by one', async () => {
+test('GET /usage sums the workspace, ranks its browsers, and links to each', async () => {
   const workspaceId = await makeUser();
   const busy = await makeBrowser(workspaceId, 'busy-browser', 'vm-busy');
   await makeBrowser(workspaceId, 'quiet-browser', 'vm-quiet');
@@ -76,21 +76,24 @@ test('GET /usage sums the workspace, ranks its browsers, and filters by one', as
   const all = await (await get('/usage?range=1h')).text();
   assert.match(all, /id="usage-range-1h" aria-current="page"/);
   assert.match(all, /<dd>5 MB<\/dd>/);
-  assert.match(all, /<dd>20.5 kB<\/dd>/);
+  assert.match(all, /<dd>21 kB<\/dd>/);
   assert.match(all, /Show as a table/);
   assert.ok(all.indexOf('busy-browser') < all.indexOf('quiet-browser'), 'the busiest browser first');
-  assert.match(all, new RegExp(`href="/usage\\?range=1h&amp;browser=${busy}"`));
-
-  const one = await (await get(`/usage?range=1h&browser=${busy}`)).text();
-  assert.match(one, /<strong>busy-browser<\/strong>/);
-  assert.match(one, /<dd>5 MB<\/dd>/);
-  assert.match(one, /<dd>20 kB<\/dd>/);
-  assert.match(one, /<tr aria-current="true">/);
+  assert.match(all, new RegExp(`href="/browsers/${busy}/usage\\?range=1h"`));
 });
 
-test('GET /usage with an unknown browser or range shows the whole workspace over 24 hours', async () => {
+test('GET /usage animates the bars on the first load, not on the refresh of each minute', async () => {
   await makeUser();
-  const body = await (await get('/usage?range=1y&browser=Bnope22')).text();
+  const first = await get('/usage');
+  assert.equal(first.headers.get('vary'), 'HX-Request');
+  assert.match(await first.text(), /usage-bars-grow/);
+  const refresh = await setupApp().request('/usage', { headers: { 'cookie': sessionCookie(), 'HX-Request': 'true' } });
+  assert.doesNotMatch(await refresh.text(), /usage-bars-grow/);
+});
+
+test('GET /usage with an unknown range shows 24 hours', async () => {
+  await makeUser();
+  const body = await (await get('/usage?range=1y')).text();
   assert.match(body, /id="usage-range-24h" aria-current="page"/);
   assert.match(body, /the browsers in this workspace/);
 });

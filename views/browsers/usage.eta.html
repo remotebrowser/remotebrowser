@@ -1,0 +1,16 @@
+<% layout('/layout', { title: 'Remote Browser - ' + it.browser.browserName + ' - Network usage' }) %> <%~
+include('/partials/topnav', it) %> <%~ include('/partials/breadcrumbs', it) %>
+<script src="/htmx.min.js"></script>
+<script src="/usage-chart.js" defer></script>
+<% /* Usage is recorded per minute, so refresh at the same rate. */ %>
+<main hx-get="<%= it.selfHref %>" hx-trigger="every 60s" hx-select="main" hx-swap="outerHTML">
+  <article class="usage">
+    <h1>Network usage</h1>
+    <p class="usage-intro">
+      The internet traffic of <strong><%= it.browser.browserName %></strong>, per <%= it.bucketLabel %>. Times are in
+      <span class="usage-zone">UTC</span>.
+    </p>
+
+    <%~ include('/usage/report', it) %>
+  </article>
+</main>

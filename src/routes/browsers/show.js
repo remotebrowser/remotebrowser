@@ -14,6 +14,7 @@ import { getBrowserInstanceByPublicId } from '../../models/browsers.js';
 import { absoluteOrigin } from '../../origin.js';
 import { listBrowserPages } from '../../cdp.js';
 import { listSuspendedPreviews } from '../../vms.js';
+import { loadUsageSummary } from '../usage/report.js';
 import { codingInstruction } from './instruction.js';
 import { isLlmWorking } from '../../llm/harness.js';
 import { BROWSER_APPS, OSES } from '../../vm/index.js';
@@ -184,6 +185,8 @@ const renderBrowser = async (c, { error = null } = {}) => {
     showScreen: showsScreenFor(browser, pages),
     suspendedPages: await listSuspendedPages(browser),
     configRows: configRows(browser),
+    // Null on failure, so the page still renders.
+    usage: await loadUsageSummary({ workspaceId: c.get('workspace').id, browserInstanceId: browser.browserInstanceId }),
     // Set by secureHeaders first; the inline script reads it back for CSP.
     scriptNonce: c.get('secureHeadersNonce'),
     // GET /browsers/:browserId/pages (src/routes/browsers/pages/index.js).

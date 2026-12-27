@@ -28,7 +28,7 @@ Each form remembers the workspace it was shown for. If you switch in another tab
 
 ## Network usage
 
-The **Network usage** page, linked from the workspace's home page, shows how many bytes the browsers in the workspace received and sent on the internet, per minute, over the last hour, 6 hours, or 24 hours, or per 10 minutes over 7 days. Below the chart, each browser has its total for that time. Click a browser to see only its own usage. The page updates each minute. Every member can see it.
+The **Network usage** page, linked from the workspace's home page, shows how many bytes the browsers in the workspace received and sent on the internet, over the last hour, 6 hours, 24 hours, or 7 days. Each bar has the sent bytes on top of the received ones. Below the chart, each browser has its total for that time. Click a browser to see only its own usage. The page of each browser also shows its last 24 hours, with a link there. The usage pages update each minute. Every member can see them.
 
 The usage of a browser stays after it is terminated. See [VM](vm.md#network-usage) for how it is counted.
 

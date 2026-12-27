@@ -72,6 +72,7 @@ const { findOrCreateUser, revokeSessions } = await import('../../models/users.js
 const { createWorkspace, createCollaborator, ensurePersonalWorkspace } = await import('../../models/workspaces.js');
 const { launchBrowserInstance, recordProvisionedBrowser, updateBrowserInstanceStatus } =
   await import('../../models/browsers.js');
+const { recordNetworkUsage } = await import('../../models/network-usage.js');
 const { authorizeSessionBrowser } = await import('../../cdp.js');
 
 // Stands in for what secureHeaders sets before the route runs in production.
@@ -740,4 +741,21 @@ test('the CDP relay lets a session reach the browsers of its active workspace on
       error: 'UNAUTHORIZED'
     });
   }
+});
+
+test("GET /browsers/:browserId shows the browser's own last 24 hours of network usage, with a link to the details", async () => {
+  const workspaceId = await makeUser();
+  const publicId = await makeBrowser(workspaceId, { status: 'terminated', internalBrowserId: 'vm-a' });
+  await makeBrowser(workspaceId, { browserName: 'other', status: 'terminated', internalBrowserId: 'vm-b' });
+  await recordNetworkUsage({ internalBrowserId: 'vm-a', rx: 1_500_000, tx: 2_000, timestamp: Date.now() });
+  await recordNetworkUsage({ internalBrowserId: 'vm-b', rx: 7_000_000, tx: 9_000, timestamp: Date.now() });
+
+  const res = await setupApp().request(`/browsers/${publicId}`, {
+    headers: { cookie: `session=${makeSessionCookie()}` }
+  });
+  const body = await res.text();
+  assert.match(body, /Received<\/dt>\s*<dd>1.5 MB<\/dd>/);
+  assert.match(body, /Sent<\/dt>\s*<dd>2 kB<\/dd>/);
+  assert.match(body, /Last 24 hours/);
+  assert.match(body, new RegExp(`<a href="/browsers/${publicId}/usage" id="browser-usage-link">View details →</a>`));
 });
