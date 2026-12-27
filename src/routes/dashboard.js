@@ -54,6 +54,8 @@ const renderDashboard = async (c) => {
     canGenerateApiKey: Boolean(apiKeyCount.error) || !atApiKeyLimit(workspace, apiKeyCount.data),
     // Null when the sum failed, which leaves the numbers out.
     usage: await loadUsageSummary({ workspaceId: workspace.id }),
+    // Do not replay the animation on each htmx refresh.
+    animateUsage: c.req.header('HX-Request') !== 'true',
     cliSessions,
     showClients: browsers.length > 0 || cliSessions.length > 0,
     showCliSessionCreator: seesAllCliSessions(workspace),
@@ -63,6 +65,8 @@ const renderDashboard = async (c) => {
 };
 
 // Session workspace dashboard; requireUser guarantees the workspace exists.
-routes.get('/', requireUser, requireWorkspaceRole('User'), requirePolledWorkspace, async (c) =>
-  c.html(await renderDashboard(c))
-);
+routes.get('/', requireUser, requireWorkspaceRole('User'), requirePolledWorkspace, async (c) => {
+  // The usage bars differ for htmx requests, so caches must keep both.
+  c.header('Vary', 'HX-Request');
+  return c.html(await renderDashboard(c));
+});

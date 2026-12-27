@@ -404,6 +404,19 @@ test("GET / shows the last 24 hours of the workspace's network usage, with a lin
   );
 });
 
+test('GET / animates the usage bars on the first load, not on each refresh', async () => {
+  const workspaceId = await makeUser();
+  const first = await setupApp().request('/', { headers: { cookie: sessionCookie() } });
+  assert.equal(first.headers.get('vary'), 'HX-Request');
+  assert.match(await first.text(), /dashboard-usage-grow/);
+  const refresh = await setupApp().request('/', {
+    headers: { 'cookie': sessionCookie(), 'HX-Request': 'true', 'X-Workspace-Id': String(workspaceId) }
+  });
+  const body = await refresh.text();
+  assert.match(body, /dashboard-usage-stats/);
+  assert.doesNotMatch(body, /dashboard-usage-grow/);
+});
+
 test('GET / says "1 API key" for a single key', async () => {
   const workspaceId = await makeUser();
   await createApiKey({ workspaceId, userId, name: 'only', expiration: '1d' });
