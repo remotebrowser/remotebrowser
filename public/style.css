@@ -1760,6 +1760,15 @@ pre {
   overflow-wrap: anywhere;
 }
 
+.browser-usage {
+  margin: 1.5rem 0 0;
+}
+
+.browser-usage h2 {
+  margin: 0 0 0.5rem;
+  font-size: 0.875rem;
+}
+
 /* The boxes in a browser's connection panel, stacked one under another. */
 .browser-panel,
 .browser-panel {
@@ -3255,7 +3264,7 @@ footer {
   }
 }
 
-/* Network usage dashboard (views/usage/index.eta.html). */
+/* Network usage of a workspace or a browser (views/usage/report.eta.html). */
 .usage,
 .dashboard-usage {
   --usage-rx: light-dark(#257de0, #338ced);
@@ -3332,11 +3341,10 @@ footer {
 
 .usage-key {
   display: inline-block;
-  width: 0.875rem;
-  height: 2px;
+  width: 0.625rem;
+  height: 0.625rem;
   margin-right: 0.375rem;
-  vertical-align: middle;
-  border-radius: 1px;
+  border-radius: 2px;
 }
 
 .usage-key-rx {
@@ -3372,29 +3380,35 @@ footer {
   stroke-width: 1;
 }
 
-.usage-grid text,
-.usage-end-label {
+.usage-grid text {
   fill: var(--text-muted);
 }
 
-.usage-line {
-  fill: none;
-  stroke-width: 2;
-  stroke-linejoin: round;
-  stroke-linecap: round;
+.usage-bars-rx {
+  fill: var(--usage-rx);
 }
 
-.usage-line-rx {
-  stroke: var(--usage-rx);
+.usage-bars-tx {
+  fill: var(--usage-tx);
 }
 
-.usage-line-tx {
-  stroke: var(--usage-tx);
+/* First load only, see report.js. */
+@media (prefers-reduced-motion: no-preference) {
+  .usage-bars-grow {
+    transform-box: fill-box;
+    transform-origin: bottom;
+    animation: usage-bars-grow 600ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
 }
 
-.usage-crosshair {
-  stroke: var(--text-faint);
-  stroke-width: 1;
+@keyframes usage-bars-grow {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+.usage-band {
+  fill: var(--fill-soft);
 }
 
 .usage-hit {
@@ -3435,10 +3449,6 @@ footer {
 .usage-browsers :is(th, td):not(:first-child) {
   text-align: right;
   font-variant-numeric: tabular-nums;
-}
-
-.usage-browsers tr[aria-current='true'] {
-  background-color: var(--fill-soft);
 }
 
 .usage-status,

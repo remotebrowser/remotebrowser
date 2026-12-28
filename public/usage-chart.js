@@ -1,15 +1,15 @@
-// Hover readout for the server-drawn chart (views/usage/index.eta.html), in the viewer's time zone.
+// Hover readout for the server-drawn chart (views/usage/report.eta.html), in the viewer's time zone.
 (() => {
-  const UNITS = ['B', 'kB', 'MB', 'GB', 'TB', 'PB'];
+  const UNITS = ['kB', 'MB', 'GB', 'TB', 'PB'];
   // Same as formatBytes in src/routes/usage/chart.js.
   const formatBytes = (bytes) => {
-    let value = bytes;
+    let value = Math.ceil(bytes / 1000);
     let unit = 0;
     while (Math.abs(value) >= 1000 && unit < UNITS.length - 1) {
       value /= 1000;
       unit += 1;
     }
-    const digits = unit === 0 || value >= 100 ? 0 : value >= 10 ? 1 : 2;
+    const digits = value >= 100 ? 0 : value >= 10 ? 1 : 2;
     return `${Number(value.toFixed(digits))} ${UNITS[unit]}`;
   };
 
@@ -54,27 +54,29 @@
     figure.dataset.ready = 'true';
     const svg = figure.querySelector('svg');
     const hit = figure.querySelector('.usage-hit');
-    const crosshair = figure.querySelector('.usage-crosshair');
+    const band = figure.querySelector('.usage-band');
     const tooltip = figure.querySelector('.usage-tooltip');
     /** @type {[number, number, number][]} */
     const points = JSON.parse(figure.querySelector('.usage-points').textContent);
-    if (!svg || !hit || !crosshair || !tooltip || points.length === 0) return;
+    if (!svg || !hit || !band || !tooltip || points.length === 0) return;
     const left = Number(hit.getAttribute('x'));
     const width = Number(hit.getAttribute('width'));
     const step = width / points.length;
+    // Each bar covers a time span, so the tooltip shows its start and end.
+    const bucketMs = points.length > 1 ? points[1][0] - points[0][0] : 0;
     let index = -1;
 
     const show = (i) => {
       index = Math.max(0, Math.min(points.length - 1, i));
       const [time, rx, tx] = points[index];
       const x = left + step * (index + 0.5);
-      crosshair.setAttribute('x1', String(x));
-      crosshair.setAttribute('x2', String(x));
-      crosshair.hidden = false;
+      band.setAttribute('x', String(left + step * index));
+      band.setAttribute('width', String(step));
       tooltip.replaceChildren(
-        row(null, dayAndTime.format(new Date(time)), ''),
-        row('usage-key-rx', formatBytes(rx), 'received'),
-        row('usage-key-tx', formatBytes(tx), 'sent')
+        row(null, dayAndTime.formatRange(new Date(time), new Date(time + bucketMs)), ''),
+        // Same order as in the bar.
+        row('usage-key-tx', formatBytes(tx), 'sent'),
+        row('usage-key-rx', formatBytes(rx), 'received')
       );
       tooltip.hidden = false;
       // From SVG units to the figure's pixels, kept inside the figure.
@@ -84,7 +86,7 @@
       tooltip.style.left = `${Math.max(0, Math.min(room, px + 12 > room ? px - tooltip.offsetWidth - 12 : px + 12))}px`;
     };
     const hide = () => {
-      crosshair.hidden = true;
+      band.setAttribute('width', '0');
       tooltip.hidden = true;
     };
 
@@ -92,7 +94,11 @@
       const box = svg.getBoundingClientRect();
       const x = ((event.clientX - box.left) / box.width) * svg.viewBox.baseVal.width;
       if (x < left || x > left + width) return hide();
-      show(Math.floor((x - left) / step));
+      const i = Math.min(points.length - 1, Math.floor((x - left) / step));
+      const [, rx, tx] = points[i];
+      // Hide only on hover. Arrow keys would seem stuck if they skipped empty bars.
+      if (rx + tx === 0) return hide();
+      show(i);
     });
     svg.addEventListener('pointerleave', hide);
     svg.addEventListener('blur', hide);

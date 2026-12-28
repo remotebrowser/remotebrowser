@@ -114,6 +114,6 @@ test('a page load counts as network usage, and the host’s own CDP traffic does
     )
     .toBe(1);
   await page.locator('.usage-browsers').getByRole('link').click();
-  await expect(page).toHaveURL(new RegExp(`browser=${browserId}`));
-  await expect(page.locator('.usage-stats dd').first()).not.toHaveText('0 B');
+  await expect(page).toHaveURL(new RegExp(`/browsers/${browserId}/usage`));
+  await expect(page.locator('.usage-stats dd').first()).not.toHaveText('0 kB');
 });

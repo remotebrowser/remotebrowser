@@ -4,28 +4,29 @@ const MINUTE_MS = 60 * 1000;
 const HOUR_MS = 60 * MINUTE_MS;
 const DAY_MS = 24 * HOUR_MS;
 
-// A week per minute is 10,080 points, more than the chart is wide, so it uses 10-minute buckets.
+// Keep it under 100 bars, so each is wide enough to see and hover.
 const RANGES = {
-  '1h': { label: '1 hour', ms: HOUR_MS, bucketMs: MINUTE_MS, tickMs: 10 * MINUTE_MS },
-  '6h': { label: '6 hours', ms: 6 * HOUR_MS, bucketMs: MINUTE_MS, tickMs: HOUR_MS },
-  '24h': { label: '24 hours', ms: DAY_MS, bucketMs: MINUTE_MS, tickMs: 4 * HOUR_MS },
-  '7d': { label: '7 days', ms: 7 * DAY_MS, bucketMs: 10 * MINUTE_MS, tickMs: DAY_MS }
+  '1h': { label: '1 hour', ms: HOUR_MS, bucketMs: MINUTE_MS, bucketLabel: 'minute', tickMs: 10 * MINUTE_MS },
+  '6h': { label: '6 hours', ms: 6 * HOUR_MS, bucketMs: 5 * MINUTE_MS, bucketLabel: '5 minutes', tickMs: HOUR_MS },
+  '24h': { label: '24 hours', ms: DAY_MS, bucketMs: 15 * MINUTE_MS, bucketLabel: '15 minutes', tickMs: 4 * HOUR_MS },
+  '7d': { label: '7 days', ms: 7 * DAY_MS, bucketMs: 2 * HOUR_MS, bucketLabel: '2 hours', tickMs: DAY_MS }
 };
 const DEFAULT_RANGE = '24h';
 
 const readRange = (value) => (Object.hasOwn(RANGES, value) ? value : DEFAULT_RANGE);
 
 // Decimal units, as network traffic is usually billed.
-const UNITS = ['B', 'kB', 'MB', 'GB', 'TB', 'PB'];
+const UNITS = ['kB', 'MB', 'GB', 'TB', 'PB'];
 
+// Round up, so a little traffic does not show as zero.
 const formatBytes = (bytes) => {
-  let value = bytes;
+  let value = Math.ceil(bytes / 1000);
   let unit = 0;
   while (Math.abs(value) >= 1000 && unit < UNITS.length - 1) {
     value /= 1000;
     unit += 1;
   }
-  const digits = unit === 0 || value >= 100 ? 0 : value >= 10 ? 1 : 2;
+  const digits = value >= 100 ? 0 : value >= 10 ? 1 : 2;
   return `${Number(value.toFixed(digits))} ${UNITS[unit]}`;
 };
 
@@ -58,25 +59,54 @@ const niceStep = (roughStep) => {
 
 const WIDTH = 960;
 const HEIGHT = 300;
-const MARGIN = { top: 12, right: 88, bottom: 28, left: 72 };
+const MARGIN = { top: 12, right: 24, bottom: 28, left: 72 };
 const TICKS = 4;
-// Apart enough that the two end labels never overlap.
-const LABEL_GAP = 16;
+// Between bars, and between the sent and received parts.
+const GAP = 2;
+const RADIUS = 3;
 
 const round = (n) => Math.round(n * 10) / 10;
 
-/** One line each for received and sent bytes, on a shared y axis from zero. */
+// Only the top part of a bar has round corners.
+const barPath = ({ x, width, top, bottom, rounded }) => {
+  const height = bottom - top;
+  if (height <= 0) return '';
+  const r = rounded ? Math.min(RADIUS, width / 2, height) : 0;
+  const [left, right, up, down] = [x, x + width, top, bottom].map(round);
+  if (r === 0) return `M${left} ${down}V${up}H${right}V${down}Z`;
+  return `M${left} ${down}V${round(top + r)}Q${left} ${up} ${round(x + r)} ${up}H${round(x + width - r)}Q${right} ${up} ${right} ${round(top + r)}V${down}Z`;
+};
+
+/** One bar per bucket, with sent bytes stacked on received bytes. */
 const layoutChart = ({ buckets, from, to, range }) => {
-  const { bucketMs, tickMs } = RANGES[range];
+  const { tickMs } = RANGES[range];
   const plotWidth = WIDTH - MARGIN.left - MARGIN.right;
   const plotHeight = HEIGHT - MARGIN.top - MARGIN.bottom;
-  const peak = Math.max(0, ...buckets.map((b) => Math.max(b.rxBytes, b.txBytes)));
-  const step = peak > 0 ? niceStep(peak / TICKS) : 250;
+  const peak = Math.max(0, ...buckets.map((b) => b.rxBytes + b.txBytes));
+  // Labels are in whole kB, so avoid a 2.5 kB step.
+  const nice = niceStep(Math.max(1000, peak / TICKS));
+  const step = nice === 2500 ? 5000 : nice;
   const yMax = step * Math.max(1, Math.ceil(peak / step));
-  // A bucket sits at its middle, so the last one is not on the edge.
-  const x = (t) => round(MARGIN.left + ((t + bucketMs / 2 - from) / (to - from)) * plotWidth);
-  const y = (bytes) => round(MARGIN.top + plotHeight - (bytes / yMax) * plotHeight);
-  const path = (key) => buckets.map((b, i) => `${i === 0 ? 'M' : 'L'}${x(b.timestamp)} ${y(b[key])}`).join('');
+  const bottom = MARGIN.top + plotHeight;
+  const heightOf = (bytes) => (bytes / yMax) * plotHeight;
+  const y = (bytes) => round(bottom - heightOf(bytes));
+
+  const slot = plotWidth / buckets.length;
+  const width = slot - GAP;
+  let rxPath = '';
+  let txPath = '';
+  buckets.forEach(({ rxBytes, txBytes }, i) => {
+    if (rxBytes + txBytes === 0) return;
+    const x = MARGIN.left + i * slot + GAP / 2;
+    // Keep a little traffic visible.
+    const height = Math.max(1, heightOf(rxBytes + txBytes));
+    const top = bottom - height;
+    const middle = bottom - height * (rxBytes / (rxBytes + txBytes));
+    // Skip the gap if it would hide a short sent part.
+    const gap = middle < bottom && middle - top > 2 * GAP ? GAP : 0;
+    rxPath += barPath({ x, width, top: middle, bottom, rounded: txBytes === 0 });
+    txPath += barPath({ x, width, top, bottom: middle - gap, rounded: true });
+  });
 
   const yTicks = [];
   for (let value = 0; value <= yMax + step / 2; value += step) {
@@ -92,32 +122,14 @@ const layoutChart = ({ buckets, from, to, range }) => {
     });
   }
 
-  // Each label at the end of its line, pushed apart, and kept in the plot.
-  const last = buckets[buckets.length - 1] ?? { rxBytes: 0, txBytes: 0 };
-  const rxOnTop = last.rxBytes >= last.txBytes;
-  let upper = y(Math.max(last.rxBytes, last.txBytes));
-  let lower = y(Math.min(last.rxBytes, last.txBytes));
-  if (lower - upper < LABEL_GAP) {
-    const middle = (upper + lower) / 2;
-    upper = middle - LABEL_GAP / 2;
-    lower = middle + LABEL_GAP / 2;
-  }
-  const bottom = MARGIN.top + plotHeight;
-  const shift = Math.max(0, lower - bottom) - Math.max(0, MARGIN.top - upper);
-  upper = round(upper - shift);
-  lower = round(lower - shift);
-
   return {
     width: WIDTH,
     height: HEIGHT,
     plot: { left: MARGIN.left, top: MARGIN.top, right: MARGIN.left + plotWidth, bottom },
-    rxPath: path('rxBytes'),
-    txPath: path('txBytes'),
+    rxPath,
+    txPath,
     yTicks,
-    xTicks,
-    labelX: MARGIN.left + plotWidth + 8,
-    rxLabelY: rxOnTop ? upper : lower,
-    txLabelY: rxOnTop ? lower : upper
+    xTicks
   };
 };
 

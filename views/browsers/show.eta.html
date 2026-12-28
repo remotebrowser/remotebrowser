@@ -125,6 +125,15 @@ include('/partials/screen-refresh', it) %> <%~ include('/partials/code-copy', it
         </div>
         <% } %>
       </div>
+      <section class="browser-panel browser-usage dashboard-usage" aria-labelledby="browser-usage-title">
+        <div class="dashboard-card-head">
+          <h2 id="browser-usage-title">Network usage</h2>
+          <a href="/browsers/<%= it.browser.publicId %>/usage" id="browser-usage-link">View details →</a>
+        </div>
+        <% if (it.usage) { %> <%~ include('/partials/usage-summary', it) %> <% } else { %>
+        <p>See how much this browser sent and received.</p>
+        <% } %>
+      </section>
       <details class="browser-panel browser-config">
         <summary>Configuration</summary>
         <dl>

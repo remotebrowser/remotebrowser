@@ -1,0 +1,23 @@
+<dl class="dashboard-usage-stats">
+  <div>
+    <dt>Received</dt>
+    <dd><%= it.usage.rx %></dd>
+    <dd class="dashboard-usage-bar dashboard-usage-bar-rx">
+      <svg viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true">
+        <rect width="100" height="6" />
+        <rect width="<%= it.usage.rxBar %>" height="6" />
+      </svg>
+    </dd>
+  </div>
+  <div>
+    <dt>Sent</dt>
+    <dd><%= it.usage.tx %></dd>
+    <dd class="dashboard-usage-bar dashboard-usage-bar-tx">
+      <svg viewBox="0 0 100 6" preserveAspectRatio="none" aria-hidden="true">
+        <rect width="100" height="6" />
+        <rect width="<%= it.usage.txBar %>" height="6" />
+      </svg>
+    </dd>
+  </div>
+</dl>
+<p class="dashboard-usage-window">Last <%= it.usage.label %></p>

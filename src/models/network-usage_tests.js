@@ -136,6 +136,14 @@ test('sumNetworkUsage adds up the window, and is zero with no traffic', async ()
   const sum = await sumNetworkUsage({ workspaceId: a.workspaceId, from: T0, to: T0 + 2 * MINUTE_MS });
   assert.deepEqual(sum.data, { rxBytes: 300, txBytes: 3 });
 
+  const onlyA = await sumNetworkUsage({
+    workspaceId: a.workspaceId,
+    from: T0,
+    to: T0 + 2 * MINUTE_MS,
+    browserInstanceId: a.browserInstanceId
+  });
+  assert.deepEqual(onlyA.data, { rxBytes: 100, txBytes: 1 });
+
   const empty = await sumNetworkUsage({ workspaceId: a.workspaceId, from: T0 - MINUTE_MS, to: T0 });
   assert.deepEqual(empty.data, { rxBytes: 0, txBytes: 0 });
 });
