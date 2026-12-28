@@ -7,10 +7,11 @@ FROM node:24-trixie-slim
 # QEMU runs the browser VMs; only the system emulator for this architecture.
 # zstd compresses the state of suspended VMs. The Docker CLI builds the VM
 # image, through the host's Docker socket, and fetches registry tokens over TLS.
+# xz reads the package index of Debian (src/vm/browser-packages.js).
 # ffmpeg encodes the videos of recorded tabs (src/vm/recording.js).
 RUN apt-get update \
     && case "$(dpkg --print-architecture)" in arm64) qemu=qemu-system-arm ;; *) qemu=qemu-system-x86 ;; esac \
-    && apt-get install -y --no-install-recommends "$qemu" qemu-system-modules-opengl qemu-utils zstd docker-cli docker-buildx ca-certificates ffmpeg \
+    && apt-get install -y --no-install-recommends "$qemu" qemu-system-modules-opengl qemu-utils zstd xz-utils docker-cli docker-buildx ca-certificates ffmpeg \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

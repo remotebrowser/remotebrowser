@@ -2,10 +2,23 @@
 set -eu
 
 RESTORE=/run/systemd/system/chromium.service.d/restore.conf
+# Only root may enter it, as the guest agent makes files that anyone can write.
+INCOMING=/var/cache/browser-update
+REPO=/var/cache/browser-update-repo
 
 case "${BROWSER_APP:-}" in
-  *google-chrome*) package=google-chrome-stable ;;
-  *) package=chromium ;;
+  *google-chrome*)
+    package=google-chrome-stable
+    suite=stable
+    # The package replaces the key that the image was built with.
+    key=/usr/share/keyrings/google-chrome.gpg
+    [ -f "$key" ] || key=/etc/apt/keyrings/google-chrome.asc
+    ;;
+  *)
+    package=chromium
+    suite=trixie-security
+    key=/usr/share/keyrings/debian-archive-keyring.pgp
+    ;;
 esac
 
 installed() {
@@ -16,39 +29,42 @@ candidate() {
   apt-cache policy "$package" | sed -n 's/^ *Candidate: //p'
 }
 
-upgrade() {
-  apt-get install -y -qq --no-install-recommends --only-upgrade "$@" "$package"
-}
-
-# This VM may be a copy that the host drops if the update fails. Until then,
-# no site may see it, or it could replace the cookies of the original. apt
-# does not go through tinyproxy, so it still works.
+# The host keeps the copy off the network. This makes the pages fail at once
+# instead of waiting for it, so they load again when the browser is resumed.
 nft -f - <<'NFT'
 table inet browser_update {
   chain output {
     type filter hook output priority 0; policy accept;
-    meta skuid tinyproxy oifname != "lo" reject
+    oifname "eth0" ip daddr != 10.0.2.2 reject
   }
 }
 NFT
 
-# The host turns the network on only when it sees this line, so it can take a
-# moment to come up.
-echo 'remotebrowser: browser is offline'
-tries=0
-until apt-get update -qq -o APT::Update::Error-Mode=any; do
-  tries=$((tries + 1))
-  [ "$tries" -lt 10 ]
-  sleep 1
-done
+# The guest agent cannot make directories, so the host sends the files as 1,
+# 2, 3..., and lists where each one belongs in the package source.
+number=0
+while read -r file; do
+  number=$((number + 1))
+  mkdir -p "$REPO/$(dirname "$file")"
+  chmod 0644 "$INCOMING/$number"
+  mv "$INCOMING/$number" "$REPO/$file"
+done <"$INCOMING/files"
+
+# Only the host's files, and still signed by the distro or Google.
+echo "deb [signed-by=$key] file:$REPO $suite main" >"$REPO/sources.list"
+cat >"$REPO/apt.conf" <<CONF
+Dir::Etc::sourcelist "$REPO/sources.list";
+Dir::Etc::sourceparts "-";
+Acquire::Languages "none";
+CONF
+export APT_CONFIG="$REPO/apt.conf"
+
+apt-get update -qq -o APT::Update::Error-Mode=any
 old=$(installed)
 if [ "$old" = "$(candidate)" ]; then
   echo "remotebrowser: $package $old is up to date"
   exit 0
 fi
-
-# Before the browser closes, so it is gone only for the install itself.
-upgrade --download-only
 
 systemctl stop chromium
 if systemctl is-failed --quiet chromium; then
@@ -56,7 +72,7 @@ if systemctl is-failed --quiet chromium; then
   exit 1
 fi
 
-upgrade
+apt-get install -y -qq --no-install-recommends --only-upgrade "$package"
 
 # Session cookies are kept only when the browser restores its last session.
 mkdir -p "$(dirname "$RESTORE")"

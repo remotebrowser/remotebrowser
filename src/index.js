@@ -45,7 +45,7 @@ if (accel === 'tcg') {
 await vms.recoverBrowserUpdates();
 
 // Building the image takes minutes, so the server does not wait for it.
-void bootstrapVm();
+void bootstrapVm().then(() => vms.startBrowserChecks());
 
 vms.startCdpLog({ onEvent: recordGuestEvent });
 vms.startRecorder();

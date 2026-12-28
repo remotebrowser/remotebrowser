@@ -2,26 +2,26 @@ import { constants as fsConstants } from 'node:fs';
 import { copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { consola } from 'consola/basic';
-import { DEFAULT_BROWSER_APP } from './browser-app.js';
+import { BROWSER_APPS, DEFAULT_BROWSER_APP } from './browser-app.js';
 import { loadableSuspendedState, removeSuspendedState } from './compress.js';
-import { writeGuestFile } from './guest-file.js';
+import { sendGuestFile, writeGuestFile } from './guest-file.js';
 import { delay } from './host.js';
 import { checkImage } from './image.js';
 import { continueIncoming, setGuestClock } from './incoming.js';
-import { machineOs } from './os.js';
 import { SLOW_QMP_TIMEOUT_MS } from './qmp.js';
 import { isWellFormedBrowserId, readPid, vmName } from './state.js';
 
 // Updates the browser of a suspended VM, Chromium or Google Chrome, on a copy:
-// the copy resumes, its guest installs the update (browser-update in
-// vm/debian-13/files), and it is suspended again. Only then does it replace
-// the original, so a failed update changes nothing, and a resume in the
-// meantime just drops the copy.
+// the copy resumes, its guest installs the packages that the host sends
+// (browser-packages.js, and browser-update in vm/debian-13/files), and it is
+// suspended again. Only then does it replace the original, so a failed update
+// changes nothing, and a resume in the meantime just drops the copy.
 //
 // The copy is in <VM_DATA_DIR>/updates/<browser-id>/, not in machines/, so
 // nothing takes it for a browser of its own.
 
 const GUEST_UPDATE_FILE = '/etc/remotebrowser/browser-update';
+const GUEST_PACKAGES_DIR = '/var/cache/browser-update';
 
 // Written once the copy is complete. From then on the copy wins, also when the
 // app stops halfway through replacing the original.
@@ -30,17 +30,12 @@ const READY_FILE = 'ready';
 const OVERLAY = 'overlay.qcow2';
 const SUSPENDED_STATES = ['suspended.state', 'suspended.state.zst'];
 
-const OFFLINE_LINE = /browser-update\[\d+\]: remotebrowser: browser is offline/;
-const CURRENT_LINE = /browser-update\[\d+\]: remotebrowser: \S+ (\S+) is up to date/;
-const UPDATED_LINE = /browser-update\[\d+\]: remotebrowser: \S+ updated from \S+ to (\S+)/;
+const CURRENT_LINE = /browser-update\[\d+\]: remotebrowser: \S+ \S+ is up to date/;
 const FINISHED_LINE = /browser-update-cleanup\[\d+\]: remotebrowser: browser update finished: (\S+)/;
 
-const OFFLINE_TIMEOUT_MS = 30000;
 // A little longer than the guest gives itself (browser-update.service).
 const UPDATE_TIMEOUT_MS = 6 * 60 * 1000;
 const CONSOLE_POLL_MS = 200;
-
-const LATEST_MAX_AGE_MS = 6 * 60 * 60 * 1000;
 
 // Debian's 156.0.8078.159-1~deb13u1 is 156.0.8078.159 to the browser itself.
 const withoutRevision = (version) => version.replace(/-[^-]*$/, '');
@@ -67,6 +62,7 @@ const createBrowserUpdater = ({
   waitForExit,
   browserIsSuspended,
   saveWhenIdle,
+  packages,
   suspendTimeoutMs,
   updateTimeoutMs = UPDATE_TIMEOUT_MS,
   zstd
@@ -75,15 +71,38 @@ const createBrowserUpdater = ({
   const jobs = new Map();
   // Each update runs one more VM, so they run one at a time.
   let queue = Promise.resolve();
-  // The newest versions, by OS and browser. Only a guest can ask its package
-  // sources, so every update that ran tells the next ones, which then need no
-  // copy to find out that there is nothing to do.
-  /** @type {Map<string, {version: string, foundAt: number}>} */
-  const latest = new Map();
 
-  const isLatest = (key, version) => {
-    const found = latest.get(key);
-    return found !== undefined && found.version === version && Date.now() - found.foundAt < LATEST_MAX_AGE_MS;
+  const enqueue = (run) => {
+    const done = queue.then(run);
+    queue = done.then(
+      () => {},
+      () => {}
+    );
+    return done;
+  };
+
+  const newerPackages = ({ app, arch, version }) => {
+    const latest = packages.latestPackages({ app, arch });
+    return latest && withoutRevision(latest.version) !== version ? latest : null;
+  };
+
+  // The host asks for new versions by itself, so a suspend never waits for a
+  // download. It takes its turn with the updates, which read the same files.
+  /** @returns {Promise<boolean>} whether every browser could be checked */
+  const refreshBrowsers = async (arch) => {
+    let isComplete = true;
+    for (const app of Object.keys(BROWSER_APPS)) {
+      try {
+        await enqueue(() => packages.refreshPackages({ app, arch }));
+      } catch (error) {
+        isComplete = false;
+        consola.warn(`QEMU unable to get the newest ${BROWSER_APPS[app].label}`, {
+          'event.domain': 'qemu',
+          'error.type': error instanceof Error ? error.message : String(error)
+        });
+      }
+    }
+    return isComplete;
   };
 
   const copyDir = (browserId) => path.join(updatesDir, browserId);
@@ -168,38 +187,42 @@ const createBrowserUpdater = ({
 
   const setNetwork = (qmp, up) => qmp.execute('set_link', { name: 'net0', up });
 
-  const updateCopy = async ({ dir, name, machine, signal }) => {
+  const updateCopy = async ({ dir, name, machine, files, signal }) => {
     const incoming = await loadableSuspendedState(dir, { binary: zstd });
     signal.throwIfAborted();
     const { pid } = await startVm({ name, dir, machine, incoming, settle: true });
     signal.throwIfAborted();
-    // No network until the guest keeps the browser off it. A site that saw the
-    // copy could replace its cookies, and sign the original out.
+    // A site that saw the copy could replace its cookies, and sign the
+    // original out, so the copy has no network until it is paused to be saved.
     await withQmp(dir, async (qmp) => {
       await setNetwork(qmp, false);
       await continueIncoming(qmp, suspendTimeoutMs);
     });
     await removeSuspendedState(dir);
-    // Before the download, as TLS needs the right time.
-    await setGuestClock({ dir, name, connectQmp });
+    // Before the install, as apt checks how old the package index is.
+    await setGuestClock({ dir, name, connectQmp, signal });
     signal.throwIfAborted();
-    await writeGuestFile({ dir, file: GUEST_UPDATE_FILE, content: Buffer.from(`${Date.now()}\n`), connectQmp });
-    await waitForConsole(dir, OFFLINE_LINE, OFFLINE_TIMEOUT_MS, signal);
-    await withQmp(dir, (qmp) => setNetwork(qmp, true));
+    for (const [index, { source }] of files.entries()) {
+      await sendGuestFile({ dir, source, file: `${GUEST_PACKAGES_DIR}/${index + 1}`, connectQmp, signal });
+    }
+    const list = files.map((file) => `${file.path}\n`).join('');
+    await writeGuestFile({ dir, file: `${GUEST_PACKAGES_DIR}/files`, content: Buffer.from(list), connectQmp, signal });
+    await writeGuestFile({ dir, file: GUEST_UPDATE_FILE, content: Buffer.from(`${Date.now()}\n`), connectQmp, signal });
 
     const { match, text } = await waitForConsole(dir, FINISHED_LINE, updateTimeoutMs, signal);
     if (match[1] !== 'success') {
       throw new Error(`the update failed in the VM: ${match[1]}`);
     }
-    const current = CURRENT_LINE.exec(text);
-    if (current) {
-      return { version: withoutRevision(current[1]), isNew: false };
+    if (CURRENT_LINE.test(text)) {
+      return false;
     }
-    // The browser is online again, and its save may have to wait. A site must
-    // not replace its cookies while a resume can still drop the copy.
-    await withQmp(dir, (qmp) => qmp.execute('stop'));
+    // The saved state includes the network link, which the resumed VM needs.
+    await withQmp(dir, async (qmp) => {
+      await qmp.execute('stop');
+      await setNetwork(qmp, true);
+    });
     await saveWhenIdle({ dir, pid, signal });
-    return { version: withoutRevision(UPDATED_LINE.exec(text)?.[1] ?? ''), isNew: true };
+    return true;
   };
 
   const runUpdate = async ({ browserId, app, version, signal }) => {
@@ -216,17 +239,14 @@ const createBrowserUpdater = ({
       if (!machine.updatesBrowser) {
         return 'unsupported';
       }
-      const key = `${machineOs(machine)}/${app}`;
-      if (isLatest(key, version)) {
+      const latest = newerPackages({ app, arch: machine.arch, version });
+      if (!latest) {
         return 'current';
       }
       await checkImage(machine);
       await copyVm(browserId);
-      const updated = await updateCopy({ dir, name, machine, signal });
-      if (updated.version) {
-        latest.set(key, { version: updated.version, foundAt: Date.now() });
-      }
-      if (!updated.isNew) {
+      const isUpdated = await updateCopy({ dir, name, machine, files: latest.files, signal });
+      if (!isUpdated) {
         return 'current';
       }
       signal.throwIfAborted();
@@ -257,14 +277,10 @@ const createBrowserUpdater = ({
     }
     const abort = new AbortController();
     const job = { abort, started: false, done: Promise.resolve('') };
-    job.done = queue.then(() => {
+    job.done = enqueue(() => {
       job.started = true;
       return runUpdate({ browserId, app, version, signal: abort.signal });
     });
-    queue = job.done.then(
-      () => {},
-      () => {}
-    );
     jobs.set(browserId, job);
     try {
       const outcome = await job.done;
@@ -316,7 +332,10 @@ const createBrowserUpdater = ({
     }
   };
 
-  return { updateBrowser, releaseBrowser, recoverUpdates };
+  /** @param {{app: string, arch: string, version?: string}} running */
+  const hasNewerBrowser = (running) => newerPackages(running) !== null;
+
+  return { updateBrowser, releaseBrowser, recoverUpdates, refreshBrowsers, hasNewerBrowser };
 };
 
 export { createBrowserUpdater };

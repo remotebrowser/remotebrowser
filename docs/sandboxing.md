@@ -60,12 +60,17 @@ The app keeps everything for the VMs in one directory, `.data/vm` by default. Se
 │   └── fedora-44/
 ├── machines/
 │   └── <id>/
+├── packages/
+├── updates/
+│   └── <id>/
 └── run/
 ```
 
 - **`images`** holds the builds of each OS's image. A build is named after its architecture and a hash of its sources, such as `vm/debian-13/Dockerfile` and `vm/linux/files` for Debian 13. When those change, the next build goes to a new directory. A build never changes after it is written, because a VM's disk records only its changes to that exact image. The app deletes a build when it is out of date, and neither a snapshot nor any VM uses it.
 - **`snapshots`** holds the snapshot of each OS that new browsers start from: its disk (`overlay.qcow2`), its memory (`vm.state`), and `machine.json`, which names the OS and the image build it runs on. While the app saves a new snapshot, it works in `snapshots/<os>.new.<pid>` and replaces `snapshots/<os>` only when it is done.
 - **`machines`** holds one directory per browser, as described in [Lifecycle](#lifecycle).
+- **`packages`** holds the newest browser packages, which the app downloads once for all VMs, as described in [Browser update](vm.md#browser-update).
+- **`updates`** holds the copy of a suspended VM while the app updates its browser.
 - **`run`** holds the VM that `vm/scripts/run.js` starts, as described in [Manual test](#manual-test).
 
 QEMU talks to the app over Unix sockets in these directories, and Linux limits a socket path to 107 characters (macOS to 103). If `VM_DATA_DIR` is too long for that, the app refuses to start.

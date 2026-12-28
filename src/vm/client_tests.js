@@ -21,6 +21,9 @@ process.env.PGLITE_DATA_DIR = 'memory://';
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
 
+// Still real while a test mocks the timers.
+const setTimeoutReal = globalThis.setTimeout;
+
 const { createVmClient } = await import('./client.js');
 const { hostArch } = await import('./qemu.js');
 const { MACHINE_VERSION } = await import('./qemu.js');
@@ -1155,6 +1158,40 @@ test('every OS runs with the same memory, so a snapshot saved with other memory 
   await savedSnapshot(dataDir, { os: 'fedora-44', memory: '4G' });
   assert.deepEqual(await client({ dataDir, memory: '4G' }).launchableOses(), ['fedora-44']);
   assert.deepEqual(await client({ dataDir, memory: '2G' }).launchableOses(), ['debian-13']);
+});
+
+test('the host checks for new browsers once a day, and an hour after a failed check', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const HOUR = 60 * 60 * 1000;
+  let checks = 0;
+  let isOffline = false;
+  const packages = {
+    latestPackages: () => null,
+    refreshPackages: async ({ app }) => {
+      checks += app === 'chromium' ? 1 : 0;
+      if (isOffline) throw new Error('no internet');
+    }
+  };
+  const settle = () => new Promise((resolve) => setImmediate(() => setTimeoutReal(resolve, 50)));
+  const { vm } = await launcher({ packages });
+  await vm.startBrowserChecks();
+  assert.equal(checks, 1);
+  isOffline = true;
+  t.mock.timers.tick(23 * HOUR);
+  await settle();
+  assert.equal(checks, 1);
+  t.mock.timers.tick(HOUR);
+  await settle();
+  assert.equal(checks, 2);
+  t.mock.timers.tick(HOUR);
+  await settle();
+  assert.equal(checks, 3);
+});
+
+test('the host downloads no browser without a VM that can update it', async () => {
+  const refreshPackages = async () => assert.fail('downloaded');
+  const vm = client({ dataDir: tempDataDir(), packages: { latestPackages: () => null, refreshPackages } });
+  await vm.startBrowserChecks();
 });
 
 test('captureScreen turns the VNC frame into a JPEG, and browserOs reads the OS of the VM', async () => {

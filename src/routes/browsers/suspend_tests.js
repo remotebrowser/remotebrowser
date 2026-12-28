@@ -477,11 +477,12 @@ const startCdpBrowser = async (t, urls) => {
   return `ws://127.0.0.1:${server.address().port}`;
 };
 
-const updatesOfSuspend = async ({ workspaceId, cdpUrl, allowUpdate }) => {
+const updatesOfSuspend = async ({ workspaceId, cdpUrl, allowUpdate, isOutdated = true }) => {
   const { browserInstanceId } = await makeBrowser(workspaceId);
   const updates = [];
   fakeVms({
     resolveCdpUrl: async () => cdpUrl,
+    hasNewerBrowser: () => isOutdated,
     updateSuspendedBrowser: (browserId, running) => {
       updates.push({ browserId, ...running });
       return new Promise(() => {});
@@ -508,6 +509,13 @@ test('a suspend updates an idle browser only when the caller allows it', async (
   const cdpUrl = await startCdpBrowser(t, ['about:blank', 'https://example.com/', 'about:blank']);
   assert.deepEqual(await updatesOfSuspend({ workspaceId, cdpUrl, allowUpdate: true }), [UPDATE]);
   assert.deepEqual(await updatesOfSuspend({ workspaceId, cdpUrl }), []);
+});
+
+test('a suspend does not update a browser when the host has no newer version', async (t) => {
+  withoutPreviews(t);
+  const workspaceId = await makeUser();
+  const cdpUrl = await startCdpBrowser(t, ['https://example.com/']);
+  assert.deepEqual(await updatesOfSuspend({ workspaceId, cdpUrl, allowUpdate: true, isOutdated: false }), []);
 });
 
 test('a suspend does not update a browser with several pages open, or one that does not answer', async (t) => {

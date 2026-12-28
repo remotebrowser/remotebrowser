@@ -12,7 +12,7 @@ import {
   canTerminateBrowser
 } from '../../middleware/workspace.js';
 import { transitionBrowserInstanceStatus } from '../../models/browsers.js';
-import { suspendBrowser, resumeBrowser, updateSuspendedBrowser } from '../../vms.js';
+import { hasNewerBrowser, suspendBrowser, resumeBrowser, updateSuspendedBrowser } from '../../vms.js';
 import { browserMonitors } from '../../browser.js';
 import { captureAllPages } from '../../screenshots.js';
 import { hasCdpClient, readBrowserState } from '../../cdp.js';
@@ -41,7 +41,7 @@ const isInUse = (browserId) => hasCdpClient(browserId) || hasPageSession(browser
 
 // An update loads the pages again, so when in doubt, there is no update.
 /** @returns {Promise<{version?: string, skip?: string}>} */
-const checkIdle = async (browserId) => {
+const checkUpdate = async ({ browserId, app }) => {
   const state = await Promise.race([
     readBrowserState({ browserId }),
     new Promise((resolve) => setTimeout(() => resolve({ error: 'TIMEOUT' }), PREVIEW_CAPTURE_TIMEOUT).unref())
@@ -52,13 +52,16 @@ const checkIdle = async (browserId) => {
   if (state.data.pageUrls.filter((url) => url !== BLANK_PAGE).length > 1) {
     return { skip: 'several pages open' };
   }
-  return { version: state.data.version };
+  const { version } = state.data;
+  return hasNewerBrowser({ app, version }) ? { version } : { skip: 'no newer version on the host' };
 };
 
-const updateIdleBrowser = ({ browser, idle }) => {
+const appOf = (browser) => browser.config?.browser ?? DEFAULT_BROWSER_APP;
+
+const updateBrowser = ({ browser, update }) => {
   const { internalBrowserId } = browser;
-  if (idle.skip) {
-    consola.info(`Browser not updated at its suspend: ${idle.skip}`, {
+  if (update.skip) {
+    consola.info(`Browser not updated at its suspend: ${update.skip}`, {
       'event.domain': 'browser',
       'rb.browser_id': internalBrowserId
     });
@@ -66,8 +69,8 @@ const updateIdleBrowser = ({ browser, idle }) => {
   }
   void updateSuspendedBrowser({
     browserId: internalBrowserId,
-    app: browser.config?.browser ?? DEFAULT_BROWSER_APP,
-    version: idle.version
+    app: appOf(browser),
+    version: update.version
   });
 };
 
@@ -82,7 +85,7 @@ const suspendBrowserInstance = async ({ workspaceId, browser, allowUpdate = fals
     return { error: 'NOT_RUNNING' };
   }
   /** @type {{version?: string, skip?: string} | null} */
-  let idle = null;
+  let update = null;
   busy.add(internalBrowserId);
   try {
     const claimed = await transitionBrowserInstanceStatus({
@@ -96,9 +99,9 @@ const suspendBrowserInstance = async ({ workspaceId, browser, allowUpdate = fals
     }
     const [previews, checked] = await Promise.all([
       capturePreviews(internalBrowserId),
-      allowUpdate ? checkIdle(internalBrowserId) : null
+      allowUpdate ? checkUpdate({ browserId: internalBrowserId, app: appOf(browser) }) : null
     ]);
-    idle = checked && isInUse(internalBrowserId) ? { skip: 'in use' } : checked;
+    update = checked && isInUse(internalBrowserId) ? { skip: 'in use' } : checked;
     // The monitor would take the VM going away for a crash, and mark the browser as failed.
     await browserMonitors.stopBrowserMonitor({ internalBrowserId });
     const suspended = await suspendBrowser({ browserId: internalBrowserId, previews });
@@ -117,8 +120,8 @@ const suspendBrowserInstance = async ({ workspaceId, browser, allowUpdate = fals
   } finally {
     busy.delete(internalBrowserId);
   }
-  if (idle) {
-    updateIdleBrowser({ browser, idle });
+  if (update) {
+    updateBrowser({ browser, update });
   }
   return { data: true };
 };

@@ -158,6 +158,13 @@ const updateSuspendedBrowser = ({ browserId, app, version }) =>
   attempt(browserId, () => vms.updateSuspendedBrowser(browserId, { app, version }));
 
 /**
+ * Whether the host has a newer version of a browser than the running one.
+ * @param {{app: string, version?: string}} running
+ * @returns {boolean}
+ */
+const hasNewerBrowser = ({ app, version }) => vms.hasNewerBrowser({ app, version });
+
+/**
  * The pages a suspended browser had when it was suspended, each with a saved
  * picture. None when there are no pictures.
  * @param {{browserId: string}} params
@@ -314,6 +321,7 @@ export {
   suspendBrowser,
   resumeBrowser,
   updateSuspendedBrowser,
+  hasNewerBrowser,
   listSuspendedPreviews,
   readSuspendedPreview,
   saveBrowserScreenshot,

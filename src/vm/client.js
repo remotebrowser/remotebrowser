@@ -36,6 +36,7 @@ import { parseKeyActions, runKeyActions } from './keyboard.js';
 import { parseMouseActions, runMouseActions } from './mouse.js';
 import { openQmp } from './qmp.js';
 import { readSnapshot, snapshotStatus } from './snapshot.js';
+import { createBrowserPackages } from './browser-packages.js';
 import { createBrowserUpdater } from './browser-update.js';
 import { isWellFormedBrowserId, readPid, readPort, vmName } from './state.js';
 import { createSuspender } from './suspend.js';
@@ -54,6 +55,9 @@ const STOP_GRACE_MS = 5000;
 const BROWSER_START_TIMEOUT_MS = 30000;
 // Saving or loading a few GB of memory takes a while on a busy host.
 const SUSPEND_TIMEOUT_MS = 120000;
+
+const BROWSER_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
+const BROWSER_CHECK_RETRY_MS = 60 * 60 * 1000;
 
 const defaultMaxStarts = (cpus) => Math.max(1, Math.floor((availableParallelism() * 2) / cpus));
 
@@ -83,7 +87,8 @@ const createVmClient = ({
   readScreenSize = readVncScreenSize,
   readFrame = readVncFrame,
   readPointer = readGuestPointer,
-  runCommand = host.run
+  runCommand = host.run,
+  packages = createBrowserPackages({ dir: vmLayout(dataDir).packages, fetchImpl })
 } = {}) => {
   const { binary } = ARCHES[arch];
   const { machines: machinesDir, updates: updatesDir } = vmLayout(dataDir);
@@ -559,9 +564,21 @@ const createVmClient = ({
     waitForExit,
     browserIsSuspended,
     saveWhenIdle: suspender.saveWhenIdle,
+    packages,
     suspendTimeoutMs,
     zstd
   });
+
+  const refreshBrowsers = () => updater.refreshBrowsers(arch);
+
+  // Checks now, and then once a day. Without a guest that can update its
+  // browser, there is nothing to download.
+  const startBrowserChecks = async () => {
+    const isNeeded = (await launchableOses()).some((os) => OSES[os].updatesBrowser);
+    const isComplete = !isNeeded || (await refreshBrowsers());
+    const delayMs = isComplete ? BROWSER_CHECK_INTERVAL_MS : BROWSER_CHECK_RETRY_MS;
+    setTimeout(() => void startBrowserChecks(), delayMs).unref();
+  };
 
   const resumeBrowser = async (browserId) => {
     await updater.releaseBrowser(browserId);
@@ -794,6 +811,9 @@ const createVmClient = ({
     resumeBrowser,
     updateSuspendedBrowser: updater.updateBrowser,
     recoverBrowserUpdates: updater.recoverUpdates,
+    hasNewerBrowser: ({ app, version }) => updater.hasNewerBrowser({ app, version, arch }),
+    refreshBrowsers,
+    startBrowserChecks,
     listSuspendedPreviews,
     readSuspendedPreview,
     saveScreenshot,

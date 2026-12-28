@@ -26,9 +26,10 @@ const continueIncoming = async (qmp, timeoutMs) => {
 // from the VM's hardware clock, which follows the host's. A wrong clock breaks
 // TLS and cookies, but not the VM, so a failure here is logged rather than
 // thrown.
-const setGuestClock = async ({ dir, name, connectQmp, attempts = 20 }) => {
+const setGuestClock = async ({ dir, name, connectQmp, attempts = 20, signal = undefined }) => {
   let lastError;
   for (let attempt = 0; attempt < attempts; attempt += 1) {
+    signal?.throwIfAborted();
     try {
       const agent = await connectQmp(path.join(dir, 'qga.sock'), { agent: true, timeoutMs: 3000 });
       try {

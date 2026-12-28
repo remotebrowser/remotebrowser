@@ -64,20 +64,25 @@ When a browser's VM is suspended, the app saves the VM's memory and devices to `
 
 ### Browser update
 
-The app can update the browser of a suspended VM, so far only on Debian 13, when a [suspend request](api.md#suspend-a-browser) allows it and the browser is idle. It works on a copy, in `updates/<id>` in the data directory:
+The app can update the browser of a suspended VM, so far only on Debian 13. The host downloads each new version once, for all VMs, and the VMs never download it themselves.
 
-1. It copies the suspended VM, and resumes the copy with no network.
-2. The guest updates the browser, as below.
-3. It pauses the copy at once, so no site can change its cookies, and suspends it when no other suspend waits. The copy then replaces the disk and memory of the original.
+The app looks for a new Chromium and Google Chrome when it starts, and then once a day, or after an hour if that failed. It downloads a new version to `packages` in the data directory, and checks its hashes. It does this only when it has a snapshot of an OS that can update its browser.
 
-If the update fails, or there is none, the app drops the copy, and the original stays as it was. It does the same when someone resumes the browser meanwhile. Updates run one at a time, and a VM started from an older image has no updates.
+So the app already knows the newest version when a [suspend request](api.md#suspend-a-browser) allows an update. If the browser is idle and older, the app updates it after the suspend, on a copy in `updates/<id>` in the data directory:
 
-Only a guest can ask the package sources for the newest version. The app remembers the answer for 6 hours, per OS and browser, and makes no copy for a browser that already has that version.
+1. It copies the suspended VM, and resumes the copy with no network, so no site can change its cookies.
+2. It sends the packages into the copy through the guest agent, so the VM needs no access to the host.
+3. The guest updates the browser, as below.
+4. It pauses the copy, turns its network on for the next resume, and suspends it when no other suspend waits. The copy then replaces the disk and memory of the original.
+
+If the update fails, the app drops the copy, and the original stays as it was. It does the same when someone resumes the browser meanwhile. Updates run one at a time, and a VM started from an older image has no updates.
+
+The app sends only the packages of the browser. If a new version needs a library that the VM does not have, the update fails, and the VM keeps its browser.
 
 In the guest, when the host writes `/etc/remotebrowser/browser-update`, `browser-update` updates the browser that the VM runs, Chromium or Google Chrome, with `apt`:
 
-1. It blocks the browser's internet traffic, so no site sees the browser until the update is done. The host turns the network on once it is blocked.
-2. It downloads the update. If there is none, it stops here, and the browser keeps running.
+1. It rejects internet traffic, so the pages fail at once instead of waiting for the network.
+2. It makes a local package source of the files from the host. `apt` checks the signature of Debian or Google, as the host checks only the hashes.
 3. It closes the browser over CDP, so the browser saves its cookies first. If that fails, so does the update.
 4. It installs the update, and starts the browser with its last session, which keeps the tabs and session cookies. The pages load again, and the tabs get new CDP target ids.
 

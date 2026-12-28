@@ -11,6 +11,7 @@ import { MAX_SOCKET_PATH } from './qemu.js';
 //                                 (snapshot.js)
 //   machines/<browser-id>/        one VM per browser and its tab videos (client.js, recording.js)
 //   updates/<browser-id>/         the copy of a VM whose browser is being updated (browser-update.js)
+//   packages/<app>-<arch>/        the newest version of a browser, for these updates (browser-packages.js)
 //   run/                          the VM that vm/scripts/run.js starts
 //                                 (local.js)
 const vmLayout = (dataDir) => {
@@ -20,6 +21,7 @@ const vmLayout = (dataDir) => {
     snapshots: path.join(root, 'snapshots'),
     machines: path.join(root, 'machines'),
     updates: path.join(root, 'updates'),
+    packages: path.join(root, 'packages'),
     run: path.join(root, 'run')
   };
 };

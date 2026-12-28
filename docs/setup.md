@@ -13,6 +13,7 @@ You need:
 - [Docker](https://www.docker.com), to build the VM image.
 - About 10 GB of free disk space, for building the VM image.
 - [Zstandard](https://facebook.github.io/zstd/), to compress the suspended virtual machines.
+- [XZ Utils](https://tukaani.org/xz/), to read Debian's list of browser packages.
 - [FFmpeg](https://ffmpeg.org), to record the browser tabs as video.
 - [libx264](https://www.videolan.org/developers/x264.html) for FFmpeg, or [OpenH264](https://www.openh264.org) as a fallback.
 - A C compiler.
@@ -20,15 +21,15 @@ You need:
 On Debian or Ubuntu, install them with:
 
 ```bash
-sudo apt-get install qemu-system-x86 qemu-system-modules-opengl qemu-utils zstd ffmpeg build-essential    # on Arm: qemu-system-arm
-sudo usermod -aG kvm "$USER"                                                                           # then log out and log back in
+sudo apt-get install qemu-system-x86 qemu-system-modules-opengl qemu-utils zstd xz-utils ffmpeg build-essential    # on Arm: qemu-system-arm
+sudo usermod -aG kvm "$USER"                                                                                    # then log out and log back in
 ```
 
 On Fedora, install them with:
 
 ```bash
-sudo dnf install qemu-system-x86-core qemu-img qemu-ui-dbus qemu-device-display-virtio-gpu-pci zstd ffmpeg-free openh264 gcc    # on Arm: qemu-system-aarch64-core
-sudo usermod -aG kvm "$USER"                                                                                                     # then log out and log back in
+sudo dnf install qemu-system-x86-core qemu-img qemu-ui-dbus qemu-device-display-virtio-gpu-pci zstd xz ffmpeg-free openh264 gcc    # on Arm: qemu-system-aarch64-core
+sudo usermod -aG kvm "$USER"                                                                                                        # then log out and log back in
 ```
 
 Get the source:
@@ -79,6 +80,7 @@ You need:
 - [Docker](https://www.docker.com), to build the VM image. [Docker Desktop](https://www.docker.com/products/docker-desktop/) works, and so does another Docker engine.
 - About 10 GB of free disk space, for building the VM image.
 - [Zstandard](https://facebook.github.io/zstd/), to compress the suspended virtual machines.
+- [XZ Utils](https://tukaani.org/xz/), to read Debian's list of browser packages.
 - [FFmpeg](https://ffmpeg.org) with [libx264](https://www.videolan.org/developers/x264.html), to record the browser tabs as video.
 - A C compiler (`xcode-select --install`).
 

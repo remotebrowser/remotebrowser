@@ -18,7 +18,6 @@ process.env.PGLITE_DATA_DIR = 'memory://';
 const { createVmClient } = await import('./client.js');
 
 const ID = 'Qabc12345';
-const OFFLINE = '[ 1.0] browser-update[7]: remotebrowser: browser is offline\n';
 const UPDATED = '[ 2.0] browser-update[7]: remotebrowser: chromium updated from 1.0 to 2.0\n';
 const CURRENT = '[ 2.0] browser-update[7]: remotebrowser: chromium 1.0 is up to date\n';
 const finished = (result) => `[ 3.0] browser-update-cleanup[8]: remotebrowser: browser update finished: ${result}\n`;
@@ -51,7 +50,14 @@ const suspendedVm = (dataDir, id, machine = {}) => {
   return dir;
 };
 
-const setup = ({ output = UPDATED + finished('success'), ids = [ID], machine = {} } = {}) => {
+const setup = ({
+  output = UPDATED + finished('success'),
+  ids = [ID],
+  machine = {},
+  latest = { version: '2.0-1~deb13u1', files: [] },
+  refreshPackages = async () => {},
+  isAgentDown = false
+} = {}) => {
   const dataDir = mkdtempSync(path.join(tmpdir(), 'rb-update-tests-'));
   const dirs = ids.map((id) => suspendedVm(dataDir, id, machine));
   const alive = new Set();
@@ -82,6 +88,9 @@ const setup = ({ output = UPDATED + finished('success'), ids = [ID], machine = {
           throw new Error('closed');
         }
         commands.push({ dir, command, args });
+        if (isAgentDown && dir.includes('updates') && command.startsWith('guest-')) {
+          throw new Error('no answer');
+        }
         if (command === 'query-status') {
           return { status: 'paused' };
         }
@@ -94,7 +103,7 @@ const setup = ({ output = UPDATED + finished('success'), ids = [ID], machine = {
         }
         if (command === 'guest-file-close' && file.endsWith('/browser-update')) {
           writeFileSync(path.join(dir, 'overlay.qcow2'), 'new disk');
-          appendFileSync(path.join(dir, 'console.log'), OFFLINE + output);
+          appendFileSync(path.join(dir, 'console.log'), output);
         }
         if (command === 'migrate') {
           await held.get(dir);
@@ -128,6 +137,7 @@ const setup = ({ output = UPDATED + finished('success'), ids = [ID], machine = {
       settleMs: 0,
       // Not installed, so the states stay readable here.
       zstd: 'no-such-zstd',
+      packages: { latestPackages: () => latest, refreshPackages },
       runCommand: async () => ({ code: 0, stdout: 'none\n', stderr: '' })
     });
   const read = (file, dir = dirs[0]) => readFileSync(path.join(dir, file), 'utf8');
@@ -146,6 +156,8 @@ const setup = ({ output = UPDATED + finished('success'), ids = [ID], machine = {
   };
 };
 
+const isUpdateStep = ({ dir, command }) => command === 'guest-file-close' && dir.includes('updates');
+
 const until = async (check) => {
   while (!check()) {
     await new Promise((resolve) => setTimeout(resolve, 5));
@@ -162,13 +174,13 @@ test('an updated copy replaces the disk and memory of the suspended VM, and noth
   assert.equal(await vm.browserIsSuspended(ID), true);
 });
 
-test('the copy has no network until its guest keeps the browser offline', async () => {
+test('the copy has no network until it is paused to be saved', async () => {
   const { vm, commands } = setup();
   await vm.updateSuspendedBrowser(ID);
   const steps = commands
-    .filter(({ command }) => ['set_link', 'cont', 'guest-file-close'].includes(command))
+    .filter(({ command }) => ['set_link', 'cont', 'stop', 'migrate'].includes(command))
     .map(({ command, args }) => (command === 'set_link' ? `link ${args.up}` : command));
-  assert.deepEqual(steps, ['link false', 'cont', 'guest-file-close', 'link true']);
+  assert.deepEqual(steps, ['link false', 'cont', 'stop', 'link true', 'stop', 'migrate']);
 });
 
 test('a browser that is up to date keeps its VM as it was, with its pages', async () => {
@@ -188,22 +200,57 @@ test('a failed update keeps the VM as it was, and stops the copy', async () => {
   assert.equal(alive.size, 0);
 });
 
-test('a browser with the newest version that an earlier update found needs no copy', async () => {
-  const others = ['Qdef67890', 'Qghi67890', 'Qjkl67890'];
-  const { vm, commands } = setup({
-    ids: [ID, ...others],
-    output: UPDATED.replace('to 2.0', 'to 2.0-1~deb13u1') + finished('success')
-  });
-  const starts = () => commands.filter(({ command }) => command === 'start').length;
-  const outcomes = await Promise.all([
-    vm.updateSuspendedBrowser(ID, { app: 'chromium', version: '1.0' }),
-    vm.updateSuspendedBrowser(others[0], { app: 'chromium', version: '2.0' })
-  ]);
-  assert.deepEqual(outcomes, ['updated', 'current']);
-  assert.equal(starts(), 1);
-  assert.equal(await vm.updateSuspendedBrowser(others[1], { app: 'chromium', version: '1.0' }), 'updated');
-  assert.equal(await vm.updateSuspendedBrowser(others[2], { app: 'chrome', version: '2.0' }), 'updated');
-  assert.equal(starts(), 3);
+test('a browser that has the newest version of the host needs no copy', async () => {
+  const { vm, commands } = setup();
+  assert.equal(await vm.updateSuspendedBrowser(ID, { app: 'chromium', version: '2.0' }), 'current');
+  assert.deepEqual(commands, []);
+});
+
+test('a host that has no version yet makes no copy, and downloads nothing at a suspend', async () => {
+  const refreshed = [];
+  const { vm, commands } = setup({ latest: null, refreshPackages: async ({ app }) => refreshed.push(app) });
+  assert.equal(vm.hasNewerBrowser({ app: 'chromium', version: '1.0' }), false);
+  assert.equal(await vm.updateSuspendedBrowser(ID, { app: 'chromium', version: '1.0' }), 'current');
+  assert.deepEqual(commands, []);
+  assert.deepEqual(refreshed, []);
+});
+
+test('the host checks every browser, and a check waits for the update that reads its files', async () => {
+  const refreshed = [];
+  const { vm, commands } = setup({ output: '', refreshPackages: async ({ app }) => refreshed.push(app) });
+  const update = vm.updateSuspendedBrowser(ID);
+  await until(() => commands.some(isUpdateStep));
+  const check = vm.refreshBrowsers();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.deepEqual(refreshed, []);
+  await vm.resumeBrowser(ID);
+  assert.equal(await update, 'cancelled');
+  assert.equal(await check, true);
+  assert.deepEqual(refreshed, ['chromium', 'chrome']);
+});
+
+test('a browser that cannot be downloaded does not stop the check of the others', async () => {
+  const refreshed = [];
+  const refreshPackages = async ({ app }) => {
+    refreshed.push(app);
+    if (app === 'chromium') throw new Error('no internet');
+  };
+  assert.equal(await setup({ refreshPackages }).vm.refreshBrowsers(), false);
+  assert.deepEqual(refreshed, ['chromium', 'chrome']);
+});
+
+test('the host knows at the suspend whether it has a newer version', () => {
+  const { vm } = setup();
+  assert.equal(vm.hasNewerBrowser({ app: 'chromium', version: '1.0' }), true);
+  assert.equal(vm.hasNewerBrowser({ app: 'chromium', version: '2.0' }), false);
+});
+
+test('a resume does not wait for a guest agent that does not answer', { timeout: 5000 }, async () => {
+  const { vm, commands } = setup({ isAgentDown: true });
+  const update = vm.updateSuspendedBrowser(ID);
+  await until(() => commands.some(({ command }) => command === 'guest-set-time'));
+  await vm.resumeBrowser(ID);
+  assert.equal(await update, 'cancelled');
 });
 
 test('a resume does not wait for other suspends when the copy waits for them', async () => {
@@ -215,11 +262,11 @@ test('a resume does not wait for other suspends when the copy waits for them', a
   const release = hold(dirOf(second));
   const suspends = [vm.suspendBrowser(second), vm.suspendBrowser(third)];
   const update = vm.updateSuspendedBrowser(ID);
-  await until(() => commands.some(({ args }) => args?.up === true));
+  await until(() => commands.some(isUpdateStep));
   // Long enough for the copy to reach the save.
   await new Promise((resolve) => setTimeout(resolve, 300));
   const copy = commands.filter(({ dir }) => dir.includes('updates')).map(({ command }) => command);
-  assert.equal(copy.at(-1), 'stop', 'the copy waits paused, so no site sees it');
+  assert.deepEqual(copy.slice(-2), ['stop', 'set_link'], 'the copy waits paused, so no site sees it');
   await vm.resumeBrowser(ID);
   assert.equal(await update, 'cancelled');
   assert.equal(await vm.browserIsRunning(second), true, 'the other suspend still runs');
@@ -236,7 +283,7 @@ test('a VM whose guest cannot update its browser is left alone', async () => {
 test('a resume during an update drops the copy, and resumes the original', async () => {
   const { vm, dir, read, copies, commands } = setup({ output: '' });
   const update = vm.updateSuspendedBrowser(ID);
-  await until(() => commands.some(({ args }) => args?.up === true));
+  await until(() => commands.some(isUpdateStep));
   await vm.resumeBrowser(ID);
   assert.equal(await update, 'cancelled');
   assert.equal(read('overlay.qcow2'), 'old disk');
@@ -248,7 +295,7 @@ test('a resume during an update drops the copy, and resumes the original', async
 test('terminating a browser during its update removes the copy too', async () => {
   const { vm, dir, copies, commands, alive } = setup({ output: '' });
   const update = vm.updateSuspendedBrowser(ID);
-  await until(() => commands.some(({ args }) => args?.up === true));
+  await until(() => commands.some(isUpdateStep));
   await vm.stopBrowser(ID);
   assert.equal(await update, 'cancelled');
   assert.equal(existsSync(dir), false);
@@ -261,7 +308,7 @@ test('updates run one at a time, and one that waits can be cancelled at once', a
   const { vm, commands } = setup({ output: '', ids: [ID, second] });
   const first = vm.updateSuspendedBrowser(ID);
   const waiting = vm.updateSuspendedBrowser(second);
-  await until(() => commands.some(({ args }) => args?.up === true));
+  await until(() => commands.some(isUpdateStep));
   assert.equal(commands.filter(({ command }) => command === 'start').length, 1);
   await vm.resumeBrowser(second);
   assert.equal(await vm.browserIsRunning(second), true);
