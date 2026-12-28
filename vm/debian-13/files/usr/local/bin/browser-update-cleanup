@@ -1,0 +1,8 @@
+#!/bin/sh
+rm -f /run/systemd/system/chromium.service.d/restore.conf
+systemctl daemon-reload
+apt-get clean
+rm -rf /var/lib/apt/lists/*
+# Last, as the host pauses the VM at the next line: the browser is online only for a moment.
+nft delete table inet browser_update
+echo "remotebrowser: browser update finished: $SERVICE_RESULT"

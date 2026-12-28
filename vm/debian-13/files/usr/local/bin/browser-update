@@ -1,0 +1,72 @@
+#!/bin/sh
+set -eu
+
+RESTORE=/run/systemd/system/chromium.service.d/restore.conf
+
+case "${BROWSER_APP:-}" in
+  *google-chrome*) package=google-chrome-stable ;;
+  *) package=chromium ;;
+esac
+
+installed() {
+  dpkg-query -W -f '${Version}' "$package"
+}
+
+candidate() {
+  apt-cache policy "$package" | sed -n 's/^ *Candidate: //p'
+}
+
+upgrade() {
+  apt-get install -y -qq --no-install-recommends --only-upgrade "$@" "$package"
+}
+
+# This VM may be a copy that the host drops if the update fails. Until then,
+# no site may see it, or it could replace the cookies of the original. apt
+# does not go through tinyproxy, so it still works.
+nft -f - <<'NFT'
+table inet browser_update {
+  chain output {
+    type filter hook output priority 0; policy accept;
+    meta skuid tinyproxy oifname != "lo" reject
+  }
+}
+NFT
+
+# The host turns the network on only when it sees this line, so it can take a
+# moment to come up.
+echo 'remotebrowser: browser is offline'
+tries=0
+until apt-get update -qq -o APT::Update::Error-Mode=any; do
+  tries=$((tries + 1))
+  [ "$tries" -lt 10 ]
+  sleep 1
+done
+old=$(installed)
+if [ "$old" = "$(candidate)" ]; then
+  echo "remotebrowser: $package $old is up to date"
+  exit 0
+fi
+
+# Before the browser closes, so it is gone only for the install itself.
+upgrade --download-only
+
+systemctl stop chromium
+if systemctl is-failed --quiet chromium; then
+  echo "remotebrowser: $package did not close cleanly"
+  exit 1
+fi
+
+upgrade
+
+# Session cookies are kept only when the browser restores its last session.
+mkdir -p "$(dirname "$RESTORE")"
+cat >"$RESTORE" <<'UNIT'
+[Service]
+ExecStart=
+ExecStart=/usr/local/bin/browser $BROWSER_FLAGS --restore-last-session
+UNIT
+systemctl daemon-reload
+systemctl start chromium
+curl -fsS -o /dev/null --retry 30 --retry-delay 1 --retry-connrefused http://127.0.0.1:9221/json/version
+
+echo "remotebrowser: $package updated from $old to $(installed)"

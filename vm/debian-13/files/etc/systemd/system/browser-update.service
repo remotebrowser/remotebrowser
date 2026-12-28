@@ -1,0 +1,13 @@
+[Unit]
+Description=Update the browser
+
+[Service]
+Type=oneshot
+Environment=DEBIAN_FRONTEND=noninteractive
+EnvironmentFile=-/etc/remotebrowser/app.env
+ExecStart=/usr/local/bin/browser-update
+ExecStopPost=/usr/local/bin/browser-update-cleanup
+TimeoutStartSec=5min
+# The host reads the outcome from the serial console.
+StandardOutput=journal+console
+StandardError=journal+console

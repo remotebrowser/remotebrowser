@@ -60,13 +60,14 @@ RUN install -d /etc/apt/keyrings \
 RUN useradd --create-home --shell /usr/sbin/nologin browser
 
 COPY linux/files/ /
+COPY debian-13/files/ /
 COPY --from=cdp-trace /src/cdp-trace /usr/local/bin/cdp-trace
 
 # Chromium is not enabled: chromium-start.timer starts it, once a VM starts
 # from the snapshot.
 RUN systemctl enable systemd-networkd nftables tinyproxy tinyproxy-upstream.path \
         screen-resolution.path screen-scale.path seatd display cdp-proxy net-usage guest-ready \
-        chromium-start.timer \
+        chromium-start.timer browser-update.path \
     # Nothing in the VM needs these, and each one slows the boot.
     && systemctl mask systemd-networkd-wait-online apt-daily.timer apt-daily-upgrade.timer \
         e2scrub_reap getty@tty1 \

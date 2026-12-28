@@ -1,0 +1,31 @@
+#!/bin/sh
+# Closes the browser over CDP and waits for it to exit. The SIGTERM that
+# systemd sends ends the browser before it saves its latest cookies, which
+# signs the user out.
+set -eu
+
+CDP=127.0.0.1:9221
+
+# systemd also runs this after the browser exits by itself.
+[ -n "${MAINPID:-}" ] || exit 0
+
+# Chromium crashes on close, and loses the same cookies, while it offers to save
+# a password. Another tab in front dismisses the offer.
+tab=$(curl -fsS -m 5 -X PUT "http://$CDP/json/new?about:blank" | sed -n 's/.*"id": "\([^"]*\)".*/\1/p')
+sleep 0.5
+curl -fsS -m 5 -o /dev/null "http://$CDP/json/close/$tab"
+sleep 0.5
+
+socket=$(curl -fsS -m 5 "http://$CDP/json/version" | sed -n 's|.*"webSocketDebuggerUrl": "ws://[^/]*\([^"]*\)".*|\1|p')
+[ -n "$socket" ]
+
+# The guest has no WebSocket client, so this writes the one frame that it
+# needs: final text (0x81), masked with zeros, 33 (0xa1) bytes long.
+{
+  printf 'GET %s HTTP/1.1\r\nHost: %s\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: cmVtb3RlYnJvd3NlcjEyMw==\r\n\r\n' "$socket" "$CDP"
+  sleep 0.5
+  printf '\201\241\0\0\0\0{"id":1,"method":"Browser.close"}'
+  sleep 1
+} | socat - "TCP:$CDP" >/dev/null 2>&1 || true
+
+timeout 20 tail --pid="$MAINPID" -f /dev/null

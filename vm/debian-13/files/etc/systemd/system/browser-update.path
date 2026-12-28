@@ -1,0 +1,11 @@
+[Unit]
+Description=Watch for the host asking to update the browser
+# The host writes the file through the guest agent, which cannot run programs.
+# What is in the file does not matter.
+
+[Path]
+PathChanged=/etc/remotebrowser/browser-update
+Unit=browser-update.service
+
+[Install]
+WantedBy=paths.target
