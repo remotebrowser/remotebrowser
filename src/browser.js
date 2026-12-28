@@ -206,11 +206,9 @@ const createBrowserMonitors = ({
     await Promise.allSettled(running.map((record) => record.monitor?.stop() ?? Promise.resolve()));
   };
 
-  const moveBrowserMonitors = ({ internalBrowserIds, workspaceId }) => {
-    for (const internalBrowserId of internalBrowserIds) {
-      const record = monitors.get(internalBrowserId);
-      if (record) record.workspaceId = workspaceId;
-    }
+  const moveBrowserMonitor = ({ internalBrowserId, workspaceId }) => {
+    const record = monitors.get(internalBrowserId);
+    if (record) record.workspaceId = workspaceId;
   };
 
   const isMonitored = (internalBrowserId) => monitors.has(internalBrowserId);
@@ -221,7 +219,7 @@ const createBrowserMonitors = ({
     startAllBrowserMonitors,
     stopBrowserMonitor,
     stopAllBrowserMonitors,
-    moveBrowserMonitors,
+    moveBrowserMonitor,
     isMonitored,
     monitoredCount
   };

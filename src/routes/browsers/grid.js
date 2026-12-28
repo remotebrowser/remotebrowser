@@ -92,7 +92,6 @@ const renderGrid = async (c) => {
     newerQuery: page.hasNewer ? gridQuery(statusFilter, filters, { after: first.cursorId }) : null,
     olderQuery: page.hasOlder ? gridQuery(statusFilter, filters, { before: last.cursorId }) : null,
     view: 'grid',
-    canMove: page.canMove,
     browsers: page.instances.map(summarizeBrowserInstance),
     // Set by secureHeaders first; the inline script reads it back for CSP.
     scriptNonce: c.get('secureHeadersNonce'),

@@ -1,0 +1,6 @@
+<% /* Always rendered, even when empty, so a status change has a target to swap out of band. */ %>
+<div id="browser-tools" class="browser-tools">
+  <% if (it.canMove) { %>
+  <a href="/browsers/<%= it.browser.publicId %>/move" class="btn-secondary">Move</a>
+  <% } %>
+</div>

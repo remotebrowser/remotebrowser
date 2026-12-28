@@ -9,7 +9,7 @@ terminated browser never changes again, so it stops polling. */ %> <% if (it.bro
   hx-get="<%= it.statusUrl %>?shown=<%= it.browser.status %>"
   hx-trigger="<%= it.live ? 'every 3s' : 'load, every 3s' %>"
   hx-swap="outerHTML"
-  hx-select-oob="#browser-preview, #browser-actions"
+  hx-select-oob="#browser-preview, #browser-actions, #browser-tools"
 >
   <strong>Status:</strong> <%= it.browser.status %>
 </p>

@@ -8,9 +8,10 @@ import {
   requireWorkspaceRole,
   buildBrowsersBreadcrumbs,
   loadWorkspaceSwitcherItems,
+  sharedWorkspaces,
   canTerminateBrowser
 } from '../../middleware/workspace.js';
-import { getBrowserInstanceByPublicId } from '../../models/browsers.js';
+import { getBrowserInstanceByPublicId, canMoveBrowser } from '../../models/browsers.js';
 import { absoluteOrigin } from '../../origin.js';
 import { listBrowserPages } from '../../cdp.js';
 import { listSuspendedPreviews } from '../../vms.js';
@@ -132,7 +133,8 @@ const configRows = ({ os, config }) => {
   ].filter((row) => row.value);
 };
 
-// What the status bar (views/browsers/status-bar.eta.html) needs.
+const hasMoveTarget = (c, workspaces) => sharedWorkspaces(c.get('user'), workspaces).length > 0;
+
 const statusBarData = (c, browser) => {
   const user = c.get('user');
   const workspace = c.get('workspace');
@@ -156,18 +158,22 @@ const renderBrowser = async (c, { error = null } = {}) => {
   if (!browser) {
     return null;
   }
+  const isCreator = browser.creatorUserId === user.id;
   const isConnectable = browser.status === 'running';
   const cdpUrl = isConnectable ? cdpUrlFor(c, browser.publicId) : null;
   const instruction = isConnectable ? codingInstruction(absoluteOrigin(c), browser.publicId) : null;
   const pages = await listPreviewPages(browser);
   // Read once, so the preamble and the examples agree.
   const naturalLanguage = isLlmWorking();
+  const workspaces = await loadWorkspaceSwitcherItems(c);
   return eta.render('browsers/show', {
     ...statusBarData(c, browser),
+    canMove: canMoveBrowser(browser, c.get('workspace')) && hasMoveTarget(c, workspaces),
     email: user.email,
-    workspaces: await loadWorkspaceSwitcherItems(c),
+    workspaces,
     breadcrumbs: buildBrowsersBreadcrumbs(browser.browserName),
     error,
+    showsMoveNotice: c.req.query('moved') === '1' && !c.get('workspace').isPersonal && isCreator,
     // Gates the code sample and the preview column; the URL itself never
     // reaches the view.
     isConnectable,
@@ -209,8 +215,8 @@ routes.get('/:browserId', requireUser, requireWorkspaceRole('User'), handleShow)
 
 // The one poll on a browser's page, so it skips the rest of the page. It
 // answers with the status line and the previews, picking up opened and closed
-// pages, and when the status has changed, the controls that act on it; the
-// status line swaps both out of band, by id (status.eta.html). Only htmx asks
+// pages, and when the status has changed, the buttons for the new status; the
+// status line swaps them all out of band, by id (status.eta.html). Only htmx asks
 // for it, so the previews always stream.
 routes.get('/:browserId/status', requireUser, requireWorkspaceRole('User'), async (c) => {
   const browser = await findBrowser(c);
@@ -232,6 +238,10 @@ routes.get('/:browserId/status', requireUser, requireWorkspaceRole('User'), asyn
   const shown = c.req.query('shown');
   if (shown && shown !== browser.status) {
     html += eta.render('browsers/actions', data);
+    html += eta.render('browsers/tools', {
+      ...data,
+      canMove: canMoveBrowser(browser, c.get('workspace')) && hasMoveTarget(c, await loadWorkspaceSwitcherItems(c))
+    });
     // htmx fires it on the page, which then refreshes the other parts that
     // depend on the status.
     c.header('HX-Trigger', 'browser-status-changed');

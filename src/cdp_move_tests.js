@@ -109,13 +109,17 @@ test('a move closes the CDP sessions opened with the personal API key and browse
     const app = new Hono();
     app.route('/browsers', routes);
     const cookie = createSessionCookie({ publicId: user.data.publicId, email, issuedAt: Date.now() });
-    const res = await app.request('/browsers/move', {
+    const res = await app.request(`/browsers/${publicId}/move`, {
       method: 'POST',
       headers: {
         'content-type': 'application/x-www-form-urlencoded',
         'cookie': `session=${cookie}; csrf_id=${CSRF_ID}`
       },
-      body: new URLSearchParams({ csrf: makeCsrfToken(), target: String(sharedId), browsers: publicId }).toString()
+      body: new URLSearchParams({
+        csrf: makeCsrfToken(),
+        workspace: String(personalId),
+        target: String(sharedId)
+      }).toString()
     });
     assert.equal(res.status, 303);
 

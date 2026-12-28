@@ -8,7 +8,7 @@ import {
   buildBreadcrumbs,
   loadWorkspaceSwitcherItems
 } from '../../middleware/workspace.js';
-import { listBrowserInstancesByWorkspace, listFilterTags, canMoveBrowsers } from '../../models/browsers.js';
+import { listBrowserInstancesByWorkspace, listFilterTags } from '../../models/browsers.js';
 import {
   STATUS_FILTERS,
   readBrowserFilters,
@@ -29,26 +29,15 @@ const summarizeBrowserInstance = (instance) => ({
   tags: instance.tags
 });
 
-const readMovedCount = (c, workspace) => {
-  const moved = c.req.query('moved') ?? '';
-  return !workspace.isPersonal && /^[1-9][0-9]{0,6}$/.test(moved) ? Number(moved) : 0;
-};
-
 const renderBrowsers = async (c, statusFilter, filters) => {
   const user = c.get('user');
   const workspace = c.get('workspace');
-  const repair = workspace.isPersonal ? { userId: user.id, email: user.email } : null;
   const listResult = await listBrowserInstancesByWorkspace({
     workspaceId: workspace.id,
-    personalWorkspaceRepair: repair,
+    personalWorkspaceRepair: workspace.isPersonal ? { userId: user.id, email: user.email } : null,
     filters
   });
   const instances = listResult.error ? [] : listResult.data;
-  const movable =
-    Object.keys(filters).length === 0
-      ? instances
-      : ((await listBrowserInstancesByWorkspace({ workspaceId: workspace.id, personalWorkspaceRepair: repair })).data ??
-        []);
   const browsers = instances
     .filter((instance) => matchesStatusFilter(statusFilter, instance.status))
     .map(summarizeBrowserInstance);
@@ -67,8 +56,6 @@ const renderBrowsers = async (c, statusFilter, filters) => {
     filterField: filterField('/browsers', statusFilter, filters),
     filtersActive: Object.keys(filters).length > 0,
     view: 'list',
-    canMove: canMoveBrowsers(workspace, movable),
-    moved: readMovedCount(c, workspace),
     // Set by secureHeaders first; the inline script reads it back for CSP.
     scriptNonce: c.get('secureHeadersNonce')
   });
