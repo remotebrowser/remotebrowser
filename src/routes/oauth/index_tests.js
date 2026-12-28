@@ -334,6 +334,15 @@ test('a registered client without a name gets a default one and can log in', asy
   assert.equal(sessions.data[0].name, 'Unknown MCP client');
 });
 
+test('a client that registers with a NUL in its name can start a login', async () => {
+  const registered = await registerClient({ client_name: 'Gem\u0000ini', redirect_uris: [GEMINI_REDIRECT_URI] });
+  const client = await registered.json();
+  const res = await setupApp().request(
+    authorizeUrl({ client_id: client.client_id, redirect_uri: GEMINI_REDIRECT_URI })
+  );
+  assert.equal(res.status, 303);
+});
+
 test('a registered client cannot use a redirect URI it did not register', async () => {
   const client = await (await registerClient({ redirect_uris: [GEMINI_REDIRECT_URI] })).json();
   const res = await setupApp().request(
