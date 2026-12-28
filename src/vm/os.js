@@ -1,9 +1,10 @@
 // The guest OSes that a browser can run on. Each has its own image and
-// snapshot (layout.js), built by vm/build-<name>.sh.
+// snapshot (layout.js), built by vm/build-<name>.sh. `updatesBrowser` means
+// that its guest can update the browser (browser-update.js).
 const OSES = Object.freeze({
-  'debian-13': Object.freeze({ label: 'Debian 13' }),
-  'ubuntu-26.04': Object.freeze({ label: 'Ubuntu 26.04' }),
-  'fedora-44': Object.freeze({ label: 'Fedora 44' })
+  'debian-13': Object.freeze({ label: 'Debian 13', updatesBrowser: true }),
+  'ubuntu-26.04': Object.freeze({ label: 'Ubuntu 26.04', updatesBrowser: false }),
+  'fedora-44': Object.freeze({ label: 'Fedora 44', updatesBrowser: false })
 });
 
 const DEFAULT_OS = 'debian-13';

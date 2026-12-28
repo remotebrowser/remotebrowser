@@ -16,6 +16,7 @@ import { createVmClient } from './client.js';
 //   state.js    browser ids and the per-VM state dir
 //   cdp.js      the guest's CDP websocket URL
 //   suspend.js  suspend and resume
+//   browser-update.js  updating the browser of a suspended VM
 //   proxy.js    the browser's upstream proxy
 //   screen-resolution.js  the browser's screen size
 //   screen-scale.js       the browser's screen scale

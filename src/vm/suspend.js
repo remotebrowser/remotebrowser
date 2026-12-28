@@ -29,10 +29,30 @@ const createSuspender = ({
 }) => {
   // VMs that save at once share the disk, and then QEMU answers too late.
   let queue = Promise.resolve();
+  let waiting = 0;
   const oneAtATime = (task) => {
-    const run = queue.then(task);
+    waiting += 1;
+    const run = queue.then(task).finally(() => {
+      waiting -= 1;
+    });
     queue = run.catch(() => {});
     return run;
+  };
+
+  const save = ({ dir, pid }) =>
+    oneAtATime(async () => {
+      await suspendVm({ dir, connectQmp, timeoutMs: suspendTimeoutMs });
+      await waitForExit(pid, dir);
+      return compressSuspendedState(dir, { binary: zstd });
+    });
+
+  const saveWhenIdle = async ({ dir, pid, signal }) => {
+    const aborted = new Promise((resolve) => signal.addEventListener('abort', resolve, { once: true }));
+    while (waiting > 0 && !signal.aborted) {
+      await Promise.race([queue, aborted]);
+    }
+    signal.throwIfAborted();
+    return save({ dir, pid });
   };
 
   const forgetPorts = async (dir, { pid, cdpHostPort, vncHostPort }) => {
@@ -74,11 +94,7 @@ const createSuspender = ({
     if (pid === null || !(await isAlive(pid, dir))) {
       throw new Error(`${name} is not running`);
     }
-    const compressed = await oneAtATime(async () => {
-      await suspendVm({ dir, connectQmp, timeoutMs: suspendTimeoutMs });
-      await waitForExit(pid, dir);
-      return compressSuspendedState(dir, { binary: zstd });
-    });
+    const compressed = await save({ dir, pid });
     await removePorts(dir).catch(() => {});
     // Only nice to have: a browser that is suspended without them still resumes.
     await writeSuspendedPreviews(dir, previews).catch((error) =>
@@ -146,7 +162,7 @@ const createSuspender = ({
     return { browserId };
   };
 
-  return { browserIsSuspended, suspendBrowser, resumeBrowser };
+  return { browserIsSuspended, suspendBrowser, resumeBrowser, saveWhenIdle };
 };
 
 export { createSuspender };

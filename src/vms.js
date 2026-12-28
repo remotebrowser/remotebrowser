@@ -151,6 +151,13 @@ const suspendBrowser = ({ browserId, previews = [] }) =>
 const resumeBrowser = ({ browserId }) => changeBrowser(browserId, () => vms.resumeBrowser(browserId));
 
 /**
+ * @param {{browserId: string, app: string, version?: string}} params
+ * @returns {Promise<{data?: 'updated' | 'current' | 'unsupported' | 'cancelled', error?: string}>}
+ */
+const updateSuspendedBrowser = ({ browserId, app, version }) =>
+  attempt(browserId, () => vms.updateSuspendedBrowser(browserId, { app, version }));
+
+/**
  * The pages a suspended browser had when it was suspended, each with a saved
  * picture. None when there are no pictures.
  * @param {{browserId: string}} params
@@ -306,6 +313,7 @@ export {
   stopBrowser,
   suspendBrowser,
   resumeBrowser,
+  updateSuspendedBrowser,
   listSuspendedPreviews,
   readSuspendedPreview,
   saveBrowserScreenshot,

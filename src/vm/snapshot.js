@@ -5,7 +5,7 @@ import { fetchWebSocketDebuggerUrl } from './cdp.js';
 import * as host from './host.js';
 import { ARCHES, MACHINE_VERSION, buildQemuArgs, detectAccel } from './qemu.js';
 import { checkImage, fileStamp } from './image.js';
-import { DEFAULT_OS, machineOs } from './os.js';
+import { DEFAULT_OS, OSES, machineOs } from './os.js';
 import { openQmp, SLOW_QMP_TIMEOUT_MS } from './qmp.js';
 import { saveState } from './save.js';
 import { LOG_ATTRIBUTES, step } from './step.js';
@@ -100,7 +100,9 @@ const takeSnapshot = async ({
     imageStamp: await fileStamp(image),
     memory,
     cpus,
-    version: MACHINE_VERSION
+    version: MACHINE_VERSION,
+    // Kept with each VM, as a VM from an older image cannot do it.
+    updatesBrowser: OSES[os].updatesBrowser
   };
 
   await rm(dir, { recursive: true, force: true });

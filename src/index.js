@@ -41,6 +41,9 @@ if (accel === 'tcg') {
   consola.warn('QEMU has no KVM or HVF here, so browser VMs run under slow emulation', { 'event.domain': 'qemu' });
 }
 
+// Before any browser can resume, as an update that stopped halfway may still have to replace its files.
+await vms.recoverBrowserUpdates();
+
 // Building the image takes minutes, so the server does not wait for it.
 void bootstrapVm();
 

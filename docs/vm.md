@@ -62,6 +62,27 @@ When a browser's VM is suspended, the app saves the VM's memory and devices to `
 | Compressed | 222 MB | 242 MB    |
 | Ratio      | 4.0:1  | 4.2:1     |
 
+### Browser update
+
+The app can update the browser of a suspended VM, so far only on Debian 13, when a [suspend request](api.md#suspend-a-browser) allows it and the browser is idle. It works on a copy, in `updates/<id>` in the data directory:
+
+1. It copies the suspended VM, and resumes the copy with no network.
+2. The guest updates the browser, as below.
+3. It pauses the copy at once, so no site can change its cookies, and suspends it when no other suspend waits. The copy then replaces the disk and memory of the original.
+
+If the update fails, or there is none, the app drops the copy, and the original stays as it was. It does the same when someone resumes the browser meanwhile. Updates run one at a time, and a VM started from an older image has no updates.
+
+Only a guest can ask the package sources for the newest version. The app remembers the answer for 6 hours, per OS and browser, and makes no copy for a browser that already has that version.
+
+In the guest, when the host writes `/etc/remotebrowser/browser-update`, `browser-update` updates the browser that the VM runs, Chromium or Google Chrome, with `apt`:
+
+1. It blocks the browser's internet traffic, so no site sees the browser until the update is done. The host turns the network on once it is blocked.
+2. It downloads the update. If there is none, it stops here, and the browser keeps running.
+3. It closes the browser over CDP, so the browser saves its cookies first. If that fails, so does the update.
+4. It installs the update, and starts the browser with its last session, which keeps the tabs and session cookies. The pages load again, and the tabs get new CDP target ids.
+
+It ends with `remotebrowser: browser update finished: success` on the serial console, or another systemd service result, such as `exit-code`. A failed update may leave the browser closed, which is one more reason for the copy.
+
 ### Trace
 
 `cdp-trace` follows the browser over CDP and writes a line for what its tabs do to its own serial port, `/dev/virtio-ports/org.remotebrowser.cdp.0`. QEMU appends it to `machines/<id>/cdp.log` in the data directory, so the host can see these events with no CDP connection of its own:

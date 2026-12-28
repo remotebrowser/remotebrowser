@@ -36,6 +36,7 @@ import { parseKeyActions, runKeyActions } from './keyboard.js';
 import { parseMouseActions, runMouseActions } from './mouse.js';
 import { openQmp } from './qmp.js';
 import { readSnapshot, snapshotStatus } from './snapshot.js';
+import { createBrowserUpdater } from './browser-update.js';
 import { isWellFormedBrowserId, readPid, readPort, vmName } from './state.js';
 import { createSuspender } from './suspend.js';
 import { readVncFrame, readVncScreenSize } from './vnc.js';
@@ -85,7 +86,7 @@ const createVmClient = ({
   runCommand = host.run
 } = {}) => {
   const { binary } = ARCHES[arch];
-  const { machines: machinesDir } = vmLayout(dataDir);
+  const { machines: machinesDir, updates: updatesDir } = vmLayout(dataDir);
   const cdpLog = createCdpLogForwarder({ machinesDir });
   const recorder = createRecorder({
     machinesDir,
@@ -228,7 +229,8 @@ const createVmClient = ({
       imageStamp: saved.imageStamp,
       memory: saved.memory,
       cpus: saved.cpus,
-      version: saved.version
+      version: saved.version,
+      updatesBrowser: saved.updatesBrowser
     };
     await writeFile(path.join(dir, 'machine.json'), JSON.stringify(machine));
     const started = await startVm({ name, dir, machine, incoming: path.join(path.resolve(snapshotDir), 'vm.state') });
@@ -464,6 +466,7 @@ const createVmClient = ({
 
   // Ends QEMU, then removes the dir, so nothing of the session survives, tab videos included.
   const stopBrowser = async (browserId) => {
+    await updater.releaseBrowser(browserId);
     const dir = vmDir(browserId);
     const pid = await readPid(dir);
     if (pid !== null && (await isAlive(pid, dir))) {
@@ -533,7 +536,7 @@ const createVmClient = ({
     await applyProxy(browserId, null);
   };
 
-  const { browserIsSuspended, suspendBrowser, resumeBrowser } = createSuspender({
+  const suspender = createSuspender({
     vmDir,
     isAlive,
     kill,
@@ -544,6 +547,26 @@ const createVmClient = ({
     suspendTimeoutMs,
     zstd
   });
+  const { browserIsSuspended, suspendBrowser } = suspender;
+
+  const updater = createBrowserUpdater({
+    updatesDir,
+    vmDir,
+    isAlive,
+    kill,
+    connectQmp,
+    startVm,
+    waitForExit,
+    browserIsSuspended,
+    saveWhenIdle: suspender.saveWhenIdle,
+    suspendTimeoutMs,
+    zstd
+  });
+
+  const resumeBrowser = async (browserId) => {
+    await updater.releaseBrowser(browserId);
+    return suspender.resumeBrowser(browserId);
+  };
 
   // The pages a suspended browser had, with a picture of each (previews.js).
   const listSuspendedPreviews = async (browserId) =>
@@ -769,6 +792,8 @@ const createVmClient = ({
     stopBrowser,
     suspendBrowser,
     resumeBrowser,
+    updateSuspendedBrowser: updater.updateBrowser,
+    recoverBrowserUpdates: updater.recoverUpdates,
     listSuspendedPreviews,
     readSuspendedPreview,
     saveScreenshot,
