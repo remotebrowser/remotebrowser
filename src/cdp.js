@@ -187,6 +187,23 @@ const forward = (from, to) => {
   from.on('error', () => {});
 };
 
+/** @type {Map<string, Set<WebSocket>>} */
+const cdpClients = new Map();
+
+const trackCdpClient = (browserId, client) => {
+  const clients = cdpClients.get(browserId) ?? new Set();
+  cdpClients.set(browserId, clients.add(client));
+  client.once('close', () => {
+    clients.delete(client);
+    if (clients.size === 0 && cdpClients.get(browserId) === clients) {
+      cdpClients.delete(browserId);
+    }
+  });
+};
+
+/** @param {string} browserId */
+const hasCdpClient = (browserId) => cdpClients.has(browserId);
+
 /** Relays a CDP websocket to a browser in a local VM; `server` is typed narrowly because @hono/node-server's serve() returns a union covering an HTTP/2 server too. @param {{server: {on: (event: 'upgrade', listener: (req: import('node:http').IncomingMessage, socket: import('node:stream').Duplex, head: Buffer) => void) => unknown}, cdpUrlFor?: (params: {browserId: string}) => string | null | Promise<string | null>, browserExists?: (params: {browserId: string}) => Promise<{data?: boolean, error?: string}>}} params @returns {{close: () => Promise<void>, goAway: () => Promise<void>}} */
 const mountCdpRelay = ({
   server,
@@ -331,6 +348,7 @@ const mountCdpRelay = ({
         const session = { client, upstream, browserId, authorize };
         sessions.add(session);
         client.once('close', () => sessions.delete(session));
+        trackCdpClient(browserId, client);
         forward(client, upstream);
         forward(upstream, client);
         upstream.resume();
@@ -737,6 +755,26 @@ const listBrowserPages = async ({ browserId, cdpUrlFor = browserCdpUrl }) => {
   }
 };
 
+const readBrowserState = async ({ browserId, cdpUrlFor = browserCdpUrl }) => {
+  /** @type {{socket: WebSocket, send: (method: string, params: any, sessionId?: string) => Promise<any>} | undefined} */
+  let session;
+  try {
+    const url = await cdpUrlFor({ browserId });
+    if (!url) {
+      return { error: 'CDP_URL_UNAVAILABLE' };
+    }
+    session = await withCdpSession(url);
+    const { targetInfos } = await session.send('Target.getTargets', {});
+    const { product } = await session.send('Browser.getVersion', {});
+    const pageUrls = targetInfos.filter(({ type }) => type === 'page').map(({ url: pageUrl }) => pageUrl);
+    return { data: { version: String(product).split('/')[1] ?? '', pageUrls } };
+  } catch (error) {
+    return { error: cdpErrorMessage(error) };
+  } finally {
+    session?.socket.terminate();
+  }
+};
+
 /** Navigates the browser's current page (its first `type: 'page'` target) right after provisioning, so something shows instead of Chrome's blank tab. @param {{browserId: string, url: string, cdpUrlFor?: (params: {browserId: string}) => string | null | Promise<string | null>}} params @returns {Promise<{data?: true, error?: string}>} */
 const navigateBrowserToUrl = async ({ browserId, url, cdpUrlFor = browserCdpUrl }) => {
   const cdpUrl = await cdpUrlFor({ browserId });
@@ -831,10 +869,12 @@ export {
   REVOKED_CLOSE_CODE,
   GOING_AWAY_CLOSE_CODE,
   mountCdpRelay,
+  hasCdpClient,
   RELAY_SOCKET_OPTIONS,
   CDP_MAX_PAYLOAD,
   capturePageScreenshot,
   listBrowserPages,
+  readBrowserState,
   navigateBrowserToUrl,
   readPageAccessibility,
   checkCdpConnection,

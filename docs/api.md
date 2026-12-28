@@ -127,6 +127,10 @@ _Example_: `curl -X POST -H "Authorization: Bearer $API_KEY" http://localhost:30
 { "browser_id": "B5xqk2m", "status": "suspended" }
 ```
 
+The body is optional. With `{ "allow_update": true }`, the server may also update Chromium or Google Chrome once the browser is suspended. The call does not wait for the update. An update keeps the profile, cookies, and tabs, but it starts the browser again: pages load again, a form that is not sent may be lost, and each page gets a new ID. So allow it only when nobody needs the open pages as they are.
+
+The server skips the update when a client is still connected, when more than one page other than `about:blank` is open, or when there is no newer version. Resuming the browser during an update cancels it, and the browser continues where it left off. Only browsers on Debian 13 can be updated so far.
+
 ## Resume a browser
 
 `POST /api/v1/browsers/{browser_id}/resume` resumes a suspended browser.

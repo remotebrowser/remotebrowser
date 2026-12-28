@@ -5,7 +5,7 @@ import { WebSocket, WebSocketServer } from 'ws';
 
 const { describe } = test;
 
-const { mountCdpRelay, GOING_AWAY_CLOSE_CODE } = await import('./cdp.js');
+const { mountCdpRelay, hasCdpClient, GOING_AWAY_CLOSE_CODE } = await import('./cdp.js');
 
 const API_KEY = 'sk-rb-v1-test';
 const BROWSER_ID = 'Bgoaway2';
@@ -74,6 +74,24 @@ const withApp = async (run) => {
     await app.close();
   }
 };
+
+test('hasCdpClient follows the open sessions of a browser', async () => {
+  await withApp(async ({ port }) => {
+    assert.equal(hasCdpClient('br-goaway'), false);
+    const first = await openSession(port);
+    const second = await openSession(port);
+    first.client.close();
+    await first.closed;
+    assert.equal(hasCdpClient('br-goaway'), true);
+    second.client.close();
+    await second.closed;
+    const deadline = Date.now() + 2000;
+    while (hasCdpClient('br-goaway') && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    assert.equal(hasCdpClient('br-goaway'), false);
+  });
+});
 
 describe('goAway', () => {
   test('ends at once when no session is open', async () => {

@@ -12,9 +12,12 @@ import {
   canTerminateBrowser
 } from '../../middleware/workspace.js';
 import { transitionBrowserInstanceStatus } from '../../models/browsers.js';
-import { suspendBrowser, resumeBrowser } from '../../vms.js';
+import { suspendBrowser, resumeBrowser, updateSuspendedBrowser } from '../../vms.js';
 import { browserMonitors } from '../../browser.js';
 import { captureAllPages } from '../../screenshots.js';
+import { hasCdpClient, readBrowserState } from '../../cdp.js';
+import { DEFAULT_BROWSER_APP } from '../../vm/index.js';
+import { hasPageSession } from '../mcp/page.js';
 import { loadBrowser } from './terminate.js';
 import { renderBrowser } from './show.js';
 
@@ -32,16 +35,54 @@ const capturePreviews = (browserId) =>
     new Promise((resolve) => setTimeout(() => resolve([]), PREVIEW_CAPTURE_TIMEOUT).unref())
   ]);
 
+const BLANK_PAGE = 'about:blank';
+
+const isInUse = (browserId) => hasCdpClient(browserId) || hasPageSession(browserId);
+
+// An update loads the pages again, so when in doubt, there is no update.
+/** @returns {Promise<{version?: string, skip?: string}>} */
+const checkIdle = async (browserId) => {
+  const state = await Promise.race([
+    readBrowserState({ browserId }),
+    new Promise((resolve) => setTimeout(() => resolve({ error: 'TIMEOUT' }), PREVIEW_CAPTURE_TIMEOUT).unref())
+  ]);
+  if (!state.data) {
+    return { skip: `state unknown: ${state.error}` };
+  }
+  if (state.data.pageUrls.filter((url) => url !== BLANK_PAGE).length > 1) {
+    return { skip: 'several pages open' };
+  }
+  return { version: state.data.version };
+};
+
+const updateIdleBrowser = ({ browser, idle }) => {
+  const { internalBrowserId } = browser;
+  if (idle.skip) {
+    consola.info(`Browser not updated at its suspend: ${idle.skip}`, {
+      'event.domain': 'browser',
+      'rb.browser_id': internalBrowserId
+    });
+    return;
+  }
+  void updateSuspendedBrowser({
+    browserId: internalBrowserId,
+    app: browser.config?.browser ?? DEFAULT_BROWSER_APP,
+    version: idle.version
+  });
+};
+
 // Browsers being suspended or resumed in this process. Both take seconds, and a
 // second request for the same VM meanwhile would fight over its QEMU.
 const busy = new Set();
 
 // Shared with the REST API. The caller checks canTerminateBrowser first. NOT_RUNNING covers a browser busy being suspended.
-const suspendBrowserInstance = async ({ workspaceId, browser }) => {
+const suspendBrowserInstance = async ({ workspaceId, browser, allowUpdate = false }) => {
   const { browserInstanceId, internalBrowserId } = browser;
   if (browser.status !== 'running' || busy.has(internalBrowserId)) {
     return { error: 'NOT_RUNNING' };
   }
+  /** @type {{version?: string, skip?: string} | null} */
+  let idle = null;
   busy.add(internalBrowserId);
   try {
     const claimed = await transitionBrowserInstanceStatus({
@@ -53,7 +94,11 @@ const suspendBrowserInstance = async ({ workspaceId, browser }) => {
     if (!claimed.data) {
       return { error: 'NOT_RUNNING' };
     }
-    const previews = await capturePreviews(internalBrowserId);
+    const [previews, checked] = await Promise.all([
+      capturePreviews(internalBrowserId),
+      allowUpdate ? checkIdle(internalBrowserId) : null
+    ]);
+    idle = checked && isInUse(internalBrowserId) ? { skip: 'in use' } : checked;
     // The monitor would take the VM going away for a crash, and mark the browser as failed.
     await browserMonitors.stopBrowserMonitor({ internalBrowserId });
     const suspended = await suspendBrowser({ browserId: internalBrowserId, previews });
@@ -71,6 +116,9 @@ const suspendBrowserInstance = async ({ workspaceId, browser }) => {
     }
   } finally {
     busy.delete(internalBrowserId);
+  }
+  if (idle) {
+    updateIdleBrowser({ browser, idle });
   }
   return { data: true };
 };

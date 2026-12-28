@@ -153,10 +153,21 @@ const callPageTool = async ({ vmId, name, args }) => {
   }
 };
 
+/** @param {string} vmId */
+const hasPageSession = (vmId) => sessions.has(vmId);
+
 const closePageSessions = async () => {
   const open = [...sessions.values()];
   sessions.clear();
   await Promise.allSettled(open.map((session) => session.then((opened) => opened.close())));
 };
 
-export { PAGE_TOOL_INPUTS, callPageTool, closePageSessions, connectPlaywright, listPageTools, setPageConnector };
+export {
+  PAGE_TOOL_INPUTS,
+  callPageTool,
+  closePageSessions,
+  connectPlaywright,
+  hasPageSession,
+  listPageTools,
+  setPageConnector
+};

@@ -1,15 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
 import { Hono } from 'hono';
+import { WebSocketServer } from 'ws';
 
 // Set before the routes pull in ../../config, which freezes what it read.
 process.env.PGLITE_DATA_DIR = 'memory://';
 
 const { sign } = await import('../../auth/signing.js');
 const { createSessionCookie } = await import('../../auth/session.js');
-const { routes } = await import('./suspend.js');
+const { routes, suspendBrowserInstance } = await import('./suspend.js');
 const { routes: showRoutes } = await import('./show.js');
 const { routes: viewRoutes } = await import('./pages/view.js');
+const { callPageTool, closePageSessions, connectPlaywright, setPageConnector } = await import('../mcp/page.js');
 const { setVmClient } = await import('../../vm/index.js');
 const { cache: screenshotCache } = await import('../../screenshots.js');
 const { findOrCreateUser } = await import('../../models/users.js');
@@ -452,4 +455,81 @@ test("a suspended browser's thumbnail is a picture saved in its VM dir, never a 
   fakeVms({ readAnySavedScreenshot: async () => null });
   const none = await app.request(`/browsers/${publicId}/view`, { headers: { cookie: cookie() } });
   assert.equal(none.headers.get('content-type'), 'image/png', 'the placeholder');
+});
+
+const startCdpBrowser = async (t, urls) => {
+  const server = new WebSocketServer({ port: 0, host: '127.0.0.1' });
+  await once(server, 'listening');
+  t.after(() => {
+    server.clients.forEach((client) => client.terminate());
+    server.close();
+  });
+  server.on('connection', (socket) =>
+    socket.on('message', (raw) => {
+      const { id, method } = JSON.parse(raw);
+      const results = {
+        'Browser.getVersion': { product: 'Chrome/156.0.8078.129' },
+        'Target.getTargets': { targetInfos: urls.map((url, n) => ({ type: 'page', targetId: `page${n}`, url })) }
+      };
+      socket.send(JSON.stringify({ id, result: results[method] ?? {} }));
+    })
+  );
+  return `ws://127.0.0.1:${server.address().port}`;
+};
+
+const updatesOfSuspend = async ({ workspaceId, cdpUrl, allowUpdate }) => {
+  const { browserInstanceId } = await makeBrowser(workspaceId);
+  const updates = [];
+  fakeVms({
+    resolveCdpUrl: async () => cdpUrl,
+    updateSuspendedBrowser: (browserId, running) => {
+      updates.push({ browserId, ...running });
+      return new Promise(() => {});
+    }
+  });
+  const browser = (await getBrowserInstance({ workspaceId, browserInstanceId })).data;
+  assert.deepEqual(await suspendBrowserInstance({ workspaceId, browser, allowUpdate }), { data: true });
+  return updates;
+};
+
+const withoutPreviews = (t) => {
+  const { listPages } = screenshotCache;
+  screenshotCache.listPages = async () => ({ data: [] });
+  t.after(() => {
+    screenshotCache.listPages = listPages;
+  });
+};
+
+const UPDATE = { browserId: 'Qabc12345', app: 'chromium', version: '156.0.8078.129' };
+
+test('a suspend updates an idle browser only when the caller allows it', async (t) => {
+  withoutPreviews(t);
+  const workspaceId = await makeUser();
+  const cdpUrl = await startCdpBrowser(t, ['about:blank', 'https://example.com/', 'about:blank']);
+  assert.deepEqual(await updatesOfSuspend({ workspaceId, cdpUrl, allowUpdate: true }), [UPDATE]);
+  assert.deepEqual(await updatesOfSuspend({ workspaceId, cdpUrl }), []);
+});
+
+test('a suspend does not update a browser with several pages open, or one that does not answer', async (t) => {
+  withoutPreviews(t);
+  const workspaceId = await makeUser();
+  const busy = await startCdpBrowser(t, ['https://example.com/', 'https://example.org/']);
+  assert.deepEqual(await updatesOfSuspend({ workspaceId, cdpUrl: busy, allowUpdate: true }), []);
+  assert.deepEqual(await updatesOfSuspend({ workspaceId, cdpUrl: null, allowUpdate: true }), []);
+});
+
+test('a suspend does not update a browser that an MCP client uses', async (t) => {
+  withoutPreviews(t);
+  const workspaceId = await makeUser();
+  const cdpUrl = await startCdpBrowser(t, ['https://example.com/']);
+  setPageConnector(async () => ({ call: async () => ({ content: [] }), close: async () => {} }));
+  t.after(async () => {
+    await closePageSessions();
+    setPageConnector(connectPlaywright);
+  });
+  fakeVms({ resolveCdpUrl: async () => cdpUrl });
+  await callPageTool({ vmId: 'Qabc12345', name: 'browser_snapshot', args: {} });
+  assert.deepEqual(await updatesOfSuspend({ workspaceId, cdpUrl, allowUpdate: true }), []);
+  await closePageSessions();
+  assert.deepEqual(await updatesOfSuspend({ workspaceId, cdpUrl, allowUpdate: true }), [UPDATE]);
 });

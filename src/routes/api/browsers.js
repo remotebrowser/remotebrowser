@@ -28,6 +28,7 @@ import { LISTED_STATUSES, describeBrowser, configResponse } from './views.js';
 import {
   NOT_FOUND,
   readSettings,
+  readSuspendOptions,
   launch,
   loadBrowser as loadBrowserById,
   terminate,
@@ -53,11 +54,10 @@ const actor = (c) => ({ user: c.get('user'), workspace: c.get('workspace'), brow
 
 const loadBrowser = (c) => loadBrowserById(actor(c));
 
-// Returns the settings, or the response that says what is wrong with them. An
-// empty body means no settings, so a bare POST still launches a browser.
-const readBodySettings = async (c, options) => {
+// An empty body is fine, so a bare POST still works.
+const readBodyObject = async (c) => {
   const text = await c.req.text();
-  if (text.trim() === '') return { settings: {} };
+  if (text.trim() === '') return { body: {} };
   /** @type {any} */
   let body;
   try {
@@ -68,6 +68,12 @@ const readBodySettings = async (c, options) => {
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
     return { response: c.json({ error: 'The request body must be a JSON object.' }, 400) };
   }
+  return { body };
+};
+
+const readBodySettings = async (c, options) => {
+  const { body, response } = await readBodyObject(c);
+  if (response) return { response };
   const settings = readSettings(body, options);
   if (settings.error) return { response: sendError(c, settings.error) };
   return { settings: settings.data };
@@ -122,7 +128,11 @@ routes.delete('/:browserId', async (c) => {
 });
 
 routes.post('/:browserId/suspend', async (c) => {
-  const suspended = await suspend(actor(c));
+  const { body, response } = await readBodyObject(c);
+  if (response) return response;
+  const options = readSuspendOptions(body);
+  if (options.error) return sendError(c, options.error);
+  const suspended = await suspend({ ...actor(c), ...options.data });
   if (suspended.error) return sendError(c, suspended.error);
   logAction(c, 'API browser suspended', suspended.data);
   return c.json({ browser_id: suspended.data.publicId, status: 'suspended' });

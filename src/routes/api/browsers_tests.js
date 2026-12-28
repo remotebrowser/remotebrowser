@@ -430,6 +430,23 @@ test('POST /suspend then /resume moves a browser from running to suspended and b
   assert.ok(calls.includes('suspendBrowser') && calls.includes('resumeBrowser'));
 });
 
+test('POST /suspend takes allow_update, and refuses other bodies before it suspends', async () => {
+  const { userId, workspaceId } = await makeUser();
+  const apiKey = await makeKey({ workspaceId, userId });
+  const publicId = await makeBrowser({ workspaceId, userId });
+  const calls = fakeVms();
+  const suspend = (body) => call(setupApp(), `/api/v1/browsers/${publicId}/suspend`, { method: 'POST', apiKey, body });
+  for (const body of ['nope', '[]', '{"allow_update":"yes"}', '{"allow_update":null}', '{"reason":"done"}']) {
+    assert.equal((await suspend(body)).status, 400, body);
+  }
+  assert.deepEqual(calls, []);
+  assert.equal(await statusOf(workspaceId, publicId), 'running');
+
+  const res = await suspend('{"allow_update":true}');
+  assert.equal(res.status, 200);
+  assert.deepEqual(await res.json(), { browser_id: publicId, status: 'suspended' });
+});
+
 test('POST /suspend and /resume answer 409 for a browser in the wrong state', async () => {
   const { userId, workspaceId } = await makeUser();
   const apiKey = await makeKey({ workspaceId, userId });

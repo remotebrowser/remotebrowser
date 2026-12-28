@@ -133,6 +133,15 @@ const readSettings = (body, { launch = false } = {}) => {
   return { data: settings };
 };
 
+/** @param {Record<string, unknown>} body */
+const readSuspendOptions = (body) => {
+  const unknown = Object.keys(body).find((key) => key !== 'allow_update');
+  if (unknown) return fail(400, `Unknown option: ${unknown}.`);
+  const { allow_update: allowUpdate = false } = body;
+  if (typeof allowUpdate !== 'boolean') return fail(400, 'The allow_update option must be true or false.');
+  return { data: { allowUpdate } };
+};
+
 const launch = async ({ user, workspace, settings }) => {
   if (!(await browsersReady())) {
     return fail(503, 'Browsers are still being prepared. Please try again in a few minutes.');
@@ -202,10 +211,10 @@ const terminate = async ({ user, workspace, browserId }) => {
   return { data: browser.data };
 };
 
-const suspend = async ({ user, workspace, browserId }) => {
+const suspend = async ({ user, workspace, browserId, allowUpdate = false }) => {
   const browser = await loadManagedBrowser({ user, workspace, browserId, action: 'suspend or resume' });
   if (browser.error) return browser;
-  const suspended = await suspendBrowserInstance({ workspaceId: workspace.id, browser: browser.data });
+  const suspended = await suspendBrowserInstance({ workspaceId: workspace.id, browser: browser.data, allowUpdate });
   if (suspended.error === 'NOT_RUNNING') return wrongState('Only a running browser can be suspended.', browser.data);
   if (suspended.error) return fail(502, 'Unable to suspend the browser. Please try again.');
   return { data: browser.data };
@@ -250,4 +259,4 @@ const configure = async ({ user, workspace, browserId, settings }) => {
   return { data: { browser: browser.data, config, changed: 'proxy' in settings } };
 };
 
-export { NOT_FOUND, readSettings, launch, loadBrowser, terminate, suspend, resume, configure };
+export { NOT_FOUND, readSettings, readSuspendOptions, launch, loadBrowser, terminate, suspend, resume, configure };
