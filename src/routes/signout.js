@@ -1,10 +1,11 @@
 import { Hono } from 'hono';
 import { consola } from 'consola/basic';
 import { verifyCsrfToken, rotateCsrfId } from '../auth/csrf.js';
-import { clearSessionCookie } from '../auth/session.js';
+import { clearSessionCookie, isLocalPath } from '../auth/session.js';
 import { currentUser } from '../middleware/auth.js';
 import { revokeSessions } from '../models/users.js';
 import { renderErrorPage } from '../error-page.js';
+import { formString } from '../form.js';
 
 export const routes = new Hono();
 
@@ -30,5 +31,6 @@ routes.post('/', async (c) => {
   }
   clearSessionCookie(c);
   rotateCsrfId(c);
-  return c.redirect('/', 303);
+  const next = formString(body.next);
+  return c.redirect(isLocalPath(next) ? next : '/', 303);
 });

@@ -221,6 +221,7 @@ const readReturnToCookie = (c) => {
 const clearReturnToCookie = (c) => deleteCookie(c, RETURN_TO_COOKIE, { path: '/', secure: config.secureCookies });
 
 export {
+  isLocalPath,
   setReturnToCookie,
   readReturnToCookie,
   clearReturnToCookie,

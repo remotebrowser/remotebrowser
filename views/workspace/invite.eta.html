@@ -9,7 +9,7 @@ it) %> <%~ include('/partials/breadcrumbs', it) %>
     <form method="post" action="/workspace/invite" class="page-form">
       <%~ include('/partials/csrf', it) %> <%~ include('/partials/active-workspace', it) %>
       <label for="email">Email</label>
-      <input type="email" id="email" name="email" required maxlength="254" />
+      <input type="email" id="email" name="email" value="<%= it.invitedEmail %>" required maxlength="254" />
       <div class="form-actions">
         <button type="submit" class="btn-primary">Send invite</button>
         <a href="/workspace" class="btn-secondary">Cancel</a>

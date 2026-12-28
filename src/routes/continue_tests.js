@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Hono } from 'hono';
+import { consola } from 'consola/basic';
 
 process.env.PGLITE_DATA_DIR = 'memory://';
 
@@ -8,6 +9,7 @@ const { sign } = await import('../auth/signing.js');
 const { createSessionCookie, readSessionCookie } = await import('../auth/session.js');
 const { createNonce } = await import('../auth/nonce.js');
 const { client } = await import('../middleware/client.js');
+const { withoutTable } = await import('../db/test-database.js');
 const { routes } = await import('./continue.js');
 const { getUser, getUserByPublicId, findOrCreateUser, recordSigninCode } = await import('../models/users.js');
 const { getCollaborator, ensurePersonalWorkspace, createInvitation, listInvitationsByEmail, createWorkspace } =
@@ -123,7 +125,7 @@ test('GET /continue offers to send a new link to the email from the sign-in cook
   assert.match(html, /Send a new link/);
 });
 
-test('GET /continue redirects an authenticated user to /', async () => {
+test('GET /continue sends a signed-in user to / when the link is missing', async () => {
   // A real user row: a session naming nobody is treated as signed out.
   const created = await findOrCreateUser({ email: 'user@example.com' });
   const app = setupApp();
@@ -132,6 +134,59 @@ test('GET /continue redirects an authenticated user to /', async () => {
   });
   assert.equal(res.status, 303);
   assert.equal(res.headers.get('location'), '/');
+});
+
+const inviteToAcme = async (email) => {
+  const inviter = await findOrCreateUser({ email: 'inviter@example.com' });
+  await createWorkspace({ name: 'Acme Corp', ownerId: inviter.data.id, workspaceId: 2002 });
+  await createInvitation({ workspaceId: 2002, email, role: 'User', workspaceName: 'Acme Corp' });
+};
+
+test('GET /continue joins a signed-in invitee and lands on /workspaces with the workspace active', async () => {
+  const invitee = await findOrCreateUser({ email: 'user@example.com' });
+  await inviteToAcme('user@example.com');
+  const nonce = await makeNonce('user@example.com');
+  const app = setupApp();
+
+  const res = await app.request(`/continue?nonce=${nonce}`, {
+    headers: { cookie: `session=${makeSessionCookie(invitee.data.publicId)}` }
+  });
+  assert.equal(res.status, 303);
+  assert.equal(res.headers.get('location'), '/workspaces');
+  assert.equal(sessionFromResponse(res).activeWorkspaceId, 2002);
+  assert.equal((await getCollaborator({ workspaceId: 2002, userId: invitee.data.id })).data.role, 'User');
+  assert.deepEqual((await listInvitationsByEmail({ email: 'user@example.com' })).data, []);
+  const replay = await postContinue(app, 'a'.repeat(32), { nonce });
+  assert.equal(replay.status, 401);
+});
+
+test('GET /continue with a plain sign-in link sends a signed-in user to /', async () => {
+  const user = await findOrCreateUser({ email: 'user@example.com' });
+  const nonce = await makeNonce('user@example.com');
+  const res = await setupApp().request(`/continue?nonce=${nonce}`, {
+    headers: { cookie: `session=${makeSessionCookie(user.data.publicId)}` }
+  });
+  assert.equal(res.status, 303);
+  assert.equal(res.headers.get('location'), '/');
+});
+
+test('GET /continue refuses an invite link for another account and claims nothing', async () => {
+  const other = await findOrCreateUser({ email: 'other@example.com' });
+  await inviteToAcme('user@example.com');
+  const nonce = await makeNonce('user@example.com');
+
+  const res = await setupApp().request(`/continue?nonce=${nonce}`, {
+    headers: { cookie: `session=${makeSessionCookie(other.data.publicId)}` }
+  });
+  assert.equal(res.status, 403);
+  const html = await res.text();
+  assert.match(html, /This link is not valid for this account/);
+  assert.match(html, /signed in as <strong>other@example.com<\/strong>/);
+  assert.match(html, /<form method="post" action="\/signout"/);
+  assert.match(html, new RegExp(`name="next" value="/continue\\?nonce=${nonce}"`));
+  assert.equal((await getCollaborator({ workspaceId: 2002, userId: other.data.id })).data, null);
+  assert.equal((await listInvitationsByEmail({ email: 'user@example.com' })).data.length, 1);
+  assert.equal((await postContinue(setupApp(), 'a'.repeat(32), { nonce })).status, 303);
 });
 
 test('POST /continue rejects a missing or invalid CSRF token', async () => {
@@ -229,11 +284,36 @@ test('POST /continue claims pending invitations for the signed-in email into a c
   assert.deepEqual(invitations.data, [], 'the claimed invitation should be deleted');
 });
 
-// The fail-open behavior for a claim/write error (src/routes/continue.js
-// logs and continues rather than blocking sign-in) can't be reproduced
-// against a real, healthy embedded PGlite instance, so it is not covered by
-// a live test here anymore - it is visible directly in the route's source
-// instead.
+test('POST /continue makes the newest joined workspace active and lands on /workspaces', async () => {
+  const inviter = await findOrCreateUser({ email: 'inviter@example.com' });
+  await createWorkspace({ name: 'Older', ownerId: inviter.data.id, workspaceId: 2003 });
+  await createWorkspace({ name: 'Acme Corp', ownerId: inviter.data.id, workspaceId: 2002 });
+  await createInvitation({ workspaceId: 2003, email: 'user@example.com', role: 'User', workspaceName: 'Older' });
+  await createInvitation({ workspaceId: 2002, email: 'user@example.com', role: 'User', workspaceName: 'Acme Corp' });
+
+  const nonce = await makeNonce('user@example.com');
+  const res = await postContinue(setupApp(), 'a'.repeat(32), { nonce });
+  assert.equal(res.status, 303);
+  assert.equal(res.headers.get('location'), '/workspaces');
+  assert.equal(sessionFromResponse(res).activeWorkspaceId, 2002);
+});
+
+test('POST /continue without an invite keeps the personal workspace active', async () => {
+  const nonce = await makeNonce('user@example.com');
+  const res = await postContinue(setupApp(), 'a'.repeat(32), { nonce });
+  assert.equal(res.headers.get('location'), '/');
+  assert.equal(sessionFromResponse(res).activeWorkspaceId, undefined);
+});
+
+test('POST /continue still signs the user in when the invitations cannot be read', async (t) => {
+  const logged = t.mock.method(consola, 'error', () => {});
+  const nonce = await makeNonce('user@example.com');
+  const res = await withoutTable('invitations', () => postContinue(setupApp(), 'a'.repeat(32), { nonce }));
+  assert.equal(res.status, 303);
+  assert.equal(res.headers.get('location'), '/');
+  assert.equal(typeof sessionFromResponse(res).publicId, 'string');
+  assert.ok(logged.mock.calls.some((call) => String(call.arguments[0]).startsWith('claimInvitationsForUser')));
+});
 
 test('POST /continue reports an error when the sign-in link is invalid', async () => {
   const app = setupApp();

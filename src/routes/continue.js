@@ -9,9 +9,10 @@ import {
   clearSigninEmailCookie,
   setSessionCookie,
   readReturnToCookie,
-  clearReturnToCookie
+  clearReturnToCookie,
+  setActiveWorkspace
 } from '../auth/session.js';
-import { requireGuest } from '../middleware/auth.js';
+import { currentUser } from '../middleware/auth.js';
 import { findOrCreateUser, signinCodeExists } from '../models/users.js';
 import { claimInvitationsForUser, ensurePersonalWorkspace } from '../models/workspaces.js';
 import { formString } from '../form.js';
@@ -25,6 +26,7 @@ const renderContinue = (c, data = {}) =>
     // A dead link cannot be retried with the same nonce, so the form is
     // replaced by a link back to /signin for a fresh one.
     linkInvalid: false,
+    wrongAccountEmail: '',
     csrfToken: createCsrfToken(c),
     nonce: '',
     email: '',
@@ -43,8 +45,41 @@ const linkMayBeUsable = async (nonce) => {
   return exists.data;
 };
 
-routes.get('/', requireGuest, async (c) => {
+const joinInvitedWorkspaces = async ({ userId, email }) => {
+  const result = await claimInvitationsForUser({ userId, email });
+  if (result.error) {
+    consola.error('claimInvitationsForUser (listInvitationsByEmail) failed:', result.error);
+    return null;
+  }
+  for (const failure of result.data.failed) {
+    consola.error(`claimInvitationsForUser (${failure.step}) failed:`, failure.error);
+  }
+  return result.data.newestWorkspaceId;
+};
+
+const afterJoin = (joinedWorkspaceId) => (joinedWorkspaceId ? '/workspaces' : '/');
+
+const openLinkSignedIn = async (c, user, nonce) => {
+  const linkUsedUp = await signInWithEmailLink(user.email, nonce);
+  if (linkUsedUp.error === 'INVALID_NONCE' && (await linkMayBeUsable(nonce))) {
+    return c.html(renderContinue(c, { nonce, wrongAccountEmail: user.email }), 403);
+  }
+  if (linkUsedUp.error) {
+    return c.redirect('/', 303);
+  }
+  const joinedWorkspaceId = await joinInvitedWorkspaces({ userId: user.id, email: user.email });
+  if (joinedWorkspaceId) {
+    setActiveWorkspace(c, joinedWorkspaceId);
+  }
+  return c.redirect(afterJoin(joinedWorkspaceId), 303);
+};
+
+routes.get('/', async (c) => {
   const nonce = c.req.query('nonce') || '';
+  const user = await currentUser(c);
+  if (user) {
+    return openLinkSignedIn(c, user, nonce);
+  }
   const email = readSigninEmailCookie(c) || '';
   if (!(await linkMayBeUsable(nonce))) {
     return c.html(
@@ -105,21 +140,18 @@ routes.post('/', async (c) => {
       consola.error('ensurePersonalWorkspace failed:', workspace.error);
     }
   }
-  const claimResult = await claimInvitationsForUser({ userId: id, email: claimEmail });
-  if (claimResult.error) {
-    consola.error('claimInvitationsForUser (listInvitationsByEmail) failed:', claimResult.error);
-  } else {
-    for (const failure of claimResult.data.failed) {
-      consola.error(`claimInvitationsForUser (${failure.step}) failed:`, failure.error);
-    }
-  }
+  const joinedWorkspaceId = await joinInvitedWorkspaces({ userId: id, email: claimEmail });
   clearSigninEmailCookie(c);
   // CSRF token was for anonymous visitor; rotate before auth session.
   rotateCsrfId(c);
-  setSessionCookie(c, { publicId, email: claimEmail, issuedAt: Date.now(), lastActiveAt: Date.now() });
+  const session = { publicId, email: claimEmail, issuedAt: Date.now(), lastActiveAt: Date.now() };
+  if (joinedWorkspaceId) {
+    session.activeWorkspaceId = joinedWorkspaceId;
+  }
+  setSessionCookie(c, session);
   consola.info('SIGNIN', { 'event.domain': 'user', 'user.id': id, 'user.email': claimEmail });
   // Back to the page that asked for sign-in, e.g. the CLI's approval page.
   const returnTo = readReturnToCookie(c);
   clearReturnToCookie(c);
-  return c.redirect(returnTo || '/', 303);
+  return c.redirect(returnTo || afterJoin(joinedWorkspaceId), 303);
 });

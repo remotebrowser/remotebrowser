@@ -178,28 +178,36 @@ const listCollaboratorsByWorkspace = async ({ workspaceId }) => {
 // authorized caller.
 const createInvitation = async ({ workspaceId, email, role, workspaceName }) => {
   try {
-    await (
+    const r = await (
       await db()
     ).query(
       'INSERT INTO invitations(workspace_id,email,role,workspace_name) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING',
       [workspaceId, email, role, workspaceName]
     );
-    return { data: true };
+    return { data: { created: r.rowCount > 0 } };
   } catch (e) {
     return { error: e.message };
   }
 };
 
 const deleteInvitation = async ({ workspaceId, email }) => {
-  const r = await (
-    await db()
-  ).query('DELETE FROM invitations WHERE workspace_id=$1 AND email=$2', [workspaceId, email]);
-  return { data: r.rowCount > 0 };
+  try {
+    const r = await (
+      await db()
+    ).query('DELETE FROM invitations WHERE workspace_id=$1 AND email=$2', [workspaceId, email]);
+    return { data: r.rowCount > 0 };
+  } catch (e) {
+    return { error: e.message };
+  }
 };
 
 const listInvitationsByEmail = async ({ email }) => {
-  const r = await (await db()).query('SELECT * FROM invitations WHERE email=$1', [email]);
-  return { data: r.rows.map(mapInvitation) };
+  try {
+    const r = await (await db()).query('SELECT * FROM invitations WHERE email=$1 ORDER BY id', [email]);
+    return { data: r.rows.map(mapInvitation) };
+  } catch (e) {
+    return { error: e.message };
+  }
 };
 
 const listInvitationsByWorkspace = async ({ workspaceId }) => {
@@ -207,24 +215,33 @@ const listInvitationsByWorkspace = async ({ workspaceId }) => {
   return { data: r.rows.map(mapInvitation) };
 };
 
-// Claims each waiting invitation; one failure can't block the rest.
 const claimInvitationsForUser = async ({ userId, email }) => {
   const invitations = await listInvitationsByEmail({ email });
+  if (invitations.error) {
+    return { error: invitations.error };
+  }
   const claimed = [];
+  const failed = [];
   for (const invitation of invitations.data) {
+    const { workspaceId } = invitation;
     const c = await createCollaborator({
-      workspaceId: invitation.workspaceId,
+      workspaceId,
       userId,
       email,
       role: invitation.role,
       workspaceName: invitation.workspaceName
     });
-    if (!c.error) {
-      await deleteInvitation({ workspaceId: invitation.workspaceId, email });
-      claimed.push(invitation);
+    if (c.error) {
+      failed.push({ step: 'createCollaborator', workspaceId, error: c.error });
+      continue;
     }
+    const deleted = await deleteInvitation({ workspaceId, email });
+    if (deleted.error) {
+      failed.push({ step: 'deleteInvitation', workspaceId, error: deleted.error });
+    }
+    claimed.push(invitation);
   }
-  return { data: { claimed, failed: [] } };
+  return { data: { claimed, failed, newestWorkspaceId: claimed.at(-1)?.workspaceId ?? null } };
 };
 
 const transferOwnership = async ({ workspaceId, fromUserId, toUserId }) => {
