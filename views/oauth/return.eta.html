@@ -1,0 +1,12 @@
+<% layout('/layout', { title: 'Returning to ' + it.clientName, bodyClass: 'auth' }) %> <%~
+include('/partials/auth-aside') %>
+<main class="signin-main">
+  <div class="auth-head">
+    <h1 class="auth-brand">Remote Browser</h1>
+    <%~ include('/partials/theme-toggle') %>
+  </div>
+  <div class="signin-panel">
+    <h2>Returning to <%= it.clientName %></h2>
+    <p class="signin-intro">If nothing happens, <a href="<%= it.url %>">continue</a>.</p>
+  </div>
+</main>

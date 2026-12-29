@@ -109,6 +109,24 @@ test('a loopback client ID is read outside production', async () => {
   }
 });
 
+test('control characters are dropped from the client name', async () => {
+  const server = await serve((req, res) =>
+    res.end(
+      JSON.stringify({
+        client_id: `http://${req.headers.host}${req.url}`,
+        client_name: 'Claude\u0000 Code\n',
+        redirect_uris: ['http://localhost/callback']
+      })
+    )
+  );
+  try {
+    const metadata = await fetchClientMetadata(server.url);
+    assert.equal(metadata.data.clientName, 'Claude Code');
+  } finally {
+    server.close();
+  }
+});
+
 test('a redirect is not followed', async () => {
   const server = await serve((_req, res) => {
     res.writeHead(302, { location: 'http://169.254.169.254/' });

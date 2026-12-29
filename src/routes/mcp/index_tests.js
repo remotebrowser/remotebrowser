@@ -210,6 +210,19 @@ const INITIALIZE = {
 
 const neverResolves = () => new Promise(() => {});
 
+test('POST /mcp/register needs no token, but other paths under /mcp do', async () => {
+  const app = setupApp();
+  const register = (path) =>
+    app.request(path, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ redirect_uris: ['https://client.example/callback'] })
+    });
+  assert.equal((await register('/mcp/register')).status, 201);
+  assert.equal((await register('/mcp')).status, 401);
+  assert.equal((await register('/mcp/other')).status, 401);
+});
+
 test('POST /mcp answers 401 with a challenge that points to the login metadata', async () => {
   const app = setupApp();
   for (const token of [undefined, 'sk-rb-v1-nope']) {

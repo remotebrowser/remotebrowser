@@ -4,6 +4,7 @@ import https from 'node:https';
 import { BlockList, isIP } from 'node:net';
 import { consola } from 'consola/basic';
 import { config } from '../../config.js';
+import { cleanClientName } from './client-name.js';
 
 const FETCH_TIMEOUT_MS = 5000;
 const MAX_BYTES = 5 * 1024;
@@ -150,7 +151,7 @@ const fetchClientMetadata = async (clientId) => {
   }
   return {
     data: {
-      clientName: typeof metadata.client_name === 'string' ? metadata.client_name.trim().slice(0, 100) || null : null,
+      clientName: cleanClientName(metadata.client_name),
       redirectUris: metadata.redirect_uris
     }
   };
