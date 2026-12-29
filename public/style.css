@@ -3520,3 +3520,18 @@ footer {
 .dashboard-usage-bar-tx rect + rect {
   fill: var(--usage-tx);
 }
+
+/* First load only, see dashboard.js. */
+@media (prefers-reduced-motion: no-preference) {
+  .dashboard-usage-grow rect + rect {
+    transform-box: fill-box;
+    transform-origin: left;
+    animation: dashboard-usage-grow 600ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+}
+
+@keyframes dashboard-usage-grow {
+  from {
+    transform: scaleX(0);
+  }
+}
