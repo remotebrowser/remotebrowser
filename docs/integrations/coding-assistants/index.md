@@ -21,3 +21,4 @@ Each assistant installs the skill in a different place. See the page for yours:
 - [Codex](../codex.md)
 - [Grok Build (formerly Cursor)](../grok-build.md)
 - [OpenCode](../opencode.md)
+- [Pi Roam](../pi-roam.md)

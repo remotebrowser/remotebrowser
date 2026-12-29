@@ -35,6 +35,7 @@ nav = [
       { "Codex" = "integrations/codex.md" },
       { "Grok Build (formerly Cursor)" = "integrations/grok-build.md" },
       { "OpenCode" = "integrations/opencode.md" },
+      { "Pi Roam" = "integrations/pi-roam.md" },
     ] },
     { "Personal assistants" = [
       "integrations/personal-assistants/index.md",
