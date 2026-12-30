@@ -71,6 +71,7 @@ const generateSecret = () => randomBytes(32).toString('base64url');
  * @property {() => unknown} [generate] made on first boot when unset
  * @property {string} [invalid] the error, after the name, for a bad value
  * @property {string} [example] for the CLI hint in setup-required mode
+ * @property {string} [confirmRotate] a rotate asks first, with this warning
  */
 
 /** @type {SettingEntry[]} */
@@ -111,6 +112,7 @@ const registry = [
     type: 'port',
     default: 587,
     // mailer.js picks implicit TLS for 465 and STARTTLS for the others.
+    example: '587',
     describe: 'SMTP port: 465 for implicit TLS, others for STARTTLS'
   },
   {
@@ -147,6 +149,7 @@ const registry = [
     requiredInProduction: true,
     minBytes: SECRET_MIN_BYTES,
     generate: generateSecret,
+    confirmRotate: 'A new resource_hmac_secret breaks every API key and CLI token, so users must create new ones.',
     // Separate, so a leaked session_secret cannot be used to forge API keys or CLI tokens.
     describe: 'Secret for the MAC of API keys and CLI tokens; changing it breaks all of them'
   },
@@ -155,6 +158,7 @@ const registry = [
     env: 'SESSION_NOT_BEFORE',
     type: 'timestamp',
     default: 0,
+    example: 'now',
     describe: 'Reject sessions issued before this Unix time in ms; `now` signs everyone out'
   },
   {
@@ -162,6 +166,7 @@ const registry = [
     env: 'SECURE_COOKIES',
     type: 'boolean',
     default: false,
+    example: 'true',
     describe: 'Mark cookies Secure; always on in production',
     productionRule: (value) => (value === false ? 'cannot be false when NODE_ENV=production' : null)
   },
@@ -171,6 +176,7 @@ const registry = [
     type: 'count',
     default: 0,
     // Clients can forge X-Forwarded-For, so trust only this many entries from the right.
+    example: '1',
     describe: 'Reverse proxies in front of the app, e.g. 1 behind a single nginx',
     invalid: 'must be a non-negative integer, e.g. 1 behind a single reverse proxy'
   },
@@ -178,12 +184,14 @@ const registry = [
     name: 'llm_api_base_url',
     env: 'LLM_API_BASE_URL',
     type: 'url',
+    example: 'https://api.openai.com/v1',
     describe: 'OpenAI-compatible LLM API, e.g. https://api.openai.com/v1'
   },
   {
     name: 'llm_chat_model',
     env: 'LLM_CHAT_MODEL',
     type: 'string',
+    example: 'gpt-5-nano',
     describe: 'LLM model name, e.g. gpt-5-nano'
   },
   {
@@ -227,4 +235,14 @@ const productionError = (entry, value) => {
   return entry.productionRule ? entry.productionRule(value) : null;
 };
 
-export { registry, findSetting, parseSetting, productionError, SECRET_MIN_BYTES };
+/**
+ * Leaves out the value of a secret, to keep it out of shell history.
+ * @param {SettingEntry} entry
+ */
+const fixCommand = (entry) => {
+  if (entry.generate) return `configure rotate ${entry.name}`;
+  if (entry.secret) return `configure ${entry.name}`;
+  return `configure ${entry.name} ${entry.example ?? '<value>'}`;
+};
+
+export { registry, findSetting, parseSetting, productionError, fixCommand, SECRET_MIN_BYTES };
