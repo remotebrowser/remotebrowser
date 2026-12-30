@@ -12,8 +12,15 @@ const { client } = await import('../middleware/client.js');
 const { withoutTable } = await import('../db/test-database.js');
 const { routes } = await import('./continue.js');
 const { getUser, getUserByPublicId, findOrCreateUser, recordSigninCode } = await import('../models/users.js');
-const { getCollaborator, ensurePersonalWorkspace, createInvitation, listInvitationsByEmail, createWorkspace } =
-  await import('../models/workspaces.js');
+const {
+  getCollaborator,
+  ensurePersonalWorkspace,
+  createInvitation,
+  listInvitationsByEmail,
+  createWorkspace,
+  replaceInvitationLink,
+  deleteInvitation
+} = await import('../models/workspaces.js');
 
 const setupApp = () => {
   const app = new Hono();
@@ -363,4 +370,129 @@ test('POST /continue ignores a forged return path', async () => {
     { cookie: `csrf_id=${'a'.repeat(32)}; return_to=${forged}` }
   );
   assert.equal(res.headers.get('location'), '/');
+});
+
+const makeInvite = async () => {
+  const ownerId = (await findOrCreateUser({ email: 'owner@example.com' })).data.id;
+  const { workspaceId } = (await createWorkspace({ name: 'Corelens', ownerId })).data;
+  await createInvitation({ workspaceId, email: 'pat@example.com', role: 'User', workspaceName: 'Corelens' });
+  return workspaceId;
+};
+
+const sendInviteLink = async (workspaceId) => {
+  const { token, expires, nonce } = createNonce('pat@example.com');
+  await recordSigninCode({ token, email: 'pat@example.com', expires });
+  await replaceInvitationLink({
+    workspaceId,
+    email: 'pat@example.com',
+    token,
+    expires,
+    invitedByEmail: 'sam@example.com'
+  });
+  return nonce;
+};
+
+const EXPIRED_INVITE_HEADING = /This invite link expired/;
+
+test('GET /continue names the workspace and the inviter of a live invite link', async () => {
+  const nonce = await sendInviteLink(await makeInvite());
+  const html = await (await setupApp().request(`/continue?nonce=${nonce}`)).text();
+  assert.match(html, /<h2>Join Corelens<\/h2>/);
+  assert.match(html, /sam@example\.com invited you to Corelens\./);
+  assert.match(html, new RegExp(`name="nonce" value="${nonce}"`));
+});
+
+test('GET /continue explains an expired invite link: the invite still waits', async (t) => {
+  const workspaceId = await makeInvite();
+  const tenMinutesAgo = Date.now() - 10 * 60_000;
+  const clock = t.mock.method(Date, 'now', () => tenMinutesAgo);
+  const nonce = await sendInviteLink(workspaceId);
+  clock.mock.restore();
+  const res = await setupApp().request(`/continue?nonce=${nonce}`);
+  assert.equal(res.status, 200);
+  const html = (await res.text()).replace(/\s+/g, ' ');
+  assert.match(html, EXPIRED_INVITE_HEADING);
+  assert.match(html, /sam@example\.com invited you to Corelens\. The invite still waits\./);
+  assert.match(html, /Sign in with the address this link was sent to, and you join Corelens\./);
+  assert.match(html, /href="\/signin"[^>]*>Sign in</);
+  assert.doesNotMatch(html, /action="\/continue"/);
+});
+
+test('GET /continue explains a link that a newer one replaced', async () => {
+  const workspaceId = await makeInvite();
+  const oldNonce = await sendInviteLink(workspaceId);
+  await sendInviteLink(workspaceId);
+  const html = await (await setupApp().request(`/continue?nonce=${oldNonce}`)).text();
+  assert.match(html, EXPIRED_INVITE_HEADING);
+  assert.doesNotMatch(html, /action="\/continue"/);
+});
+
+test('GET /continue does not trust an invite link whose signature is for another address', async () => {
+  const workspaceId = await makeInvite();
+  const { token, expires, nonce } = createNonce('mallory@example.com');
+  await replaceInvitationLink({
+    workspaceId,
+    email: 'pat@example.com',
+    token,
+    expires,
+    invitedByEmail: 'sam@example.com'
+  });
+  const html = await (await setupApp().request(`/continue?nonce=${nonce}`)).text();
+  assert.doesNotMatch(html, /Corelens/);
+});
+
+test('GET /continue with the link of a deleted invite is a plain sign-in', async () => {
+  const workspaceId = await makeInvite();
+  const nonce = await sendInviteLink(workspaceId);
+  await deleteInvitation({ workspaceId, email: 'pat@example.com' });
+  const html = await (await setupApp().request(`/continue?nonce=${nonce}`)).text();
+  assert.match(html, /Almost there/);
+  assert.doesNotMatch(html, /Corelens/);
+});
+
+const openSignedInAs = async (email, nonce) => {
+  const user = (await findOrCreateUser({ email })).data;
+  const res = await setupApp().request(`/continue?nonce=${nonce}`, {
+    headers: { cookie: `session=${makeSessionCookie(user.publicId)}` }
+  });
+  return { user, res };
+};
+
+const sendExpiredInviteLink = async (t, workspaceId) => {
+  const tenMinutesAgo = Date.now() - 10 * 60_000;
+  const clock = t.mock.method(Date, 'now', () => tenMinutesAgo);
+  const nonce = await sendInviteLink(workspaceId);
+  clock.mock.restore();
+  return nonce;
+};
+
+const sendReplacedInviteLink = async (_t, workspaceId) => {
+  const nonce = await sendInviteLink(workspaceId);
+  await sendInviteLink(workspaceId);
+  return nonce;
+};
+
+for (const [name, sendDeadLink] of [
+  ['expired', sendExpiredInviteLink],
+  ['replaced', sendReplacedInviteLink]
+]) {
+  test(`GET /continue joins a signed-in invitee who opens an invite link that is ${name}`, async (t) => {
+    const workspaceId = await makeInvite();
+    const nonce = await sendDeadLink(t, workspaceId);
+    const { user, res } = await openSignedInAs('pat@example.com', nonce);
+    assert.equal(res.status, 303);
+    assert.equal(res.headers.get('location'), '/workspaces');
+    assert.equal(sessionFromResponse(res).activeWorkspaceId, workspaceId);
+    assert.equal((await getCollaborator({ workspaceId, userId: user.id })).data.role, 'User');
+    assert.deepEqual((await listInvitationsByEmail({ email: 'pat@example.com' })).data, []);
+  });
+}
+
+test('GET /continue with an expired invite link for another account joins nothing', async (t) => {
+  const workspaceId = await makeInvite();
+  const nonce = await sendExpiredInviteLink(t, workspaceId);
+  const { user, res } = await openSignedInAs('other@example.com', nonce);
+  assert.equal(res.headers.get('location'), '/');
+  assert.equal((await getCollaborator({ workspaceId, userId: user.id })).data, null);
+  assert.equal((await listInvitationsByEmail({ email: 'pat@example.com' })).data.length, 1);
 });

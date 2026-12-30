@@ -16,7 +16,8 @@ const invitationMachine = setup({
   states: {
     noInvite: { schemas: { context: noRole } },
     pending: { schemas: { context: hasRole } },
-    member: { schemas: { context: hasRole } }
+    member: { schemas: { context: hasRole } },
+    deleted: { schemas: { context: noRole } }
   }
 }).createMachine({
   id: 'invitation',
@@ -36,6 +37,10 @@ const invitationMachine = setup({
             SUBMIT_INVITES: { target: '#invitation.pending.live.sent', context: { role: 'User' } },
             CANCEL: { target: 'roster' }
           }
+        },
+        withoutWorkspace: {
+          description: 'pat opened the link of a deleted invite: signed in, only Personal is listed.',
+          on: { ADMIN_VIEWS_ROSTER: { target: 'roster' } }
         }
       }
     },
@@ -47,15 +52,29 @@ const invitationMachine = setup({
           initial: 'sent',
           states: {
             sent: {
-              description: 'The "Invite sent" page.',
+              description: 'Collaborators: "Invited 1 person", pending row with role, "Link works until".',
               on: {
+                LINK_EXPIRES: { target: '#invitation.pending.expired' },
+                RESEND: { target: 'resent' },
+                DELETE_INVITE: { target: '#invitation.deleted.justDeleted', context: { role: null } },
                 INVITEE_OPENS_LINK: { target: 'confirming' },
                 INVITEE_OPENS_LINK_SIGNED_IN: { target: '#invitation.member.joined' },
                 INVITEE_OPENS_LINK_AS_OTHER: { target: 'wrongAccount' }
               }
             },
+            resent: {
+              description: 'Collaborators: "Sent a new link". The older link is stopped.',
+              on: {
+                LINK_EXPIRES: { target: '#invitation.pending.expired' },
+                DELETE_INVITE: { target: '#invitation.deleted.justDeleted', context: { role: null } },
+                INVITEE_OPENS_LINK: { target: 'confirming' },
+                INVITEE_OPENS_LINK_SIGNED_IN: { target: '#invitation.member.joined' },
+                INVITEE_OPENS_LINK_AS_OTHER: { target: 'wrongAccount' },
+                INVITEE_OPENS_OLD_LINK: { target: '#invitation.pending.linkExpired' }
+              }
+            },
             confirming: {
-              description: 'pat, signed out, on /continue.',
+              description: 'pat, signed out, on /continue: "Join" names the workspace and the inviter.',
               on: { INVITEE_CONFIRMS: { target: '#invitation.member.joined' } }
             },
             wrongAccount: {
@@ -63,6 +82,18 @@ const invitationMachine = setup({
               on: { SIGN_OUT_AND_REOPEN: { target: 'confirming' } }
             }
           }
+        },
+        expired: {
+          description: 'Collaborators: red "Link expired" tag, Resend is the main button.',
+          on: {
+            RESEND: { target: 'live.resent' },
+            DELETE_INVITE: { target: '#invitation.deleted.justDeleted', context: { role: null } },
+            INVITEE_OPENS_EXPIRED_LINK: { target: 'linkExpired' }
+          }
+        },
+        linkExpired: {
+          description: 'pat opened a dead link. The invite still waits; signing in joins.',
+          on: { INVITEE_SIGNS_IN: { target: '#invitation.member.joined' } }
         }
       }
     },
@@ -71,12 +102,36 @@ const invitationMachine = setup({
       states: {
         joined: { description: 'pat on /workspaces: the workspace is active, with the role from the invite.' }
       }
+    },
+    deleted: {
+      description: 'pat has no row, but the deleted link is still in the inbox.',
+      initial: 'justDeleted',
+      states: {
+        justDeleted: {
+          description: '"Deleted the invite for pat@example.com. Invite again".',
+          on: {
+            INVITE_AGAIN: { target: 'invitingAgain' },
+            INVITEE_OPENS_DELETED_LINK: { target: '#invitation.noInvite.withoutWorkspace' }
+          }
+        },
+        quiet: {
+          description: 'Collaborators after Cancel: no message, no row for pat.',
+          on: { INVITEE_OPENS_DELETED_LINK: { target: '#invitation.noInvite.withoutWorkspace' } }
+        },
+        invitingAgain: {
+          description: 'Invite people with pat already filled in.',
+          on: {
+            SUBMIT_INVITES: { target: '#invitation.pending.live.sent', context: { role: 'User' } },
+            CANCEL: { target: 'quiet' }
+          }
+        }
+      }
     }
   }
 });
 
 const fetchLatestNonce = async (email) => {
-  const response = await fetch(`http://localhost:3000/dev/nonces?email=${encodeURIComponent(email)}`);
+  const response = await fetch(`${process.env.E2E_BASE_URL}/dev/nonces?email=${encodeURIComponent(email)}`);
   const { nonce } = await response.json();
   return nonce;
 };
@@ -113,6 +168,7 @@ const pageSut = (page, testInfo, path) => {
   const otherEmail = `e2e-model-invite-other-${suffix}@example.com`;
   const workspaceName = `Invite ${suffix}`;
   const contexts = [];
+  const linksSentToPat = [];
   let inviteePage = null;
   let patSignedIn = null;
   let otherSignedIn = null;
@@ -142,6 +198,22 @@ const pageSut = (page, testInfo, path) => {
 
   const workspacesListFor = async (signedIn) => (await signedIn.request.get('/workspaces')).text();
 
+  const rememberLinkAfter = async (page, url) => {
+    await expect(page).toHaveURL(url);
+    linksSentToPat.push(await fetchLatestNonce(patEmail));
+  };
+
+  const confirmAsPat = async () => {
+    await inviteePage.getByLabel('Email').fill(patEmail);
+    await inviteePage.getByRole('button', { name: 'Sign In' }).click();
+  };
+
+  const patRow = (page) => page.getByRole('row').filter({ hasText: patEmail });
+
+  const expectNoRowForPat = async (page) => {
+    await expect(patRow(page)).toHaveCount(0);
+  };
+
   const sut = createPlaywrightSut(page, {
     testInfo,
     step: (name, body) => test.step(name, body),
@@ -161,33 +233,82 @@ const pageSut = (page, testInfo, path) => {
       SUBMIT_INVITES: async (page) => {
         await page.getByLabel('Email', { exact: true }).fill(patEmail);
         await page.getByRole('button', { name: 'Send invite' }).click();
+        await rememberLinkAfter(page, /\/workspace\?invited=/);
       },
+      LINK_EXPIRES: async (page) => {
+        const response = await fetch(
+          `${process.env.E2E_BASE_URL}/dev/invitations/expire?email=${encodeURIComponent(patEmail)}`,
+          { method: 'POST' }
+        );
+        expect(response.status).toBe(200);
+        await page.goto('/workspace');
+      },
+      RESEND: async (page) => {
+        await patRow(page)
+          .getByRole('button', { name: /^Resend/ })
+          .click();
+        await rememberLinkAfter(page, /\/workspace\?resent=/);
+      },
+      DELETE_INVITE: (page) => patRow(page).getByRole('button', { name: 'Delete' }).click(),
+      INVITE_AGAIN: (page) => page.getByRole('link', { name: 'Invite again' }).click(),
+      ADMIN_VIEWS_ROSTER: (page) => page.goto('/workspace'),
       INVITEE_OPENS_LINK: async () => openLinkIn(await newPage()),
+      INVITEE_OPENS_OLD_LINK: async () => {
+        inviteePage = await newPage();
+        await inviteePage.goto(`/continue?nonce=${linksSentToPat.at(-2)}`);
+      },
+      INVITEE_OPENS_EXPIRED_LINK: async () => openLinkIn(await newPage()),
+      INVITEE_OPENS_DELETED_LINK: async () => {
+        await openLinkIn(await newPage());
+        await confirmAsPat();
+      },
       INVITEE_OPENS_LINK_SIGNED_IN: () => openLinkIn(patSignedIn),
       INVITEE_OPENS_LINK_AS_OTHER: () => openLinkIn(otherSignedIn),
       SIGN_OUT_AND_REOPEN: () => inviteePage.getByRole('button', { name: 'Sign out and open the link again' }).click(),
-      INVITEE_CONFIRMS: async () => {
+      INVITEE_CONFIRMS: confirmAsPat,
+      INVITEE_SIGNS_IN: async () => {
+        await inviteePage.getByRole('link', { name: 'Sign in' }).click();
         await inviteePage.getByLabel('Email').fill(patEmail);
+        await inviteePage.getByRole('button', { name: 'Continue' }).click();
+        await expect(inviteePage.getByText('To sign in, click the link sent to')).toBeVisible();
+        await inviteePage.goto(`/continue?nonce=${await fetchLatestNonce(patEmail)}`);
         await inviteePage.getByRole('button', { name: 'Sign In' }).click();
       }
     },
     states: {
       '#invitation.noInvite.roster': async (page) => {
         await expect(page).toHaveURL('/workspace');
-        await expect(page.getByRole('row').filter({ hasText: patEmail })).toHaveCount(0);
+        await expectNoRowForPat(page);
       },
       '#invitation.noInvite.inviting': async (page) => {
         await expect(page).toHaveURL('/workspace/invite');
-        await expect(page.getByLabel('Email', { exact: true })).toBeVisible();
+        await expect(page.getByLabel('Email', { exact: true })).toHaveValue('');
       },
-      '#invitation.pending.live.sent': async (page) => {
-        await expect(page).toHaveURL(/\/workspace\/invite\/sent\?email=/);
-        await expect(page.getByRole('heading', { name: 'Invite sent' })).toBeVisible();
-        await expect(page.getByText(patEmail)).toBeVisible();
+      '#invitation.noInvite.withoutWorkspace': async () => {
+        await expect(inviteePage).toHaveURL('/');
+        const list = await workspacesListFor(inviteePage);
+        expect(list).toContain('Personal');
+        expect(list).not.toContain(workspaceName);
+      },
+      '#invitation.pending.live.sent': async (page, { context }) => {
+        await expect(page).toHaveURL(/\/workspace\?invited=/);
+        await expect(page.getByRole('status')).toContainText(
+          `Invited 1 person as ${context.role}. The link works until`
+        );
+        await expect(patRow(page)).toContainText('Pending invite');
+        await expect(patRow(page)).toContainText('Link works until');
+        await expect(patRow(page)).toContainText(context.role);
+      },
+      '#invitation.pending.live.resent': async (page) => {
+        await expect(page).toHaveURL(/\/workspace\?resent=/);
+        await expect(page.getByRole('status')).toContainText(`Sent a new link to ${patEmail}. It works until`);
+        await expect(page.getByRole('status')).toContainText('The old link no longer works.');
+        await expect(patRow(page)).toContainText('Pending invite');
       },
       '#invitation.pending.live.confirming': async () => {
         await expect(inviteePage).toHaveURL(/\/continue\?nonce=/);
-        await expect(inviteePage.getByRole('heading', { name: 'Almost there' })).toBeVisible();
+        await expect(inviteePage.getByRole('heading', { name: `Join ${workspaceName}` })).toBeVisible();
+        await expect(inviteePage.getByText(`${adminEmail} invited you to ${workspaceName}.`)).toBeVisible();
       },
       '#invitation.pending.live.wrongAccount': async () => {
         await expect(
@@ -196,11 +317,36 @@ const pageSut = (page, testInfo, path) => {
         await expect(inviteePage.getByText(`You are signed in as ${otherEmail}`)).toBeVisible();
         expect(await workspacesListFor(otherSignedIn)).not.toContain(workspaceName);
       },
+      '#invitation.pending.expired': async (page) => {
+        await expect(page).toHaveURL('/workspace');
+        await expect(patRow(page)).toContainText('Link expired');
+        await expect(patRow(page)).toContainText('The invite still works');
+        await expect(patRow(page).getByRole('button', { name: 'Resend invite' })).toBeVisible();
+      },
+      '#invitation.pending.linkExpired': async () => {
+        await expect(inviteePage.getByRole('heading', { name: 'This invite link expired' })).toBeVisible();
+        await expect(inviteePage.getByText(`${adminEmail} invited you to ${workspaceName}.`)).toBeVisible();
+        await expect(inviteePage.getByRole('button', { name: 'Sign In' })).toHaveCount(0);
+      },
       '#invitation.member.joined': async (_page, { context }) => {
         await expect(inviteePage).toHaveURL('/workspaces');
         const row = inviteePage.getByRole('row', { name: workspaceName });
         await expect(row).toContainText('Active');
         await expect(row).toContainText(context.role);
+      },
+      '#invitation.deleted.justDeleted': async (page) => {
+        await expect(page).toHaveURL(/\/workspace\?deleted=/);
+        await expect(page.getByRole('status')).toContainText(`Deleted the invite for ${patEmail}.`);
+        await expectNoRowForPat(page);
+      },
+      '#invitation.deleted.quiet': async (page) => {
+        await expect(page).toHaveURL('/workspace');
+        await expect(page.getByRole('status')).toHaveCount(0);
+        await expectNoRowForPat(page);
+      },
+      '#invitation.deleted.invitingAgain': async (page) => {
+        await expect(page).toHaveURL(/\/workspace\/invite\?email=/);
+        await expect(page.getByLabel('Email', { exact: true })).toHaveValue(patEmail);
       }
     }
   });

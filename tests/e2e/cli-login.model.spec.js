@@ -4,7 +4,7 @@ import { createMachine } from 'xstate';
 import { testPaths, formatTestCoverage, assertTestCoverage } from '@xstate/test/paths';
 import { createPlaywrightSut } from '@xstate/test/playwright';
 
-const BASE = 'http://localhost:3000';
+const BASE = process.env.E2E_BASE_URL;
 const GRANT = 'urn:ietf:params:oauth:grant-type:device_code';
 const WRONG_CODE = 'BCDF-GHJK';
 const CODE_REJECTED = 'This code is wrong or has expired. Check the code in your terminal.';

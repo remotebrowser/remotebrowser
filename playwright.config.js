@@ -8,7 +8,8 @@ import { defineConfig, devices } from '@playwright/test';
 // - the `qemu` project launches real Chromium VMs, skipping itself where QEMU
 //   or the VM image is missing.
 
-const APP_PORT = 3000;
+const APP_PORT = Number(process.env.E2E_PORT) || 3000;
+process.env.E2E_BASE_URL = `http://localhost:${APP_PORT}`;
 
 // Fresh PGlite dir per run; a caller-provided PGLITE_DATA_DIR wins. Only a
 // dir we created is cleaned up.
@@ -62,13 +63,13 @@ export default defineConfig({
   retries: process.env.CI ? 2 : 0,
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
-    baseURL: `http://localhost:${APP_PORT}`,
+    baseURL: process.env.E2E_BASE_URL,
     trace: 'on-first-retry'
   },
   globalTeardown: './tests/e2e/global-teardown.js',
   webServer: {
     command: 'node src/index.js',
-    url: `http://localhost:${APP_PORT}/health`,
+    url: `${process.env.E2E_BASE_URL}/health`,
     env: { PGLITE_DATA_DIR: dataDir, PORT: String(APP_PORT), VM_DATA_DIR: vmDataDir },
     // Never reuse a running server: it would carry the previous run's data.
     reuseExistingServer: false,

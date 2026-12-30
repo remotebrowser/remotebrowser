@@ -17,6 +17,13 @@
       <button type="submit" class="btn-primary" autofocus>Sign out and open the link again</button>
     </form>
     <a href="/" class="signin-retry">Stay signed in as <%= it.wrongAccountEmail %></a>
+    <% } else if (it.inviteLinkDead) { %>
+    <h2>This invite link expired</h2>
+    <p class="signin-intro"><%~ include('partials/invited-you', it.invitation) %> The invite still waits.</p>
+    <p class="signin-intro">
+      Sign in with the address this link was sent to, and you join <%= it.invitation.workspaceName %>.
+    </p>
+    <a href="/signin" class="btn-primary" autofocus>Sign in</a>
     <% } else if (it.linkInvalid) { %>
     <h2>Link expired</h2>
     <div role="alert" class="danger"><%= it.error %></div>
@@ -30,10 +37,15 @@
     <a href="/signin" class="signin-retry">Use a different email</a>
     <% } else { %>
     <a href="/signin" class="signin-retry">Get a new link</a>
-    <% } %> <% } else { %>
+    <% } %> <% } else { %> <% if (it.invitation) { %>
+    <h2>Join <%= it.invitation.workspaceName %></h2>
+    <p class="signin-intro">
+      <%~ include('partials/invited-you', it.invitation) %> Confirm the email address this link was sent to.
+    </p>
+    <% } else { %>
     <h2>Almost there</h2>
     <p class="signin-intro">Confirm the email address this sign-in link was sent to.</p>
-    <% if (it.error) { %>
+    <% } %> <% if (it.error) { %>
     <div role="alert" class="danger"><%= it.error %></div>
     <% } %>
     <form method="post" action="/continue" class="signin-form">

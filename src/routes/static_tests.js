@@ -54,6 +54,13 @@ test('GET /theme.js serves the script as JavaScript', async () => {
   assert.match(res.headers.get('content-type'), /^text\/javascript/);
 });
 
+test('GET /local-time.js serves the script as JavaScript', async () => {
+  const res = await setupApp().request('/local-time.js');
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get('content-type'), /^text\/javascript/);
+  assert.match(await res.text(), /data-clock/);
+});
+
 test('GET /terms serves the terms page as HTML', async () => {
   const app = setupApp();
   const res = await app.request('/terms');
