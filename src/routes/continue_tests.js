@@ -449,3 +449,50 @@ test('GET /continue with the link of a deleted invite is a plain sign-in', async
   assert.match(html, /Almost there/);
   assert.doesNotMatch(html, /Corelens/);
 });
+
+const openSignedInAs = async (email, nonce) => {
+  const user = (await findOrCreateUser({ email })).data;
+  const res = await setupApp().request(`/continue?nonce=${nonce}`, {
+    headers: { cookie: `session=${makeSessionCookie(user.publicId)}` }
+  });
+  return { user, res };
+};
+
+const sendExpiredInviteLink = async (t, workspaceId) => {
+  const tenMinutesAgo = Date.now() - 10 * 60_000;
+  const clock = t.mock.method(Date, 'now', () => tenMinutesAgo);
+  const nonce = await sendInviteLink(workspaceId);
+  clock.mock.restore();
+  return nonce;
+};
+
+const sendReplacedInviteLink = async (_t, workspaceId) => {
+  const nonce = await sendInviteLink(workspaceId);
+  await sendInviteLink(workspaceId);
+  return nonce;
+};
+
+for (const [name, sendDeadLink] of [
+  ['expired', sendExpiredInviteLink],
+  ['replaced', sendReplacedInviteLink]
+]) {
+  test(`GET /continue joins a signed-in invitee who opens an invite link that is ${name}`, async (t) => {
+    const workspaceId = await makeInvite();
+    const nonce = await sendDeadLink(t, workspaceId);
+    const { user, res } = await openSignedInAs('pat@example.com', nonce);
+    assert.equal(res.status, 303);
+    assert.equal(res.headers.get('location'), '/workspaces');
+    assert.equal(sessionFromResponse(res).activeWorkspaceId, workspaceId);
+    assert.equal((await getCollaborator({ workspaceId, userId: user.id })).data.role, 'User');
+    assert.deepEqual((await listInvitationsByEmail({ email: 'pat@example.com' })).data, []);
+  });
+}
+
+test('GET /continue with an expired invite link for another account joins nothing', async (t) => {
+  const workspaceId = await makeInvite();
+  const nonce = await sendExpiredInviteLink(t, workspaceId);
+  const { user, res } = await openSignedInAs('other@example.com', nonce);
+  assert.equal(res.headers.get('location'), '/');
+  assert.equal((await getCollaborator({ workspaceId, userId: user.id })).data, null);
+  assert.equal((await listInvitationsByEmail({ email: 'pat@example.com' })).data.length, 1);
+});

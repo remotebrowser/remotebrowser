@@ -78,7 +78,10 @@ const openLinkSignedIn = async (c, user, nonce) => {
     return c.html(renderContinue(c, { nonce, wrongAccountEmail: user.email }), 403);
   }
   if (linkUsedUp.error) {
-    return c.redirect('/', 303);
+    const invitation = await invitationForLink(nonce);
+    if (invitation?.email !== user.email) {
+      return c.redirect('/', 303);
+    }
   }
   const joinedWorkspaceId = await joinInvitedWorkspaces({ userId: user.id, email: user.email });
   if (joinedWorkspaceId) {

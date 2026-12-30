@@ -64,7 +64,7 @@ The link in the email works for 5 minutes, because it also signs the person in. 
 
 Until they join, Admins and Owners see the invite on the Collaborators page, with its role and the time until which the link works. When the link has expired, the row shows **Link expired**. The time is shown in your own time zone.
 
-When the person joins, the new workspace becomes their active workspace, and they land on the **Workspaces** page. This also works if they are already signed in with the invited address. The link works only for the address it was sent to: opened while signed in to another account, it changes nothing and offers to sign out and open it again.
+When the person joins, the new workspace becomes their active workspace, and they land on the **Workspaces** page. This also works if they are already signed in with the invited address, even when the link is too old. The link works only for the address it was sent to: opened while signed in to another account, it changes nothing and offers to sign out and open it again.
 
 If the email cannot be sent, the Invite page shows the error and no invite is kept, so you can try again. If the address already had a pending invite, that invite stays.
 
