@@ -1,6 +1,6 @@
 import { createInterface } from 'node:readline/promises';
 import { pathToFileURL } from 'node:url';
-import { config } from '../config.js';
+import { bootstrap } from '../bootstrap.js';
 import { getDatabase, closeDatabase } from './database.js';
 
 const TABLES_SQL = `
@@ -20,10 +20,10 @@ const runConsole = async () => {
   const database = await getDatabase();
   const readline = createInterface({ input: process.stdin, output: process.stdout });
   readline.on('SIGINT', () => readline.close());
-  if (config.databaseUrl) {
+  if (bootstrap.databaseUrl) {
     console.log('Postgres: connected via DATABASE_URL');
   } else {
-    console.log(`PGlite: ${config.pgliteDataDir}`);
+    console.log(`PGlite: ${bootstrap.pgliteDataDir}`);
     console.log('Stop the development server before using this console. Enter .tables, .quit, or SQL.');
   }
 

@@ -1,5 +1,5 @@
 import { consola } from 'consola/basic';
-import { config } from '../config.js';
+import { bootstrap } from '../bootstrap.js';
 import { createPostgresDatabase } from './postgres.js';
 import { migrate } from './migrate.js';
 
@@ -16,13 +16,13 @@ let databasePromise;
 // {query, exec, transaction, close} shape, so migrate() and every model work
 // unchanged either way.
 const openDatabase = async () => {
-  const database = config.databaseUrl
-    ? await createPostgresDatabase({ connectionString: config.databaseUrl, ssl: config.databaseSsl })
-    : await createLocalDatabase({ dataDir: config.pgliteDataDir });
+  const database = bootstrap.databaseUrl
+    ? await createPostgresDatabase({ connectionString: bootstrap.databaseUrl, ssl: bootstrap.databaseSsl })
+    : await createLocalDatabase({ dataDir: bootstrap.pgliteDataDir });
   await migrate(database);
   consola.info('DATABASE ready', {
     'event.domain': 'database',
-    'server.address': config.databaseUrl ? 'postgres' : config.pgliteDataDir
+    'server.address': bootstrap.databaseUrl ? 'postgres' : bootstrap.pgliteDataDir
   });
   return database;
 };

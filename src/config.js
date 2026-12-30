@@ -1,164 +1,84 @@
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { consola } from 'consola/basic';
-import { parseSecrets } from './secret.js';
+import { bootstrap } from './bootstrap.js';
+import { registry, productionError } from './settings/registry.js';
+import { readEnvSettings } from './settings/env.js';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-
-const buildConfig = (env) => {
+/**
+ * Pure, so tests need no database.
+ * @param {ReturnType<typeof import('./bootstrap.js').buildBootstrap>['bootstrap']} bootstrap
+ * @param {Record<string, any>} settings parsed values by setting name; a missing name is unset
+ * @param {{source?: 'env' | 'settings'}} [options] names the env var or the setting in errors
+ */
+const buildConfig = (bootstrap, settings, { source = 'settings' } = {}) => {
   const errors = [];
-  const isProduction = env.NODE_ENV === 'production';
-  const secureCookies = isProduction || env.SECURE_COOKIES === 'true';
-  const host = env.HOST || '127.0.0.1';
-  if (isProduction && env.SECURE_COOKIES === 'false') {
-    errors.push('SECURE_COOKIES cannot be false when NODE_ENV=production');
-  }
-
-  const REQUIRED_ENV_VARS = [
-    'SESSION_SECRET',
-    'RESOURCE_HMAC_SECRET',
-    'PUBLIC_ORIGIN',
-    'SIGNIN_SENDER_EMAIL',
-    'SMTP_HOST',
-    'SMTP_USER',
-    'SMTP_PASSWORD',
-    'DATABASE_URL'
-  ];
+  const { isProduction } = bootstrap;
+  const label = (entry) => (source === 'env' ? entry.env : entry.name);
 
   if (isProduction) {
-    for (const name of REQUIRED_ENV_VARS) {
-      if (!env[name]) {
-        errors.push(`Missing required environment variable(s): ${name}`);
+    for (const entry of registry) {
+      const value = settings[entry.name];
+      if (entry.requiredInProduction && value === undefined) {
+        errors.push({
+          name: entry.name,
+          message:
+            source === 'env'
+              ? `Missing required environment variable(s): ${entry.env}`
+              : `Missing required setting: ${entry.name}`
+        });
+        continue;
       }
+      const error = productionError(entry, value);
+      if (error) errors.push({ name: entry.name, message: `${label(entry)} ${error}` });
     }
   }
 
-  // Single secret or comma-separated pair (primary + rotation for decrypt only).
-  const SESSION_SECRET_MIN_BYTES = 32;
-  const sessionSecrets = parseSecrets(env.SESSION_SECRET);
+  const get = (name) => settings[name] ?? registry.find((entry) => entry.name === name)?.default ?? null;
 
-  if (isProduction && env.SESSION_SECRET && sessionSecrets.length === 0) {
-    errors.push('SESSION_SECRET environment variable is required in production');
-  }
-
-  if (isProduction && sessionSecrets.some((secret) => Buffer.byteLength(secret) < SESSION_SECRET_MIN_BYTES)) {
-    errors.push(
-      `SESSION_SECRET environment variable of at least ${SESSION_SECRET_MIN_BYTES} bytes is required in production`
-    );
-  }
-
-  // Separate from SESSION_SECRET: a leaked session secret must not also let
-  // anyone forge the MAC of an API key or CLI token.
-  if (
-    isProduction &&
-    env.RESOURCE_HMAC_SECRET &&
-    Buffer.byteLength(env.RESOURCE_HMAC_SECRET) < SESSION_SECRET_MIN_BYTES
-  ) {
-    errors.push(
-      `RESOURCE_HMAC_SECRET environment variable of at least ${SESSION_SECRET_MIN_BYTES} bytes is required in production`
-    );
-  }
-
-  // The sign-in link's continueUrl must not come from the request (a forged Host
-  // would redirect a real nonce to an attacker). Production pins it here.
-  const PUBLIC_ORIGIN = env.PUBLIC_ORIGIN;
-  if (isProduction && PUBLIC_ORIGIN && !/^https:\/\/[^/?#\s]+$/.test(PUBLIC_ORIGIN)) {
-    errors.push(`PUBLIC_ORIGIN must be an https origin with no trailing path, e.g. https://example.com`);
-  }
-
-  // SMTP over implicit TLS (465) or STARTTLS (587 and others); the port only
-  // has to be sane, mailer.js picks the TLS mode from it.
-  const smtpPort = env.SMTP_PORT ? Number(env.SMTP_PORT) : 587;
-  if (env.SMTP_PORT && (!Number.isInteger(smtpPort) || smtpPort < 1 || smtpPort > 65535)) {
-    errors.push('SMTP_PORT must be a port number between 1 and 65535, e.g. 587');
-  }
-
-  const sessionNotBefore = env.SESSION_NOT_BEFORE ? Number(env.SESSION_NOT_BEFORE) : 0;
-  if (env.SESSION_NOT_BEFORE && (!Number.isInteger(sessionNotBefore) || sessionNotBefore < 0)) {
-    errors.push('SESSION_NOT_BEFORE must be a non-negative integer, e.g. 1704067200000');
-  }
-
-  // A bare postgres connection string; DB access never goes through an emulator.
-  const DATABASE_URL = env.DATABASE_URL;
-  if (DATABASE_URL && !/^postgres(ql)?:\/\//.test(DATABASE_URL)) {
-    errors.push('DATABASE_URL must be a postgres connection string, e.g. postgres://user:password@host:5432/dbname');
-  }
-
-  // Reverse proxies in front of the app, e.g. nginx, a load balancer, or a CDN.
-  // X-Forwarded-For is client-controlled, so only this many entries from the
-  // right are trusted.
-  const trustedProxyHops = env.TRUSTED_PROXY_HOPS ? Number(env.TRUSTED_PROXY_HOPS) : 0;
-  if (!Number.isInteger(trustedProxyHops) || trustedProxyHops < 0) {
-    errors.push('TRUSTED_PROXY_HOPS must be a non-negative integer, e.g. 1 behind a single reverse proxy');
-  }
-
-  // Optional OpenAI-compatible LLM service, e.g. https://api.openai.com/v1.
-  // Trailing slashes are stripped so src/llm/chat.js never doubles the API path.
-  const llmApiBaseUrl = (env.LLM_API_BASE_URL || '').replace(/\/+$/, '') || null;
-  // Optional, since a local LLM server often needs no key.
-  const llmApiKey = env.LLM_API_KEY || null;
-  const llmChatModel = env.LLM_CHAT_MODEL || null;
-
-  const publicOrigin = PUBLIC_ORIGIN || null;
-  // The full sender address, e.g. login@example.com. It is configured rather
-  // than derived from PUBLIC_ORIGIN, since the sending domain may differ from
-  // the one users browse. Providers require it to be a verified sender.
-  const signinSenderEmail = env.SIGNIN_SENDER_EMAIL || null;
-  const smtpHost = env.SMTP_HOST || null;
-  const smtpUser = env.SMTP_USER || null;
-  const smtpPassword = env.SMTP_PASSWORD || null;
-  // Sign-in links fall back to the server console unless a full SMTP
-  // transport is configured.
-  const mailConfigured = Boolean(smtpHost && smtpUser && smtpPassword);
-  const sessionSecret = Buffer.from(sessionSecrets[0] || 'dummy-session-secret');
-  const previousSessionSecret = sessionSecrets[1] ? Buffer.from(sessionSecrets[1]) : null;
-  const resourceHmacSecret = Buffer.from(env.RESOURCE_HMAC_SECRET || 'dummy-resource-hmac-secret');
-  // Idle expiry slides with activity; the absolute cap never does, so a busy leaked cookie still dies.
-  const sessionTtlSeconds = 14 * 24 * 60 * 60;
-  const sessionIdleTtlSeconds = 24 * 60 * 60;
-  // Local dev/test only, when DATABASE_URL is unset; PGlite is not installed in production.
-  const pgliteDataDir = env.PGLITE_DATA_DIR || path.join(__dirname, '..', '.data', 'pglite');
-  const databaseUrl = DATABASE_URL || null;
-  // Most managed Postgres hosts terminate TLS with a managed (not publicly
-  // trusted) certificate; DATABASE_SSL_MODE=disable opts back out.
-  const databaseSsl =
-    databaseUrl && isProduction && env.DATABASE_SSL_MODE !== 'disable' ? { rejectUnauthorized: false } : undefined;
+  const sessionSecrets = get('session_secret') || [];
+  const smtpHost = get('smtp_host');
+  const smtpUser = get('smtp_user');
+  const smtpPassword = get('smtp_password');
 
   const config = Object.freeze({
     isProduction,
-    secureCookies,
-    host,
-    port: Number(env.PORT) || 3000,
-    viewsDir: path.join(__dirname, '..', 'views'),
-    publicOrigin,
-    sessionSecret,
-    previousSessionSecret,
-    resourceHmacSecret,
-    sessionNotBefore,
-    sessionTtlSeconds,
-    sessionIdleTtlSeconds,
-    pgliteDataDir,
-    databaseUrl,
-    databaseSsl,
-    signinSenderEmail,
+    secureCookies: isProduction || get('secure_cookies') === true,
+    host: bootstrap.host,
+    port: bootstrap.port,
+    viewsDir: bootstrap.viewsDir,
+    publicOrigin: get('public_origin'),
+    sessionSecret: Buffer.from(sessionSecrets[0] || 'dummy-session-secret'),
+    previousSessionSecret: sessionSecrets[1] ? Buffer.from(sessionSecrets[1]) : null,
+    resourceHmacSecret: Buffer.from(get('resource_hmac_secret') || 'dummy-resource-hmac-secret'),
+    sessionNotBefore: get('session_not_before'),
+    // Idle expiry slides with activity; the absolute cap never does, so a busy leaked cookie still dies.
+    sessionTtlSeconds: 14 * 24 * 60 * 60,
+    sessionIdleTtlSeconds: 24 * 60 * 60,
+    pgliteDataDir: bootstrap.pgliteDataDir,
+    databaseUrl: bootstrap.databaseUrl,
+    databaseSsl: bootstrap.databaseSsl,
+    signinSenderEmail: get('signin_sender_email'),
     smtpHost,
-    smtpPort,
+    smtpPort: get('smtp_port'),
     smtpUser,
     smtpPassword,
-    mailConfigured,
-    trustedProxyHops,
-    llmApiBaseUrl,
-    llmApiKey,
-    llmChatModel
+    // Without a full SMTP setup, sign-in links go to the server console.
+    mailConfigured: Boolean(smtpHost && smtpUser && smtpPassword),
+    trustedProxyHops: get('trusted_proxy_hops'),
+    llmApiBaseUrl: get('llm_api_base_url'),
+    llmApiKey: get('llm_api_key'),
+    llmChatModel: get('llm_chat_model')
   });
 
   return { config, errors };
 };
 
-const { config, errors } = buildConfig(process.env);
+const fromEnv = readEnvSettings(process.env);
+const built = buildConfig(bootstrap, fromEnv.values, { source: 'env' });
+const errors = [...fromEnv.errors, ...built.errors];
 if (errors.length > 0) {
-  for (const message of errors) consola.error(message);
+  for (const { message } of errors) consola.error(message);
   process.exit(1);
 }
+const { config } = built;
 
 export { buildConfig, config };
