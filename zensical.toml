@@ -26,6 +26,7 @@ nav = [
       { "Claude" = "integrations/claude-ai.md" },
       { "ChatGPT" = "integrations/chatgpt.md" },
       { "Mistral" = "integrations/mistral.md" },
+      { "Gemini" = "integrations/gemini.md" },
     ] },
     { "Coding assistants" = [
       "integrations/coding-assistants/index.md",
